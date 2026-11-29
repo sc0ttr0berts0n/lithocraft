@@ -4,9 +4,11 @@
 ## the Tail with the crew alongside it (riding along the Bore with it on the
 ## Arm, #179).
 ##
-## Observing records; nothing is ever cut out of the Column. A feature recorded
-## in full is worth its own entry, and one that came from a target identifies
-## that target. The record is only as good as the recording quality the
+## Observing is an assay (#193): a laser spot reads the feature through the
+## glass, surer the longer it is held; nothing is ever cut out of the Column.
+## The assay ends read in full, or with what was read once the feature is out
+## through the Tail, and either way becomes a record of its own, worth more
+## the surer it is; one read in full that came from a target identifies it. The record is only as good as the recording quality the
 ## simulation hands in (heat sent into the Column and Quiet Ship's shutters
 ## spoil it).
 ##
@@ -56,6 +58,10 @@ var _identified_targets: Array[StringName] = []
 ## The id of the feature the Bore Station is observing (the crew locked on
 ## to it), or -1 for none.
 var _observed := -1
+## The ids of the features whose assay has begun and not yet ended (read in
+## part, the record not made): each ends in full, or with what was read once
+## its feature is out through the Tail (#193).
+var _open_assays := {}
 ## Where along the Column the crew are, metres behind the Head, or NAN while
 ## nobody has said: then they keep alongside whatever they lock on to.
 var _crew_behind_head := NAN
@@ -200,9 +206,43 @@ func observe(dt: float, travelled: float, distance: float, quality: float, vesse
 	var was_recorded := feature.is_recorded()
 	feature.recorded = minf(1.0, feature.recorded + seconds_inside * quality / _FEATURE_RECORD_S)
 	var done := feature if feature.is_recorded() and not was_recorded else null
+	if done != null:
+		_open_assays.erase(feature.id)
+	elif feature.recorded > 0.0 and not feature.is_recorded():
+		_open_assays[feature.id] = true
 	if behind_after > vessel_length:
 		_observed = -1
 	return done
+
+
+## Ends the assay of every feature read in part that is now out through the
+## Tail, the Head at `distance`, the Tail `vessel_length` behind it: each ends
+## with what was read (#193). Returns them, in the order found; each is
+## returned once. Costs only the assays begun and not yet ended.
+func assays_out_through_tail(distance: float, vessel_length: float) -> Array[ColumnFeature]:
+	var ended: Array[ColumnFeature] = []
+	for id: int in _open_assays.keys():
+		if distance - _features[id].at > vessel_length:
+			ended.append(_features[id])
+	return _end_assays(ended)
+
+
+## Ends every assay begun and not yet ended, wherever its feature is: the
+## survey is sold at the surface with what was read. Returns them once.
+func end_open_assays() -> Array[ColumnFeature]:
+	var ended: Array[ColumnFeature] = []
+	for id: int in _open_assays.keys():
+		ended.append(_features[id])
+	return _end_assays(ended)
+
+
+func _end_assays(ended: Array[ColumnFeature]) -> Array[ColumnFeature]:
+	ended.sort_custom(func(a: ColumnFeature, b: ColumnFeature) -> bool: return a.id < b.id)
+	for feature in ended:
+		_open_assays.erase(feature.id)
+		if feature.id == _observed:
+			_observed = -1
+	return ended
 
 
 ## Where along the Column the crew are now, metres behind the Head; NAN for
@@ -222,10 +262,10 @@ func alongside(distance: float) -> bool:
 
 
 ## A feature's record has joined the data aboard: what it is worth counts, and
-## a target's identifies it.
+## a target's identifies it if it was read in full.
 func count_record(record: SurveyStretch, feature: ColumnFeature) -> void:
 	_survey_value += record.value()
-	if feature.target != &"":
+	if feature.target != &"" and feature.is_recorded():
 		_identified_targets.append(feature.target)
 
 

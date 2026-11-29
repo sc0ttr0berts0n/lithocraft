@@ -37,15 +37,18 @@ func _init(p_start: float, p_length: float, p_quality: float,
 	shuttered = p_shuttered
 
 
-## The Bore Station's record of a feature of interest recorded in full: survey
-## data in its own right, sent up the link like a stretch and paid for once it
-## reaches the surface. It covers the feature's own length along the path, at
-## the quality it was recorded (all of it), and is worth what the feature is.
+## The Bore Station's record of a feature of interest, made as its assay ends
+## (#193): read in full, or as far as it was read when the feature reached the
+## Tail. Survey data in its own right, sent up the link like a stretch and
+## paid for once it reaches the surface. It covers the feature's own length
+## along the path, its quality how sure the assay was, and it is worth the
+## feature's worth by that sureness: a surer reading, more.
 static func feature_record(feature: ColumnFeature, p_medium_name: StringName) -> SurveyStretch:
+	var sureness := clampf(feature.recorded, 0.0, 1.0)
 	var record := SurveyStretch.new(feature.at - feature.size_m / 2.0, feature.size_m,
-			1.0, {}, p_medium_name)
+			sureness, {}, p_medium_name)
 	record.feature_kind = feature.kind
-	record.feature_worth = feature.worth
+	record.feature_worth = feature.worth * sureness
 	record.target = feature.target
 	return record
 

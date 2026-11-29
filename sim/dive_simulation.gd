@@ -1341,6 +1341,7 @@ func _glided(place_before: Vector3, travelled: float) -> void:
 	for entry in _layout.features_between(-place_before.y, depth()):
 		_survey.pass_unseen(entry[1])  # Melted with the Column, never seen.
 	_distance += travelled
+	_end_assays_at_tail(_distance)  # The Column already in the Bore still slides out.
 	_survey.begin_at(_distance)  # The survey begins again where the Glide ends.
 	_glide.moved(_distance)
 	_remember_path()
@@ -2618,9 +2619,24 @@ func observing_alongside() -> bool:
 	return _survey.alongside(_distance)
 
 
+## The Bore Station's assay of the feature locked on to (#193): how sure its
+## reading is, its element lines so far, whether the spot is firing (the crew
+## alongside) and how long until the feature reaches the Tail. Null with none
+## locked on to. A snapshot. O(1).
+func assay() -> Assay:
+	var id := _survey.observed()
+	if id < 0:
+		return null
+	var feature: ColumnFeature = _survey.features()[id]
+	var to_tail := _VESSEL_LENGTH_M - (_distance - feature.at)
+	var seconds := to_tail / _speed if _speed > 0.0 else INF
+	return Assay.new(feature, _survey.alongside(_distance), maxf(seconds, 0.0))
+
+
 ## What the survey recorded so far is worth, aboard or already up: every
-## completed stretch's SurveyStretch.value(), plus the worth of every feature
-## recorded in full. A feature only part recorded adds nothing. What is
+## completed stretch's SurveyStretch.value(), plus the record of every feature
+## whose assay has ended, by how sure it was. An assay still going adds
+## nothing until it ends. What is
 ## actually paid is paid(), for data that has reached the surface.
 func survey_value() -> float:
 	return _survey.value()
@@ -2628,6 +2644,10 @@ func survey_value() -> float:
 
 ## Events raised since the last call, oldest first, then forgotten. Each is a
 ## Dictionary with a `type` StringName and its own fields:
+##   &"assay_ended" {id, kind, sureness, complete, worth}: the Bore Station's
+##       assay of a feature ended (#193), read in full (`complete`) or with
+##       what was read once it was out through the Tail (or sold at the
+##       surface); its record, worth `worth`, joins the data aboard.
 ##   &"tunnel_sealed" {distance}: the melt has filled the tunnel behind the
 ##       Tail; the link to the surface is now the slow one.
 ##   &"boundary_approaching", &"boundary_crossed",
@@ -3297,9 +3317,25 @@ func _record_observed_feature(dt: float, travelled: float) -> void:
 	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), _VESSEL_LENGTH_M,
 			_in_column)
 	if feature != null:
-		var record := SurveyStretch.feature_record(feature, _medium_at_distance(feature.at).name)
-		_link.keep(record)
-		_survey.count_record(record, feature)
+		_end_assay(feature)
+	_end_assays_at_tail(_distance + travelled)
+
+
+## Every assay read in part whose feature is now out through the Tail, the
+## Head at `distance`, ends with what was read (#193).
+func _end_assays_at_tail(distance: float) -> void:
+	for ended in _survey.assays_out_through_tail(distance, _VESSEL_LENGTH_M):
+		_end_assay(ended)
+
+
+## A feature's assay ends, read in full or as far as it was: its record joins
+## the data aboard, to pay once it is up the link. Raises &"assay_ended".
+func _end_assay(feature: ColumnFeature) -> void:
+	var record := SurveyStretch.feature_record(feature, _medium_at_distance(feature.at).name)
+	_link.keep(record)
+	_survey.count_record(record, feature)
+	_events.append({type = &"assay_ended", id = feature.id, kind = feature.kind,
+			sureness = record.quality, complete = feature.is_recorded(), worth = record.value()})
 
 
 ## Adds the features the Head cut past in this step, placed along the path
@@ -3724,6 +3760,8 @@ func _rest_at_surface() -> void:
 ## what it was paid.
 func _sell_aboard() -> float:
 	_keep(_survey.close_part(_distance))
+	for feature in _survey.end_open_assays():
+		_end_assay(feature)  # Home with the Column still in the Bore: sold as read.
 	return _link.sell_aboard()
 
 

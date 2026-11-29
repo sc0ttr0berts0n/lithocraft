@@ -9,6 +9,25 @@
 class_name ColumnFeature
 extends RefCounted
 
+## Each kind's elements by weight, the ones a laser spot's lines show
+## strongly, rounded from real compositions (not tuned): lightning-fused
+## quartz sand; quartz that replaced a tree, stained with iron; iron oxide
+## cement round sand grains; near pure quartz; feldspar, quartz, mica and
+## garnet; and the first slice's target, granite clasts cemented by hematite
+## with a little copper sulphide.
+const _ELEMENTS := {
+	&"fulgurite": {&"O": 0.53, &"Si": 0.44, &"Al": 0.02, &"Fe": 0.01},
+	&"petrified_wood": {&"O": 0.53, &"Si": 0.45, &"Fe": 0.015, &"C": 0.005},
+	&"iron_concretions": {&"Fe": 0.45, &"O": 0.38, &"Si": 0.15, &"Al": 0.02},
+	&"quartz_vein": {&"O": 0.533, &"Si": 0.465, &"Al": 0.002},
+	&"pegmatite": {&"O": 0.48, &"Si": 0.33, &"Al": 0.09, &"K": 0.06, &"Na": 0.02, &"Fe": 0.02},
+	&"hematite_breccia": {&"Fe": 0.35, &"O": 0.40, &"Si": 0.18, &"Al": 0.04, &"Cu": 0.02, &"S": 0.01},
+}
+## The elements of the average continental crust, for a kind with none listed.
+const _CRUSTAL_SILICATE := {
+	&"O": 0.47, &"Si": 0.28, &"Al": 0.08, &"Fe": 0.05, &"Ca": 0.04, &"Na": 0.03, &"K": 0.03, &"Mg": 0.02,
+}
+
 ## What it is, e.g. &"petrified_wood". Views pick its look from this.
 var kind: StringName
 ## Its length along the path, in metres.
@@ -21,7 +40,8 @@ var worth: float
 var id := -1
 ## Distance along the path, in metres from the start of the dive, where it lies.
 var at := 0.0
-## How much of it the Bore Station has recorded, 0 (none) to 1 (all of it).
+## How much of it the Bore Station has recorded, 0 (none) to 1 (all of it):
+## how sure its assay is (Assay.sureness).
 var recorded := 0.0
 ## The label of the target it is (TargetBody.label), once the Head has cut
 ## into a target's body: what the Orders sent the dive to find. &"" for a
@@ -39,6 +59,12 @@ func _init(p_kind: StringName, p_size_m: float, p_worth: float) -> void:
 func is_recorded() -> bool:
 	return recorded >= 1.0
 
+
+## What it is made of, as an assay reads it (Assay): element symbol -> share
+## by weight, together all of it. A kind with none of its own reads as a
+## common crustal silicate.
+func elements() -> Dictionary:
+	return _ELEMENTS.get(kind, _CRUSTAL_SILICATE)
 
 ## A copy, so what the simulation hands out can't change its record.
 func copy() -> ColumnFeature:

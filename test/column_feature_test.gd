@@ -188,7 +188,7 @@ func test_a_recorded_feature_raises_the_surveys_value() -> void:
 	assert_float(recorded.survey_value()).is_greater(ignored.survey_value())
 
 
-func test_a_half_recorded_feature_adds_nothing() -> void:
+func test_a_half_recorded_feature_adds_less_than_one_recorded_in_full() -> void:
 	var ignored := DiveSimulation.new(_layout_with_one_feature())
 	var rushed := DiveSimulation.new(_layout_with_one_feature())
 	for sim in [ignored, rushed]:
@@ -198,8 +198,11 @@ func test_a_half_recorded_feature_adds_nothing() -> void:
 			sim.set_observed_feature(id)
 		_advance_until_gone(sim, id)
 	assert_bool(rushed.found_features()[0].recorded > 0.0).is_true()
-
-	assert_float(rushed.survey_value()).is_equal_approx(ignored.survey_value(), 0.0001)
+	# Its assay ended with what was read as it reached the Tail (#193): worth
+	# something, but less than the feature read in full.
+	var added := rushed.survey_value() - ignored.survey_value()
+	assert_float(added).is_greater(0.0)
+	assert_float(added).is_less(_curiosity().worth)
 
 
 func test_nothing_can_be_extracted_from_the_column() -> void:
