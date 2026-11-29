@@ -27,6 +27,10 @@ extends RefCounted
 const GLASS := &"glass"
 const ROUGH := &"rough"
 const SEALED := &"sealed"
+## The link's mode (link_mode()): light guided up the open tunnel, or sound
+## carried through the rock once the tunnel is sealed.
+const LINK_LIGHT := &"light"
+const LINK_SOUND := &"sound"
 
 ## Below this porosity the Medium has no pore space to take the melt as a
 ## glass lining, so the melt is pumped aft and fills the tunnel. Sandstone is
@@ -117,7 +121,7 @@ func crossed(from: float, to: float, distance: float) -> void:
 		_seal_coming_at = distance
 
 
-## How near the Tail is to sealing the tunnel, for the Bore Station's call:
+## How near the Tail is to sealing the tunnel, for Comms' call:
 ## the last chance for a fast transmission, since the seal ends the light up
 ## the tunnel and cuts the link (SurveyLink.lose_transmission()). 0 as the
 ## Head enters the dense rock to 1 as the Tail does, with the Head at
@@ -183,6 +187,11 @@ func link_capacity(medium: Callable) -> float:
 	if not _sealed:
 		return _FAST_LINK_RATE * link_light_share()
 	return _SLOW_LINK_RATE * (medium.call() as Medium).sound_carrying
+
+
+## LINK_LIGHT while the tunnel is open, LINK_SOUND once sealed.
+func link_mode() -> StringName:
+	return LINK_SOUND if _sealed else LINK_LIGHT
 
 
 func link_light_share() -> float:

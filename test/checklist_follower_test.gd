@@ -122,7 +122,7 @@ static func _shift_in(sim: DiveSimulation, medium_name: StringName) -> void:
 		sim.shift()
 
 
-## B at the Bore Station: the link started if it is stopped.
+## B at Comms: the link started if it is stopped.
 static func _link(sim: DiveSimulation) -> void:
 	if not sim.uploading():
 		sim.set_uploading(true)

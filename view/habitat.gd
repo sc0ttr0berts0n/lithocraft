@@ -13,8 +13,11 @@ const LENGTH := 9.6
 ## How far along the Bore from the Head end floor the ring of Stations and the
 ## Arm's rail are: working height for a crew member standing on that floor in
 ## a dive, and far enough that no Station's screen or key panel reaches the
-## floor at any pitch. The rest of the height is empty for now.
-const RING_ABOVE_HEAD_FLOOR := 1.3
+## floor at any pitch. The rest of the height is empty for now. Since the
+## seventh place (#191) a Station hangs just below level on the -X side, and
+## its key panel's corner tips toward this floor in a climb before the ring
+## slides, so a little more than the 1.3 m of six places.
+const RING_ABOVE_HEAD_FLOOR := 1.4
 ## The same for the Tail end floor, where the ring slides to when a climb
 ## makes that end the floor. A little more than by the Head end: a Station is
 ## not its own mirror image (its key panel hangs to one side), and with the
@@ -29,9 +32,12 @@ const LAMP_SPACING := 2.4
 ## stand between the Bore and the screen, and far enough in that no corner of
 ## a screen or key panel reaches the wall at any pitch.
 const STATION_HANG := 0.85
-## Six Station positions in order round the ring (see place_angle()); this
-## dive uses five. "" is the empty mount where the Fabricator will go. The
-## Drive sits beside Navigation, since steering and the Course go together.
+## Seven Station positions in order round the ring (see place_angle()); this
+## dive uses six. "" is the empty mount where the Fabricator will go: with
+## seven places one is straight above the Bore in level running, where no
+## screen could face it, so the mount takes it. The Drive sits beside
+## Navigation, since steering and the Course go together; Comms beside the
+## Bore Station, whose survey it sends up (#191).
 ## Each: name, hue (its call light's and its name's on the checklist; never
 ## its screen's, whose colours are StationTheme's), the simulation's name for
 ## it, and its call: tone in hertz and pips per beat, so no two sound alike.
@@ -40,8 +46,9 @@ const STATIONS := [
 	["Drive", Color("ffd24a"), DiveSimulation.STATION_DRIVE, 294.0, 2],
 	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1],
 	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3],
-	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2],
 	["", Color.GRAY, &"", 0.0, 0],
+	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2],
+	["Comms", Color("b48cff"), DiveSimulation.STATION_COMMS, 440.0, 3],
 ]
 ## Each press of the faster key multiplies the time rate by this.
 const TIME_RATE_STEP := 4.0
@@ -108,15 +115,18 @@ const NOTICE_S := 8.0
 ## Hull creep as the Thermal screen shows it, percent of the hull a minute,
 ## per unit of hull_creep_rate() (a share of the hull a second).
 const PERCENT_PER_MIN := 100.0 * 60.0
-## Upload priorities in the order the Bore Station's U key cycles them.
+## Upload priorities in the order Comms' U key cycles them.
 const UPLOAD_PRIORITIES: Array[StringName] = [
 	DiveSimulation.UPLOAD_OLDEST_FIRST,
 	DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST,
 	DiveSimulation.UPLOAD_NEWEST_FIRST,
 ]
-## How much larger than in the debug overlay the Bore Station's survey and
-## tunnel panels are drawn on its screen, to be read from the Arm's hold.
+## How much larger than in the debug overlay the Bore Station's survey panel
+## and Comms' tunnel panel are drawn on their screens, to be read from the
+## Arm's hold.
 const BORE_PANEL_ZOOM := 1.7
+## The most of surface control's messages Comms' status lines show, the newest.
+const COMMS_MESSAGES_SHOWN := 3
 ## The status lines each Station's screen usually shows under its instrument:
 ## what its pictures' viewports are sized for (StationScreen.body_size()).
 const NAVIGATION_LINES := 7
@@ -143,6 +153,7 @@ var _struts: Array[MeshInstance3D] = []
 var _reactor: GimballedStation
 var _drive: GimballedStation
 var _bore_station: GimballedStation
+var _comms: GimballedStation
 ## A ring on the Bore glass that rides along with the feature being observed.
 var _feature_ring: MeshInstance3D
 ## The strip that draws the Column in the Bore.
@@ -798,11 +809,12 @@ func _key_drive_halt(_index: int) -> void:
 	_power_setting = _sim.power()
 
 
+## Comms: which survey goes up the link first.
 func _key_upload_priority(_index: int) -> void:
 	_cycle_upload_priority()
 
 
-## Bore Station: stop or start the link. While stranded it runs on the
+## Comms: stop or start the link. While stranded it runs on the
 ## emergency store, so stopping it keeps the store for a relight.
 func _key_link(_index: int) -> void:
 	_sim.set_uploading(not _sim.uploading())
@@ -864,6 +876,10 @@ func _key_autopilot_navigation(_index: int) -> void:
 
 func _key_autopilot_bore(_index: int) -> void:
 	_switch_autopilot(DiveSimulation.STATION_BORE)
+
+
+func _key_autopilot_comms(_index: int) -> void:
+	_switch_autopilot(DiveSimulation.STATION_COMMS)
 
 
 func _switch_autopilot(station: StringName) -> void:
@@ -950,6 +966,7 @@ func _physics_process(delta: float) -> void:
 	_show_reactor()
 	_show_drive()
 	_bore_station.show_lines(_bore_reading())
+	_comms.show_lines(comms_reading(_sim))
 	_place_feature_ring()
 	_show_thermal()
 	_show_navigation()
@@ -1240,7 +1257,7 @@ func _on_stranded(event: Dictionary) -> void:
 			KeyMap.label(&"relight"), roundi(_sim.relight_chance() * 100.0),
 			roundi(_sim.relight_store_share() * 100.0)],
 		"%s at Thermal: run the pumps on the store to cool the hull" % KeyMap.label(&"heat_split", 1),
-		"%s at the Bore Station: stop or start the link, which runs on the store" % KeyMap.label(&"link"),
+		"%s at Comms: stop or start the link, which runs on the store" % KeyMap.label(&"link"),
 		_stranded_self_destruct_line(),
 		"%s wait faster" % KeyMap.label(&"time_faster"),
 	], 0.0)
@@ -1461,7 +1478,7 @@ static func _bar(requested: float, drawn: float) -> String:
 	return "[%s%s%s]" % ["#".repeat(got), "-".repeat(asked - got), ".".repeat(maxi(0, 10 - asked))]
 
 
-## Bore Station: which waiting survey data goes up the link first, cycling
+## Comms: which waiting survey data goes up the link first, cycling
 ## through UPLOAD_PRIORITIES.
 func _cycle_upload_priority() -> void:
 	var next := (UPLOAD_PRIORITIES.find(_sim.upload_priority()) + 1) % UPLOAD_PRIORITIES.size()
@@ -1469,28 +1486,51 @@ func _cycle_upload_priority() -> void:
 
 
 ## The Bore Station's instrument: the survey as it is recorded (quality per
-## stretch, story 14) beside the tunnel and the porosity trend the Tail is
-## heading into (story 26), with the link and the upload priority. Two
-## Controls side by side in the body of its screen's frame.
+## stretch, story 14), in the body of its screen's frame.
 func _bore_instrument() -> Control:
-	var row := HBoxContainer.new()
 	var survey := SurveyPanel.new()
 	survey.sim = _sim
 	survey.zoom = BORE_PANEL_ZOOM
+	survey.watched_at = DiveSimulation.STATION_BORE
+	return survey
+
+
+## Comms' instrument until its panels (#198): the tunnel and the porosity
+## trend the Tail is heading into (story 26), the link's mode and rate, the
+## transmission and the upload priority (TunnelPanel), moved off the Bore
+## Station with the link (#191).
+func _comms_instrument() -> Control:
 	var tunnel := TunnelPanel.new()
 	tunnel.sim = _sim
 	tunnel.zoom = BORE_PANEL_ZOOM
-	survey.watched_at = DiveSimulation.STATION_BORE
-	tunnel.watched_at = DiveSimulation.STATION_BORE
-	for panel: Control in [survey, tunnel]:
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		row.add_child(panel)
-	return row
+	tunnel.watched_at = DiveSimulation.STATION_COMMS
+	return tunnel
 
 
-## The Bore Station's status lines: what the survey is worth, the tunnel about
-## to seal, and each feature in the Column, the one locked on to marked as the
+## Comms' status lines (#191): the link's mode (the tunnel's physics, never
+## chosen) and the warning before it changes; stranded, the rescue's
+## progress; and surface control's newest messages, with any still coming
+## down the link. Plain reading of the simulation, so a test can read it.
+static func comms_reading(sim: DiveSimulation) -> Array:
+	var lines := []
+	if sim.link_mode() == DiveSimulation.LINK_LIGHT:
+		lines.append(["Link LIGHT up the open tunnel", StationTheme.ENGAGED])
+	else:
+		lines.append(["Link SOUND through the rock: a trickle", StationTheme.CAUTION])
+	lines.append_array(TunnelPanel.seal_warning(sim))
+	if sim.stranded():
+		lines.append(["Rescue cutting down: here in %s" % _duration(sim.rescue_time()), StationTheme.NOW])
+	var messages := sim.surface_messages()
+	for text in messages.slice(maxi(0, messages.size() - COMMS_MESSAGES_SHOWN)):
+		lines.append("Surface: " + text)
+	if sim.messages_on_the_way() > 0:
+		lines.append(["Surface control: a message coming down the link", StationTheme.LEGEND])
+	elif messages.is_empty():
+		lines.append(["Surface control: nothing yet", StationTheme.LEGEND])
+	return lines
+
+
+## The Bore Station's status lines: what the survey is worth, and each feature in the Column, the one locked on to marked as the
 ## crew's choice (out of reach once they are not alongside it) and a recorded
 ## one as done.
 func _bore_reading() -> Array:
@@ -1499,7 +1539,6 @@ func _bore_reading() -> Array:
 	lines.append("Survey value %d" % roundi(_sim.survey_value()))
 	if _sim.gliding() or _sim.column_absent(behind_head_at(_bore_station.position.z)):
 		lines.append(["No Column in the Bore: melted by the Glide", StationTheme.CAUTION])
-	lines.append_array(TunnelPanel.seal_warning(_sim))
 	var observed := _sim.observed_feature()
 	var found_observed := false
 	for feature in in_column:
@@ -1734,9 +1773,9 @@ func _build_room() -> void:
 
 ## A Station place's angle round the Bore axis, radians from +X toward +Y.
 ## The places are spaced evenly and turned half a place off straight down,
-## so level no Station hangs straight below or above the Bore, where its
-## screen could not face it: the Reactor and the Drive sit either side of
-## the floor.
+## so level no Station hangs straight below the Bore, where its screen could
+## not face it: the Reactor and the Drive sit either side of the floor. With
+## seven places (#191) the one straight above is the empty mount's.
 static func place_angle(place: int) -> float:
 	return TAU * (place - 0.5) / STATIONS.size() - PI / 2.0
 
@@ -1799,6 +1838,9 @@ func _build_stations() -> void:
 		elif station.station_name == "Bore Station":
 			_bore_station = station
 			_bore_station.screen().set_instrument(_bore_instrument())
+		elif station.station_name == "Comms":
+			_comms = station
+			_comms.screen().set_instrument(_comms_instrument())
 		elif station.station_name == "Thermal":
 			_thermal = station
 			_thermal.screen().set_instrument(_thermal_instrument())

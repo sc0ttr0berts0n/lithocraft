@@ -131,3 +131,49 @@ func test_a_system_kept_at_priority_one_runs_through_quiet_ship() -> void:
 
 	assert_float(sim.power_supplied_to(&"fabricator")).is_greater(0.0)
 	assert_float(sim.power_supplied_to(&"habitat_lights")).is_equal(0.0)
+
+
+# --- Normal running: the Drive at priority 2 sheds nothing (#191) -------------
+
+func test_the_drive_at_full_power_steering_hard_onto_a_course_sheds_nothing() -> void:
+	# Ordinary use: full throttle, full steering effort, a turn from the dive
+	# onto a level Course, Thermal at its base draw.
+	var sim := _sim()
+	sim.set_steering_effort(1.0)
+	sim.set_course(90.0, 0.0)
+	var steered := false
+	for i in 1200:
+		sim.advance(0.5)
+		steered = steered or sim.steering() > 0.5
+		for system in _SYSTEMS:
+			assert_float(sim.power_supplied_to(system)).override_failure_message(
+					"%s went short in normal running" % system).is_equal(1.0)
+		assert_float(sim.drive_supplied()).override_failure_message(
+				"the Drive went short in normal running").is_equal(1.0)
+	assert_bool(steered).is_true()
+
+
+func test_steering_hard_at_part_power_still_draws_more_than_steering_gently() -> void:
+	var hard := DiveSimulation.new(MediumLayout.uniform(DiveTestKit.rock()))
+	var gentle := DiveSimulation.new(MediumLayout.uniform(DiveTestKit.rock()))
+	for sim in [hard, gentle]:
+		sim.set_power(0.5)
+		sim.set_course(90.0, 0.0)
+	hard.set_steering_effort(1.0)
+	gentle.set_steering_effort(0.2)
+	DiveTestKit.run(hard, 30.0, 0.5)
+	DiveTestKit.run(gentle, 30.0, 0.5)
+
+	assert_float(hard.drive_draw()).is_greater(gentle.drive_draw())
+
+
+func test_thermal_pumping_hard_with_the_drive_at_full_is_a_real_shortage_shedding_below_the_drive() -> void:
+	var sim := _sim()
+	sim.set_heat_split(1.0)
+	DiveTestKit.run(sim, 30.0, 0.5)
+
+	assert_float(sim.power_supplied_to(&"thermal")).is_equal(1.0)
+	assert_float(sim.power_supplied_to(&"comms")).is_equal(1.0)
+	assert_float(sim.power_supplied_to(&"bore")).is_less(1.0)
+	assert_float(sim.power_supplied_to(&"fabricator")).is_less(1.0)
+	assert_bool(sim.planned_low_power()).is_false()

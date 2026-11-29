@@ -10,6 +10,7 @@ const STATIONS_IN_USE: Array[StringName] = [
 	DiveSimulation.STATION_THERMAL,
 	DiveSimulation.STATION_NAVIGATION,
 	DiveSimulation.STATION_BORE,
+	DiveSimulation.STATION_COMMS,
 ]
 
 
@@ -234,3 +235,12 @@ func test_held_by_the_arm_wasd_ride_it_round_and_along_the_column() -> void:
 	assert_array(KeyMap.binding(&"arm_along").keys).is_equal([KEY_W, KEY_S])
 	assert_bool(KeyMap.binding(&"arm_round").held).is_true()
 	assert_bool(KeyMap.binding(&"arm_along").held).is_true()
+
+
+func test_the_links_keys_work_at_comms_and_not_at_the_bore_station() -> void:
+	for action: StringName in [&"link", &"upload_priority"]:
+		var binding := KeyMap.binding(action)
+		assert_str(String(binding.where)).is_equal(String(DiveSimulation.STATION_COMMS))
+		for code in binding.keys:
+			var found := KeyMap.find(code, [KeyMap.ANYWHERE, DiveSimulation.STATION_BORE])
+			assert_str(String(found.get(&"action", &""))).is_not_equal(String(action))
