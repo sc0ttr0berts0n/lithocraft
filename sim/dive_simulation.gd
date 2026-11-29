@@ -48,9 +48,9 @@ const _PATH_SAMPLE_M := 0.5
 
 ## Upload priorities for set_upload_priority(): which waiting survey stretch
 ## goes up the link next.
-const UPLOAD_OLDEST_FIRST := &"oldest_first"
-const UPLOAD_NEWEST_FIRST := &"newest_first"
-const UPLOAD_MOST_VALUABLE_FIRST := &"most_valuable_first"
+const UPLOAD_OLDEST_FIRST := SurveyLink.OLDEST_FIRST
+const UPLOAD_NEWEST_FIRST := SurveyLink.NEWEST_FIRST
+const UPLOAD_MOST_VALUABLE_FIRST := SurveyLink.MOST_VALUABLE_FIRST
 
 ## The walls of the tunnel behind (tunnel_walls()): lined with glass by the
 ## Crawl in porous rock, left lumpy and rough by a Glide in porous rock, or
@@ -65,12 +65,6 @@ const _GRAVITY := 9.81
 ## Length of the Lithocraft from Head to Tail, in metres: how far behind the
 ## Head the tunnel is made. Tuned for play (ADR 0001).
 const _VESSEL_LENGTH_M := 12.0
-## What the link draws while sending, in the units of set_power(). Counted
-## only once the plasma is lost, when it runs on the emergency store. Real
-## basis: a sound source strong enough to carry through rock takes power.
-## Tuned for play (ADR 0001): the store sends a few stretches, or pays for a
-## relight or two, not both.
-const _LINK_DRAW := 0.05
 
 ## How fast the Head spins down to idle under Quiet Ship, and back up after,
 ## as a share of full running per second. The vessel coasts while it spins
@@ -248,7 +242,10 @@ const _DEBUG_TRAVEL_PIECE_M := 1.0
 const _START_PIECE_M := 1.0
 ## What a new dive keeps; every other variable starts over as a fresh dive.
 ## The world (the layout), what was paid for, and events not yet taken.
-const _KEPT_BETWEEN_DIVES: Array[StringName] = [&"_layout", &"_paid", &"_uploaded", &"_events",
+const _KEPT_BETWEEN_DIVES: Array[StringName] = [&"_layout", &"_events",
+		# What was paid and what reached the surface; a new dive starts its own
+		# part of the link afresh (SurveyLink.begin_dive()).
+		&"_link",
 		# Where the crew is: the view tells the simulation, not the dive.
 		&"_attended",
 		# The luck of relights runs on from dive to dive.
@@ -310,20 +307,9 @@ var _survey_value := 0.0
 var _stretch_shuttered := false
 ## The tunnel behind the Tail and the link's rate up it (sim/tunnel.gd).
 var _tunnel := Tunnel.new()
-## Survey stretches whose data has reached the surface, in the order they
-## arrived, and what was paid for them all.
-var _uploaded: Array[SurveyStretch] = []
-var _paid := 0.0
-## Completed stretches still aboard, oldest first, and the one the link is
-## sending now (null when it must be chosen again).
-var _waiting: Array[SurveyStretch] = []
-var _sending: SurveyStretch = null
-## Stretch -> metres of it that have already reached the surface. A stretch
-## is paid for only once all of it is up.
-var _sent := {}
-var _upload_priority := UPLOAD_OLDEST_FIRST
-## Whether the link sends the survey aboard up (set_uploading()).
-var _uploading := true
+## The survey aboard, its sending up the link and its payment
+## (sim/survey_link.gd).
+var _link := SurveyLink.new()
 ## Events raised since the last take_events(), oldest first.
 var _events: Array[Dictionary] = []
 ## Quiet Ship: set by Navigation; the Head spins down and the Bore shutters.
@@ -432,12 +418,6 @@ var _calls := StationCalls.new()
 ## True once the Head has come back up to the surface: the dive is over and
 ## its survey sold. Nothing moves until new_dive().
 var _surfaced := false
-## Where this dive's entries begin in _uploaded, and what had been paid before
-## it began: so the payment on surfacing covers this dive alone.
-var _dive_uploaded_from := 0
-var _paid_before_dive := 0.0
-## What this dive's survey has been paid as it reached the surface up the link.
-var _paid_by_link := 0.0
 ## Self-destruct: whether the crew holds the command now, how long they have
 ## held it (real seconds), whether a hold must be let go before another
 ## counts (after arming or cancelling), and whether it is running.
@@ -619,10 +599,9 @@ func set_observed_feature(id: int) -> void:
 ## UPLOAD_* priorities. Anything else is ignored. Data part-way up keeps what
 ## it has sent.
 func set_upload_priority(priority: StringName) -> void:
-	if priority in [UPLOAD_OLDEST_FIRST, UPLOAD_NEWEST_FIRST, UPLOAD_MOST_VALUABLE_FIRST]:
+	if SurveyLink.is_priority(priority):
 		_disengage_on_command(STATION_BORE)
-		_upload_priority = priority
-		_sending = null
+		_link.set_priority(priority)
 
 
 ## Bore Station: whether the link sends the survey aboard up to the surface.
@@ -630,7 +609,7 @@ func set_upload_priority(priority: StringName) -> void:
 ## store, so stopping it keeps the store for a relight.
 func set_uploading(on: bool) -> void:
 	_disengage_on_command(STATION_BORE)
-	_uploading = on
+	_link.set_uploading(on)
 
 
 ## Thermal Station: the share of the heat sent into the Column, 0 to 1. The
@@ -839,7 +818,7 @@ func new_dive() -> void:
 		return
 	_start_fresh()
 	_begin_scenario()
-	_events.append({type = &"new_dive", paid = _paid})
+	_events.append({type = &"new_dive", paid = paid()})
 
 
 ## Resets every script variable to a fresh simulation's except those kept
@@ -850,8 +829,7 @@ func _start_fresh() -> void:
 		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE \
 				and not StringName(property.name) in _KEPT_BETWEEN_DIVES:
 			set(property.name, fresh.get(property.name))
-	_dive_uploaded_from = _uploaded.size()
-	_paid_before_dive = _paid
+	_link.begin_dive()
 
 
 ## Reactor Station: try to relight the Head on the next step. Only while
@@ -1416,7 +1394,7 @@ func _step(dt: float) -> void:
 		_glide_on(dt)
 	else:
 		_crawl(dt)
-	_upload(link_rate() * dt)
+	_link.send(link_rate() * dt)
 	# A hull that fails on the step the Head surfaces is death all the same
 	# (_check_stranded() below), not a surfacing.
 	if depth_before > 0.0 and depth() <= 0.0 and not _heat.failed():
@@ -2800,16 +2778,13 @@ func take_events() -> Array[Dictionary]:
 ## The survey data aboard that has not reached the surface, stretches and
 ## records of features alike, in the order recorded. Unpaid for. A copy.
 func unsold_survey() -> Array[SurveyStretch]:
-	return _waiting.duplicate()
+	return _link.aboard()
 
 
 ## What the survey data aboard would be paid once up: the sum of
 ## unsold_survey()'s values.
 func unsold_value() -> float:
-	var total := 0.0
-	for stretch in _waiting:
-		total += stretch.value()
-	return total
+	return _link.aboard_value()
 
 
 ## True once the plasma has been lost while sealed in: the Lithocraft cannot
@@ -2967,7 +2942,7 @@ func seal_porosity() -> float:
 ## carries sound. 0 while the link is stopped
 ## (set_uploading()), or stranded with the emergency store spent.
 func link_rate() -> float:
-	if not _uploading or (stranded() and _stranding.store() <= 0.0):
+	if not _link.uploading() or (stranded() and _stranding.store() <= 0.0):
 		return 0.0
 	return link_capacity()
 
@@ -3020,7 +2995,7 @@ func tunnel_wall_count() -> int:
 ## What this dive has been paid so far: by the link under way, and at the
 ## surface for what was carried home.
 func paid_this_dive() -> float:
-	return _paid - _paid_before_dive
+	return _link.paid_this_dive()
 
 
 ## The frequency, in hertz, the scan's guess gives the Wobble in the Medium
@@ -3128,23 +3103,23 @@ func messages_on_the_way() -> int:
 ## What has been paid so far for survey data that has reached the surface.
 ## Data still aboard earns nothing.
 func paid() -> float:
-	return _paid
+	return _link.paid()
 
 
 ## Whether the link sends the survey aboard up; see set_uploading().
 func uploading() -> bool:
-	return _uploading
+	return _link.uploading()
 
 
 ## The upload priority in force, one of the UPLOAD_* priorities.
 func upload_priority() -> StringName:
-	return _upload_priority
+	return _link.priority()
 
 
 ## The survey stretches whose data has reached the surface and been paid for,
 ## in the order they arrived. A copy.
 func uploaded_survey() -> Array[SurveyStretch]:
-	return _uploaded.duplicate()
+	return _link.uploaded()
 
 
 ## Heat made in the last step by everything that draws power, per second.
@@ -3357,8 +3332,7 @@ func _record_observed_feature(dt: float, travelled: float) -> void:
 func _queue_feature_record(feature: ColumnFeature) -> void:
 	var record := SurveyStretch.feature_record(feature,
 			_medium_at_distance(feature.at).name)
-	_waiting.append(record)
-	_sending = null  # It may now be the one to send first.
+	_link.keep(record)
 	_survey_value += record.value()
 	if feature.target != &"":
 		_identified_targets.append(feature.target)
@@ -3637,7 +3611,7 @@ func _strand() -> void:
 		_crew_settings.heat_split = 0.0
 	_stranding.call_rescue(Stranding.rescue_time(_tunnel.open_metres(), _tunnel.sealed_metres()))
 	_events.append({type = &"stranded", depth = depth(), distance = _distance,
-			aboard = unsold_value(), aboard_stretches = _stretches_aboard(), paid = _paid,
+			aboard = unsold_value(), aboard_stretches = _link.stretches_aboard(), paid = paid(),
 			rescue_time = rescue_time(), clock = stranding_clock()})
 
 
@@ -3666,7 +3640,7 @@ func _step_stranded(dt: float) -> void:
 	_hull_warming = (_heat.vessel_temperature() - hull_before) / dt
 	var link_draw := _link_draw() * dt
 	if link_draw > 0.0:
-		_upload(link_rate() * dt * _stranding.draw(link_draw) / link_draw)
+		_link.send(link_rate() * dt * _stranding.draw(link_draw) / link_draw)
 	_check_stranded()
 	if dead():
 		return
@@ -3694,9 +3668,7 @@ func _cooling_draw() -> float:
 ## its draw while it has survey aboard to send, else 0. The one reckoning of
 ## it: _step_stranded() draws it and stranding_clock() counts on it.
 func _link_draw() -> float:
-	if _waiting.is_empty() or link_rate() <= 0.0:
-		return 0.0
-	return _LINK_DRAW
+	return _link.draw(link_rate())
 
 
 ## The hull has failed and the crew is dead. The survey data not yet up the
@@ -3704,7 +3676,7 @@ func _link_draw() -> float:
 ## shown but not charged: there is no balance yet to take it from. A running
 ## Sweep ends (&"sweep_ended"). Raises &"hull_failed".
 func _die() -> void:
-	var lost_stretches := _stretches_aboard()
+	var lost_stretches := _link.stretches_aboard()
 	var lost := _lose_unsold()
 	var cause := &"self_destruct" if _self_destructing else &"heat"
 	_death_cause = cause
@@ -3718,13 +3690,7 @@ func _die() -> void:
 	_calls.silence()
 	_events.append({type = &"hull_failed", cause = cause, depth = depth(), distance = _distance,
 			lost = lost, lost_stretches = lost_stretches, rebuy = _stranding.rebuy(),
-			rebuy_charged = 0.0, amount = paid_this_dive(), total_paid = _paid})
-
-
-## How many stretches of Column the survey aboard holds, feature records aside.
-func _stretches_aboard() -> int:
-	return _waiting.filter(
-			func(s: SurveyStretch) -> bool: return not s.is_feature_record()).size()
+			rebuy_charged = 0.0, amount = paid_this_dive(), total_paid = paid()})
 
 
 ## Discards the survey data still aboard, which never reached the surface, and
@@ -3732,13 +3698,11 @@ func _stretches_aboard() -> int:
 func _lose_unsold() -> float:
 	var lost_value := unsold_value()
 	var lost := {}
-	for stretch in _waiting:
+	for stretch in _link.aboard():
 		lost[stretch] = true
 	_survey_value -= lost_value
 	_survey.assign(_survey.filter(func(s: SurveyStretch) -> bool: return not lost.has(s)))
-	_waiting.clear()
-	_sent.clear()
-	_sending = null
+	_link.lose_aboard()
 	return lost_value
 
 
@@ -3785,7 +3749,7 @@ func _come_home(arrival: Dictionary, rescue_seconds := 0.0) -> void:
 	_rest_at_surface()
 	_events.append(arrival)
 	var carried := _sell_aboard()
-	_events.append(_payment(arrival, carried, _pay_for_repairs(rescue_seconds)))
+	_events.append(_link.payment(arrival, carried, _pay_for_repairs(rescue_seconds)))
 
 
 ## The dive is over with the Lithocraft at the surface: it stops, a running
@@ -3808,36 +3772,7 @@ func _sell_aboard() -> float:
 	var part := _distance - _stretch_start
 	if part > 0.0:
 		_close_stretch(part)
-	var carried := 0.0
-	for stretch in _waiting:
-		carried += stretch.value()
-		_uploaded.append(stretch)
-	_paid += carried
-	_waiting.clear()
-	_sent.clear()
-	_sending = null
-	return carried
-
-
-## What putting right a dive that reached the surface cost, each part billed
-## by Stranding: the hull's wear from heat and the Head's from its Residual,
-## each in proportion to the wear, and a rescue in proportion to its time.
-## `covered` is the part of the bill beyond what the dive earned, which is not
-## charged: a dive's pay never goes below 0 (the game models no debt).
-class Repairs:
-	var hull := 0.0
-	var head := 0.0
-	var rescue := 0.0
-	var covered := 0.0
-
-	func _init(hull_cost: float, head_cost: float, rescue_cost: float) -> void:
-		hull = hull_cost
-		head = head_cost
-		rescue = rescue_cost
-
-	## Everything the repairs cost together.
-	func total() -> float:
-		return hull + head + rescue
+	return _link.sell_aboard()
 
 
 ## A Glide's reach as last worked out along one way (_glide_reach_along()):
@@ -3854,53 +3789,9 @@ class ReachWorked:
 ## rescue that took `rescue_seconds` included, and returns the Repairs. It
 ## never takes more than the dive earned: the rest is covered, so the dive
 ## pays at least 0.
-func _pay_for_repairs(rescue_seconds := 0.0) -> Repairs:
-	var repairs := Repairs.new(_stranding.hull_repair(vessel_wear()),
-			_stranding.head_repair(head_wear()), _stranding.rescue_cost(rescue_seconds))
-	var charged := minf(repairs.total(), maxf(paid_this_dive(), 0.0))
-	repairs.covered = repairs.total() - charged
-	_paid -= charged
-	return repairs
-
-
-## The &"paid" event for this dive, which came home as `arrival` (that event):
-## everything it was paid, by link while under way and for the survey
-## `carried_home`, less the `repairs`, and why: how much Column was recorded
-## and how well, what the features were worth, what each Medium paid, and
-## what heat and shuttering cost against pristine records.
-func _payment(arrival: Dictionary, carried_home: float, repairs: Repairs) -> Dictionary:
-	var by_medium := {}
-	var stretches := 0
-	var metres := 0.0
-	var quality_metres := 0.0
-	var features := 0
-	var feature_worth := 0.0
-	var targets: Array[StringName] = []
-	var target_worth := 0.0
-	var lost_to_quality := 0.0
-	for i in range(_dive_uploaded_from, _uploaded.size()):
-		var stretch := _uploaded[i]
-		by_medium[stretch.medium_name] = by_medium.get(stretch.medium_name, 0.0) + stretch.value()
-		lost_to_quality += stretch.pristine_value() - stretch.value()
-		if stretch.target != &"":
-			targets.append(stretch.target)
-			target_worth += stretch.feature_worth
-		elif stretch.is_feature_record():
-			features += 1
-			feature_worth += stretch.feature_worth
-		else:
-			stretches += 1
-			metres += stretch.length
-			quality_metres += stretch.quality * stretch.length
-	return {type = &"paid", arrival = arrival, amount = paid_this_dive(),
-			by_link = _paid_by_link, carried_home = carried_home, hull_repair = repairs.hull,
-			head_repair = repairs.head, rescue = repairs.rescue, covered = repairs.covered,
-			stretches = stretches,
-			metres = metres,
-			mean_quality = quality_metres / metres if metres > 0.0 else 0.0,
-			features = features, feature_worth = feature_worth,
-			targets = targets, target_worth = target_worth,
-			lost_to_quality = lost_to_quality, by_medium = by_medium, total_paid = _paid}
+func _pay_for_repairs(rescue_seconds := 0.0) -> SurveyLink.Repairs:
+	return _link.pay_for(SurveyLink.Repairs.new(_stranding.hull_repair(vessel_wear()),
+			_stranding.head_repair(head_wear()), _stranding.rescue_cost(rescue_seconds)))
 
 
 # --- The tunnel behind ----------------------------------------------------
@@ -3911,50 +3802,6 @@ func _update_tunnel() -> void:
 	var tail := _distance - _VESSEL_LENGTH_M
 	if tail > _tunnel.tail_at():
 		_tunnel.leave(tail, _medium_at_distance(tail).porosity, _glide.glided_within, _events)
-
-
-# --- The link to the surface --------------------------------------------
-
-## Sends up to `metres` of survey data up the link, a stretch at a time in
-## the chosen priority, and pays for each stretch as the last of it reaches the
-## surface.
-func _upload(metres: float) -> void:
-	while metres > 0.0:
-		if _sending == null:
-			_sending = _next_to_send()
-			if _sending == null:
-				return  # Nothing waiting aboard.
-		var stretch := _sending
-		var sent: float = _sent.get(stretch, 0.0)
-		var piece := minf(metres, stretch.length - sent)
-		metres -= piece
-		sent += piece
-		if sent >= stretch.length:
-			_sent.erase(stretch)
-			_waiting.erase(stretch)
-			_sending = null
-			_uploaded.append(stretch)
-			_paid += stretch.value()
-			_paid_by_link += stretch.value()
-		else:
-			_sent[stretch] = sent
-
-
-## The waiting stretch the chosen priority sends next, or null if all of the
-## survey is up.
-func _next_to_send() -> SurveyStretch:
-	if _waiting.is_empty():
-		return null
-	match _upload_priority:
-		UPLOAD_NEWEST_FIRST:
-			return _waiting.back()
-		UPLOAD_MOST_VALUABLE_FIRST:
-			var best: SurveyStretch = _waiting[0]
-			for stretch in _waiting:
-				if stretch.value() > best.value():
-					best = stretch
-			return best
-	return _waiting[0]
 
 
 # --- Survey ---------------------------------------------------------------
@@ -3990,8 +3837,7 @@ func _close_stretch(length := _SURVEY_STRETCH_M) -> void:
 			_stretch_quality / length, composition, main_medium, _stretch_shuttered)
 	_survey.append(stretch)
 	_confirmed[main_medium] = true
-	_waiting.append(stretch)
-	_sending = null  # The new stretch may now be the one to send first.
+	_link.keep(stretch)
 	_survey_value += stretch.value()
 	_stretch_start += length
 	_stretch_minerals = {}
