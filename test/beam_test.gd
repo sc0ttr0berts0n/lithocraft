@@ -170,6 +170,53 @@ func test_halted_the_switch_does_not_keep_pulsing() -> void:
 	assert_int(sim.pulses_sent()).is_equal(halted_at)
 
 
+func test_with_the_switch_off_no_pulse_by_itself_is_coming() -> void:
+	var sim := DiveSimulation.new(_banded())
+	sim.set_power(1.0)
+	DiveTestKit.run(sim, 30.0, 0.5)
+
+	assert_float(sim.beam_next_pulse_in()).is_equal(INF)
+
+
+func test_the_next_pulse_by_itself_comes_nearer_as_the_vessel_covers_ground() -> void:
+	# #171: Navigation shows how far until the Beam pulses by itself, falling
+	# as the vessel covers ground and starting afresh at each pulse.
+	var sim := DiveSimulation.new(_banded())
+	sim.set_power(1.0)
+	sim.set_beam_pulsing(true)
+	var first := sim.beam_next_pulse_in()
+	assert_float(first).is_greater(0.0)
+	assert_float(first).is_less(INF)
+
+	var before := sim.pulses_sent()
+	var last := first
+	var fell := false
+	while sim.pulses_sent() == before:
+		sim.advance(0.1)
+		if sim.pulses_sent() == before:
+			var now := sim.beam_next_pulse_in()
+			assert_float(now).is_less_equal(last)
+			fell = fell or now < last
+			last = now
+	assert_bool(fell).is_true()
+	# The pulse went out: the count starts afresh, from as far as at first.
+	assert_float(sim.beam_next_pulse_in()).is_greater(last)
+	assert_float(sim.beam_next_pulse_in()).is_less_equal(first)
+
+
+func test_halted_the_next_pulse_by_itself_comes_no_nearer() -> void:
+	var sim := DiveSimulation.new(_banded())
+	sim.set_power(1.0)
+	sim.set_beam_pulsing(true)
+	DiveTestKit.run(sim, 20.0, 0.5)
+	_go_quiet(sim)
+	var halted_at := sim.beam_next_pulse_in()
+
+	DiveTestKit.run(sim, 120.0, 0.5)
+
+	assert_float(sim.beam_next_pulse_in()).is_equal(halted_at)
+
+
 func test_a_pulse_by_itself_under_way_is_noisier_than_one_by_hand_at_quiet_ship() -> void:
 	var quiet := DiveSimulation.new(_banded())
 	quiet.set_power(1.0)

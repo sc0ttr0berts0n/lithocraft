@@ -2039,6 +2039,12 @@ func beam_pulsing() -> bool:
 	return _beam.pulsing()
 
 
+## Metres of ground still to cover before the Beam pulses by itself; INF
+## while its switch is off (Beam.to_next_pulse()).
+func beam_next_pulse_in() -> float:
+	return _beam.to_next_pulse()
+
+
 ## How many pulses of the Beam have been sent this dive.
 func pulses_sent() -> int:
 	return _scan.pulses_sent()
