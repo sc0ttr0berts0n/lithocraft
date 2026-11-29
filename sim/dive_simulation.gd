@@ -37,16 +37,8 @@ const TOWARD_HEAD := Vector3.FORWARD
 const TOWARD_UNDERSIDE := Vector3.DOWN
 
 ## Steering. The turning rule and its constants are ProjectedPath's
-## (sim/projected_path.gd).
-## How far one nudge at the Drive moves what it steers for, degrees: small
-## beside the quarter turn between a dive and level, so the Drive edges its
-## way off the Course and cannot swing to a new one in a press. Tuned for
-## play (ADR 0001); tests read nudge_degrees(), never this.
-const _NUDGE_DEG := 15.0
-## The most the Drive's autopilot steers, as a share of full steering: it
-## follows the Course on an arc twice the tightest, cooler than turning hard.
-## Tuned for play (ADR 0001); a half since #161 (a quarter before).
-const _AUTOPILOT_STEERING_EFFORT := 0.5
+## (sim/projected_path.gd), what the Drive steers for DriveSteering's
+## (sim/drive_steering.gd).
 ## The power the Drive's autopilot sets on being engaged: slow and safe, well
 ## inside what loose sand can grip. Tuned for play (ADR 0001).
 const _AUTOPILOT_DRIVE_POWER := 0.3
@@ -334,29 +326,14 @@ var _power := 0.0
 ## points there, unit length. Starts at the surface, Head straight down.
 var _position := Vector3.ZERO
 var _direction := Vector3.DOWN
-## The Course Navigation plots: the pitch and compass heading to follow, degrees.
-var _course_pitch := 90.0
-var _course_heading := 0.0
-## The Drive's override, steered toward instead of the Course while it lasts:
-## heading and pitch in degrees. Only an attended Drive's nudges begin and
-## move one; it holds until ended, nudged or plotted back onto the Course, or
-## until the Drive's autopilot is engaged.
-var _overriding := false
-var _override_heading := 0.0
-var _override_pitch := 0.0
-## The lean: the compass heading, degrees, a pitch nudge tilts the Drive
-## toward while it steers straight up or down, where a compass heading means
-## nothing (the vessel's own gyro reference, a ball attitude display's pole).
-## Read it through lean(): off vertical the lean is the heading the Drive
-## steers for, and this only what it was when a command last snapshotted it.
-var _lean := 0.0
+## What the Drive steers for: the Course Navigation plots, the Drive's
+## override, the lean and the steering effort (sim/drive_steering.gd).
+var _drive := DriveSteering.new()
 ## The last compass heading the vessel had while not pointing straight up or
 ## down, where heading has no meaning. Degrees, 0 along -Z, 90 along +X.
 var _bearing := 0.0
 ## How hard the Head is steering: 0 even heating, 1 the tightest arc.
 var _steering := 0.0
-## The Drive's call: the hardest it will steer toward the Course, 0 to 1.
-var _steering_effort := 1.0
 ## The path so far as (distance along it, world place) points, for the Column.
 var _path_distances := PackedFloat64Array([0.0])
 var _path_places := PackedVector3Array([Vector3.ZERO])
@@ -609,12 +586,9 @@ func set_course(heading_degrees: float, pitch_degrees: float) -> void:
 	if _off_the_crew():
 		return
 	_disengage_on_command(STATION_NAVIGATION)
-	_lean = lean()
-	_course_heading = fposmod(heading_degrees, 360.0)
-	_course_pitch = clampf(pitch_degrees, -90.0, 90.0)
+	_drive.plot(heading_degrees, pitch_degrees)
 	_glide.plot(0.0, 0.0)  # A Glide plotted along the old Course is given up.
-	_settle_override()
-	_events.append({type = &"course_plotted", heading = _course_heading, pitch = _course_pitch})
+	_events.append({type = &"course_plotted", heading = course_heading(), pitch = course_pitch()})
 
 
 ## Drive: how hard to steer toward the Course, 0 (not at all) to 1 (the
@@ -625,7 +599,7 @@ func set_steering_effort(effort: float) -> void:
 	if _off_the_crew():
 		return
 	_disengage_on_command(STATION_DRIVE)
-	_steering_effort = clampf(effort, 0.0, 1.0)
+	_drive.set_effort(effort)
 
 
 ## Drive: nudges the pitch it steers for one step of nudge_degrees(), down
@@ -639,7 +613,7 @@ func set_steering_effort(effort: float) -> void:
 ## Glide one glide_nudge_degrees() steeper or shallower instead (holding it on
 ## its line, glide_off_line()), and what the Drive steers for stays as it was.
 func nudge_pitch(direction: float) -> void:
-	_nudge(0.0, signf(direction) * _NUDGE_DEG)
+	_nudge(0.0, signf(direction) * DriveSteering.nudge_degrees())
 
 
 ## Drive: nudges the compass heading it steers for one step of
@@ -650,7 +624,7 @@ func nudge_pitch(direction: float) -> void:
 ## the next pitch nudge tilts toward the lean. In a Glide it turns the Glide
 ## one glide_nudge_degrees() right or left, vertical or not (nudge_pitch()).
 func nudge_heading(direction: float) -> void:
-	_nudge(signf(direction) * _NUDGE_DEG, 0.0)
+	_nudge(signf(direction) * DriveSteering.nudge_degrees(), 0.0)
 
 
 func _nudge(heading_degrees: float, pitch_degrees: float) -> void:
@@ -664,23 +638,7 @@ func _nudge(heading_degrees: float, pitch_degrees: float) -> void:
 		# stays as it was: the Glide runs straight; turns are the Crawl's.
 		_glide.nudge(heading_degrees, pitch_degrees)
 		return
-	_lean = lean()
-	if steers_straight_up_or_down() and not is_zero_approx(heading_degrees):
-		_lean = fposmod(_lean + heading_degrees, 360.0)
-		return
-	# Off vertical the lean is the heading steered for; from vertical, the
-	# way a pitch nudge tilts.
-	_override_heading = fposmod(_lean + heading_degrees, 360.0)
-	_override_pitch = clampf(steered_pitch() + pitch_degrees, -90.0, 90.0)
-	_overriding = true
-	_settle_override()
-
-
-## An override that steers for the Course itself is no override: the Drive
-## follows the Course again.
-func _settle_override() -> void:
-	if _overriding and is_zero_approx(deviation_pitch()) and is_zero_approx(deviation_heading()):
-		_overriding = false
+	_drive.nudge(heading_degrees, pitch_degrees)
 
 
 ## Drive: gives up an override and steers toward the Course again.
@@ -688,8 +646,7 @@ func end_override() -> void:
 	if _off_the_crew():
 		return
 	_disengage_on_command(STATION_DRIVE)
-	_lean = lean()
-	_overriding = false
+	_drive.end_override()
 
 
 ## Drive: starts the Glide Navigation plotted (plot_glide()), on the next
@@ -925,8 +882,7 @@ func set_autopilot(station: StringName, engaged: bool) -> void:
 		return
 	_autopilot[station] = true
 	if station == STATION_DRIVE:
-		_lean = lean()
-		_overriding = false
+		_drive.end_override()
 		_power = _AUTOPILOT_DRIVE_POWER
 
 
@@ -1101,9 +1057,9 @@ func start_surveyed() -> void:
 	var across := int(_SURVEY_HALF_SIDE_M / _SURVEY_SPACING_M)
 	# And where the turn for home climbs (#161): a patch about the place one
 	# turn on the Drive's autopilot across, along the Head's heading.
-	var heading := _direction_of(_bearing, 0.0)
+	var heading := DriveSteering.direction_of(_bearing, 0.0)
 	var along := Vector2(heading.x, heading.z)
-	var home_at := 2.0 * minimum_turn_radius() / _AUTOPILOT_STEERING_EFFORT
+	var home_at := 2.0 * minimum_turn_radius() / DriveSteering.autopilot_effort()
 	var home := ceili((home_at + _SURVEY_HOME_ALONG_M + _SURVEY_HOME_ACROSS_M) / _SURVEY_SPACING_M)
 	# Its scatter drawn apart, so the first square and the targets' places are
 	# drawn as they were before it.
@@ -1820,42 +1776,42 @@ func heading_degrees() -> float:
 
 ## The Course's compass heading, degrees 0 to 360; see set_course().
 func course_heading() -> float:
-	return _course_heading
+	return _drive.course_heading()
 
 
 ## The Course's pitch, degrees -90 (climbing) to +90 (diving); see set_course().
 func course_pitch() -> float:
-	return _course_pitch
+	return _drive.course_pitch()
 
 
 ## The Course as a unit direction in the world frame (as heading()), for
 ## drawing it among the points.
 func course_direction() -> Vector3:
-	return _direction_of(_course_heading, _course_pitch)
+	return _drive.course_direction()
 
 
 ## True while the Drive steers toward its own override, not the Course.
 func overriding() -> bool:
-	return _overriding
+	return _drive.overriding()
 
 
 ## The compass heading the Drive steers toward now: the override's while there
 ## is one, else the Course's. Degrees 0 to 360.
 func steered_heading() -> float:
-	return _override_heading if _overriding else _course_heading
+	return _drive.steered_heading()
 
 
 ## The pitch the Drive steers toward now: the override's while there is one,
 ## else the Course's. Degrees.
 func steered_pitch() -> float:
-	return _override_pitch if _overriding else _course_pitch
+	return _drive.steered_pitch()
 
 
 ## The deviation in pitch: how far what the Drive steers for is off the
 ## Course, in degrees, positive steeper down (toward diving) and negative up.
 ## Zero while the Drive follows the Course.
 func deviation_pitch() -> float:
-	return steered_pitch() - _course_pitch
+	return _drive.deviation_pitch()
 
 
 ## The deviation in heading: how far what the Drive steers for is off the
@@ -1865,9 +1821,7 @@ func deviation_pitch() -> float:
 ## where heading means nothing: tilted off a Course straight down, the whole
 ## deviation is the pitch.
 func deviation_heading() -> float:
-	if not _overriding or absf(_override_pitch) >= 90.0 or absf(_course_pitch) >= 90.0:
-		return 0.0
-	return wrapf(_override_heading - _course_heading, -180.0, 180.0)
+	return _drive.deviation_heading()
 
 
 ## The lean: the compass heading, degrees 0 to 360, the Drive tilts toward
@@ -1878,19 +1832,19 @@ func deviation_heading() -> float:
 ## A Course plotted off vertical so sets it to the Course's heading. Constant
 ## work.
 func lean() -> float:
-	return _lean if steers_straight_up_or_down() else steered_heading()
+	return _drive.lean()
 
 
 ## True while what the Drive steers for (steered_pitch()) is straight up or
 ## down, where heading nudges turn the lean (lean()). Constant work.
 func steers_straight_up_or_down() -> bool:
-	return absf(steered_pitch()) >= 90.0
+	return _drive.steers_straight_up_or_down()
 
 
 ## How far one nudge at the Drive moves what it steers for, in degrees; see
 ## nudge_pitch().
 func nudge_degrees() -> float:
-	return _NUDGE_DEG
+	return DriveSteering.nudge_degrees()
 
 
 ## Drive power setting, 0 to 1.
@@ -1906,7 +1860,7 @@ func minimum_turn_radius() -> float:
 
 ## The Drive's steering effort setting, 0 to 1; see set_steering_effort().
 func steering_effort() -> float:
-	return _steering_effort
+	return _drive.effort()
 
 
 ## How hard the Head is steering now, 0 (heated evenly, going straight) to 1
@@ -2634,7 +2588,7 @@ func projected_path() -> PackedVector3Array:
 		return PackedVector3Array([_position])
 	if _glide.active():
 		return PackedVector3Array([_position, _glide.end()])  # Dead straight to its end.
-	return ProjectedPath.ahead(_turning(), _wanted_direction(), _effective_steering_effort(),
+	return ProjectedPath.ahead(_turning(), _drive.wanted_direction(), _effective_steering_effort(),
 			_speed_while_steering)
 
 
@@ -2723,7 +2677,7 @@ func glide_refusal() -> StringName:
 ## Lithocraft does, not a setting: a Course plotted is not followed until the
 ## vessel has come round to it. Constant work.
 func straight_on_course() -> bool:
-	return not _overriding \
+	return not _drive.overriding() \
 			and rad_to_deg(_direction.angle_to(course_direction())) <= Glide.straight_degrees()
 
 
@@ -3412,23 +3366,11 @@ func stranding_clock() -> float:
 
 # --- Steering -------------------------------------------------------------
 
-## The direction the Drive steers toward, in the world frame.
-func _wanted_direction() -> Vector3:
-	return _direction_of(steered_heading(), steered_pitch())
-
-
-## A unit vector in the world frame for a compass heading and pitch, degrees.
-static func _direction_of(heading_degrees: float, pitch_degrees: float) -> Vector3:
-	var p := deg_to_rad(pitch_degrees)
-	var h := deg_to_rad(heading_degrees)
-	return Vector3(cos(p) * sin(h), -sin(p), -cos(p) * cos(h)).normalized()
-
-
 ## Turns the Head toward the Course (or the Drive's override) for dt seconds at
 ## this speed, and moves it along the arc: one step of the turning rule
 ## (ProjectedPath.turned()), from where the Head is now.
 func _steer(speed: float, dt: float) -> void:
-	var turned := ProjectedPath.turned(_turning(), _wanted_direction(),
+	var turned := ProjectedPath.turned(_turning(), _drive.wanted_direction(),
 			_effective_steering_effort(), speed, dt)
 	_position = turned.position
 	_direction = turned.direction
@@ -3439,8 +3381,7 @@ func _steer(speed: float, dt: float) -> void:
 ## The hardest the Head steers now: the Drive's effort, or the gentle share of
 ## it the Drive's autopilot keeps to.
 func _effective_steering_effort() -> float:
-	return minf(_steering_effort, _AUTOPILOT_STEERING_EFFORT) \
-			if autopilot(STATION_DRIVE) else _steering_effort
+	return _drive.effective_effort(autopilot(STATION_DRIVE))
 
 
 ## The Head as it is now, for the turning rule to step from.
