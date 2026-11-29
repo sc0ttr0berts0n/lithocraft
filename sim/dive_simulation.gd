@@ -50,10 +50,6 @@ const _AUTOPILOT_STEERING_EFFORT := 0.5
 ## The power the Drive's autopilot sets on being engaged: slow and safe, well
 ## inside what loose sand can grip. Tuned for play (ADR 0001).
 const _AUTOPILOT_DRIVE_POWER := 0.3
-## Extra Drive power at full steering, as a share of its setting: the hot side
-## of the Head runs hotter than the cool side is eased, and that extra goes
-## into heat, not push. Tuned for play.
-const _STEER_HEAT := 0.5
 ## The path the Column was cut along is remembered as points at least this
 ## far apart (straight runs are merged into one piece). Metres.
 const _PATH_SAMPLE_M := 0.5
@@ -102,23 +98,6 @@ const _ROUGH_SCATTER_M := 4000.0
 ## Tuned for play (ADR 0001): the store sends a few stretches, or pays for a
 ## relight or two, not both.
 const _LINK_DRAW := 0.05
-
-## Navigation's power request: the scanner's draw while it listens, in the same
-## units as set_power(), with the cost of its pulses averaged in. Tuned for
-## play (ADR 0001).
-const _NAVIGATION_DRAW := 0.05
-
-## The power budget. The Reactor's output in the units of set_power() with the
-## Head running steadily, and with it idling under Quiet Ship. Sized so the
-## Drive at full, Navigation and Thermal's base pumps just fit while the Head
-## runs, and pumping heat into the Column does not. Tuned for play (ADR 0001).
-const _REACTOR_FULL_OUTPUT := 1.1
-const _REACTOR_IDLE_OUTPUT := 0.1
-## Thermal's power request: its pumps always run, and pumping heat into the
-## Column costs more for each share of heat sent there. Tuned for play
-## (ADR 0001).
-const _THERMAL_BASE_DRAW := 0.03
-const _THERMAL_COLUMN_DRAW := 0.2
 
 ## How fast the Head spins down to idle under Quiet Ship, and back up after,
 ## as a share of full running per second. The vessel coasts while it spins
@@ -456,18 +435,8 @@ var _quiet_ship := false
 var _head_activity := 1.0
 ## The vessel's own noise during the last step, 0 when silent.
 var _noise := 0.0
-## The power budget during the last step: the Reactor's output, and what each
-## Station asked for and was given, in the units of set_power().
-var _reactor_output := 0.0
-var _drive_request := 0.0
-var _thermal_request := 0.0
-var _navigation_request := 0.0
-var _drive_draw := 0.0
-## What the Reactor had left for the Drive in the last step, once Navigation
-## and Thermal were served: the most the Drive could have drawn.
-var _drive_supply := 0.0
-var _thermal_draw := 0.0
-var _navigation_draw := 0.0
+## Power between the Stations during the last step (sim/power_budget.gd).
+var _budget := PowerBudget.new()
 ## The Head's plasma, its Counter-waves and the Head's wear (sim/plasma.gd).
 var _plasma: Plasma
 ## Navigation's point cloud, oldest first, and whether a pulse is waiting to
@@ -1621,7 +1590,7 @@ func _step(dt: float) -> void:
 func _crawl(dt: float) -> void:
 	# Steering heats one side of the Head harder; that share of the Drive's
 	# draw goes into heat, not into pushing.
-	var power := _drive_draw / (1.0 + _STEER_HEAT * _steering)
+	var power := PowerBudget.pushing(_budget.drive_draw(), _steering)
 	var medium := _medium_here()
 	# The grip waves can only push as hard as the wall holds; the rest slips.
 	var gripped_power := _gripped(power, medium)
@@ -1653,7 +1622,7 @@ func _crawl(dt: float) -> void:
 ## hull. Nothing grips, so nothing slips and nothing steers in the Crawl's
 ## way; the jet carries most of the heat away aft and roars.
 func _glide_on(dt: float) -> void:
-	var power := _drive_draw
+	var power := _budget.drive_draw()
 	_speed = Glide.speed(power, _medium_here().hardness)
 	_glide.spin(dt, _glide.left(_position), _speed)
 	_slip = 0.0
@@ -1752,7 +1721,7 @@ static func _speed_on(gripped_power: float, medium: Medium) -> float:
 ## heat, leaving less to push with. What the projected path is run at.
 func _speed_while_steering(steering: float) -> float:
 	var asked := _power * _head_activity
-	var power := minf(asked, _drive_supply / (1.0 + _STEER_HEAT * steering))
+	var power := minf(asked, PowerBudget.pushing(_budget.drive_supply(), steering))
 	var medium := _medium_here()
 	return _speed_on(_gripped(power, medium), medium)
 
@@ -2050,13 +2019,13 @@ func noise() -> float:
 ## in the units of set_power(). Lower while the Head idles under Quiet Ship,
 ## and with an unsteady plasma.
 func reactor_output() -> float:
-	return _reactor_output
+	return _budget.reactor_output()
 
 
 ## The Reactor's output with its plasma steady and the Head running: the most
 ## it supplies, and the whole that each Station's power is read as a share of.
 func reactor_full_output() -> float:
-	return _REACTOR_FULL_OUTPUT
+	return PowerBudget.full_output()
 
 
 ## How steady the Head's plasma is, 0 (lost) to 1 (steady).
@@ -2286,13 +2255,13 @@ func head_activity() -> float:
 
 ## Power every Station asked for in the last step. May exceed reactor_output().
 func power_requested() -> float:
-	return _drive_request + _thermal_request + _navigation_request
+	return _budget.requested()
 
 
 ## Power every Station was given in the last step. Never exceeds
 ## reactor_output().
 func power_drawn() -> float:
-	return _drive_draw + _thermal_draw + _navigation_draw
+	return _budget.drawn()
 
 
 ## Power each Station asked for in the last step. The Drive asks for its power
@@ -2300,43 +2269,43 @@ func power_drawn() -> float:
 ## pumps, more the more heat it sends into the Column; Navigation for the
 ## scanner.
 func drive_request() -> float:
-	return _drive_request
+	return _budget.drive_request()
 
 
 func thermal_request() -> float:
-	return _thermal_request
+	return _budget.thermal_request()
 
 
 func navigation_request() -> float:
-	return _navigation_request
+	return _budget.navigation_request()
 
 
 ## Power each Station was given in the last step: its request, unless the
-## Reactor ran short (see _share_power() for the rule).
+## Reactor ran short (see PowerBudget for the rule).
 func drive_draw() -> float:
-	return _drive_draw
+	return _budget.drive_draw()
 
 
 func thermal_draw() -> float:
-	return _thermal_draw
+	return _budget.thermal_draw()
 
 
 func navigation_draw() -> float:
-	return _navigation_draw
+	return _budget.navigation_draw()
 
 
 ## Share of its request each Station was given in the last step, 0 to 1. Below
 ## 1 the Station is starved.
 func drive_supplied() -> float:
-	return _supplied(_drive_draw, _drive_request)
+	return _budget.drive_supplied()
 
 
 func thermal_supplied() -> float:
-	return _supplied(_thermal_draw, _thermal_request)
+	return _budget.thermal_supplied()
 
 
 func navigation_supplied() -> float:
-	return _supplied(_navigation_draw, _navigation_request)
+	return _budget.navigation_supplied()
 
 
 ## Navigation's point cloud: surface control's survey still held, if the
@@ -3517,46 +3486,13 @@ func _place_at_distance(along_path: float) -> Vector3:
 
 # --- Power ----------------------------------------------------------------
 
-## Shares the Reactor's output among the Stations for this step. The shortfall
-## rule: when the Stations ask for more than the Reactor supplies, they are
-## served in a fixed order, Navigation, then Thermal, then the Drive, each
-## given all it asks for while power lasts, the next whatever is left. So
-## asking more of the Drive only throttles the Drive, while Thermal or
-## Navigation asking more takes power from the Drive, and only a Reactor short
-## of even their needs starves them.
-##
-## In a Glide the jet takes the whole output, which builds with its thrust far
-## past the Crawl's, but for the Stations' base loads: Navigation keeps its
-## draw (its screens; the scanner is deaf in the jet all the same) and Thermal
-## its base draw and no more, there being no Column to pump heat into. Neither
-## is starved.
+## Shares the Reactor's output among the Stations for this step, by the
+## shortfall rule (PowerBudget); in a Glide the jet takes nearly all of it.
 func _share_power() -> void:
 	if _glide.active():
-		_reactor_output = _plasma.stability() * _glide.output(_REACTOR_FULL_OUTPUT)
-		_navigation_request = _NAVIGATION_DRAW
-		_thermal_request = _THERMAL_BASE_DRAW
-		_navigation_draw = minf(_navigation_request, _reactor_output)
-		_thermal_draw = minf(_thermal_request, _reactor_output - _navigation_draw)
-		_drive_supply = _reactor_output - _navigation_draw - _thermal_draw
-		_drive_request = _drive_supply
-		_drive_draw = _drive_supply
-		return
-	_reactor_output = _plasma.stability() * lerpf(_REACTOR_IDLE_OUTPUT,
-			_REACTOR_FULL_OUTPUT, _head_activity)
-	_navigation_request = _NAVIGATION_DRAW
-	_thermal_request = _THERMAL_BASE_DRAW + _THERMAL_COLUMN_DRAW * _heat_split
-	_drive_request = _power * _head_activity * (1.0 + _STEER_HEAT * _steering)
-	var left := _reactor_output
-	_navigation_draw = minf(_navigation_request, left)
-	left -= _navigation_draw
-	_thermal_draw = minf(_thermal_request, left)
-	left -= _thermal_draw
-	_drive_supply = left
-	_drive_draw = minf(_drive_request, left)
-
-
-static func _supplied(drawn: float, requested: float) -> float:
-	return 1.0 if requested <= 0.0 else drawn / requested
+		_budget.share_in_glide(_plasma.stability() * _glide.output(PowerBudget.full_output()))
+	else:
+		_budget.share(_plasma.stability(), _head_activity, _power, _steering, _heat_split)
 
 
 # --- Column features ------------------------------------------------------
@@ -3981,7 +3917,7 @@ func _dump_draw() -> float:
 ## split while stranded. The one reckoning of it: _step_stranded() draws it
 ## and stranding_clock() counts on it.
 func _cooling_draw() -> float:
-	return _THERMAL_COLUMN_DRAW * _heat_split
+	return PowerBudget.cooling_draw(_heat_split)
 
 
 ## What the link draws from the emergency store per second while stranded:
