@@ -215,3 +215,22 @@ func test_f1_lists_the_cockpit_after_the_drive() -> void:
 func test_the_beams_aim_keys_read_beam_pitch_and_beam_roll() -> void:
 	assert_str(KeyMap.binding(&"beam_aim_up").does).contains("beam pitch")
 	assert_str(KeyMap.binding(&"beam_aim_across").does).contains("beam roll")
+
+
+## Observing is a deed from the Arm (#179): a click on a feature in the Column
+## locks on, and no key at the Bore Station observes.
+func test_no_key_at_the_bore_station_observes_a_feature() -> void:
+	assert_dict(KeyMap.binding(&"observe")).is_empty()
+	assert_dict(KeyMap.find(KEY_F, [KeyMap.ANYWHERE, DiveSimulation.STATION_BORE])).is_empty()
+	assert_str(String(KeyMap.find(KeyMap.MOUSE, [KeyMap.ANYWHERE, DiveSimulation.STATION_BORE]).action)).is_equal("click")
+
+
+func test_the_bore_station_can_halt_the_drive() -> void:
+	assert_str(String(KeyMap.binding(&"drive_halt").where)).is_equal(String(DiveSimulation.STATION_BORE))
+
+
+func test_held_by_the_arm_wasd_ride_it_round_and_along_the_column() -> void:
+	assert_array(KeyMap.binding(&"arm_round").keys).is_equal([KEY_A, KEY_D])
+	assert_array(KeyMap.binding(&"arm_along").keys).is_equal([KEY_W, KEY_S])
+	assert_bool(KeyMap.binding(&"arm_round").held).is_true()
+	assert_bool(KeyMap.binding(&"arm_along").held).is_true()

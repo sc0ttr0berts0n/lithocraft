@@ -447,13 +447,34 @@ func drop_out_of_glide() -> void:
 	_glide.drop_out()
 
 
-## Bore Station: which feature in the Column to observe and record, by id
-## (see features_in_column()). -1, or a feature not now in the Column, observes
+## Bore Station: the crew lock on to this feature in the Column, by id (see
+## features_in_column()), to observe and record it; it is observed only while
+## they are alongside it (set_crew_behind_head()), riding along the Bore with
+## it on the Arm (#179). -1, or a feature not now in the Column, observes
 ## nothing. Observing records; nothing is ever cut out of the Column. A
 ## reading, not a setting: it leaves the Bore Station's autopilot as it is.
 func set_observed_feature(id: int) -> void:
 	var observable := id >= 0 and id < _survey.feature_count() and _in_column(_survey.features()[id])
 	_survey.set_observed(id if observable else -1)
+
+
+## Where along the Column the crew are, metres behind the Head: told every
+## step, as set_attended() is, from where the Arm carries them along the Bore.
+## A feature locked on to is observed only while they are alongside it. Until
+## anything says (NAN), they keep alongside whatever they lock on to.
+func set_crew_behind_head(metres: float) -> void:
+	_survey.set_crew_behind_head(metres)
+
+
+## Bore Station: the Drive halt, so the crew can stop the vessel to look. The
+## Drive's throttle goes to nothing, as set_power(0.0) does, and its autopilot
+## lets go; the Drive's own throttle sets it going again. Ignored while a
+## Glide runs: there is no Column to look at, and the Drive drops out.
+func halt_drive() -> void:
+	if _off_the_crew() or gliding():
+		return
+	_disengage_on_command(STATION_DRIVE)
+	_power = 0.0
 
 
 ## Bore Station: which waiting survey data goes up the link first, one of the
@@ -2509,6 +2530,12 @@ func features_in_column() -> Array[ColumnFeature]:
 ## The id of the feature the Bore Station is observing, or -1 for none.
 func observed_feature() -> int:
 	return _survey.observed()
+
+
+## Whether the crew are near enough along the Bore to the feature they locked
+## on to for it to be observed now (set_crew_behind_head()); false with none.
+func observing_alongside() -> bool:
+	return _survey.alongside(_distance)
 
 
 ## What the survey recorded so far is worth, aboard or already up: every

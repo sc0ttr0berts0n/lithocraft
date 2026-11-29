@@ -23,6 +23,9 @@ extends Control
 ## Of all the grains a band could hold, the share of its area they cover
 ## in solid rock. Porosity thins them out.
 const GRAIN_COVER := 1.05
+## How far off a feature's drawing a pick still finds it, metres: an aim from
+## across the Habitat need not be exact.
+const PICK_MARGIN_M := 0.08
 
 ## Scale of the Column on the strip.
 @export var pixels_per_metre := 40.0
@@ -233,6 +236,27 @@ func feature_box(feature: ColumnFeature) -> Rect2:
 	var behind_bottom := _seen_bottom_m() - feature.at
 	return FeatureLook.bounds(feature, size.x, size.y - behind_bottom * pixels_per_metre,
 			pixels_per_metre, features_face)
+
+
+## The feature in the Column drawn at this place on a strip wrapped round it
+## (#179, found from the Arm and clicked to lock on): `round_share` of the way
+## round (0..1 of the strip's width) and `behind_head` metres behind the Head,
+## with PICK_MARGIN_M to spare all round its drawing. Its id, the nearest if
+## two are near, or -1 for none.
+func feature_under(round_share: float, behind_head: float) -> int:
+	var margin := PICK_MARGIN_M * pixels_per_metre
+	var at := Vector2(fposmod(round_share, 1.0) * size.x,
+			size.y - (behind_head - behind_head_m) * pixels_per_metre)
+	var best := -1
+	var nearest := INF
+	for feature in sim.features_in_column():
+		var box := feature_box(feature).grow(margin)
+		for shift in [0.0, size.x, -size.x]:
+			var there := at + Vector2(shift, 0.0)
+			if box.has_point(there) and there.distance_to(box.get_center()) < nearest:
+				nearest = there.distance_to(box.get_center())
+				best = feature.id
+	return best
 
 
 ## Ticks every metre along the path, moving with the Column.

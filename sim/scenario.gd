@@ -445,8 +445,8 @@ static func first_dive() -> Scenario:
 					return event.quiet_ship)).and_also(&"pulse"),
 		Step.new(&"quiet_off", "Quiet Ship off, under way again", DiveSimulation.STATION_NAVIGATION,
 				&"quiet_ship", when(func(sim: DiveSimulation) -> bool: return not sim.quiet_ship())),
-		Step.new(&"observe", "Observe a feature as it passes through the Bore", DiveSimulation.STATION_BORE,
-				&"observe", observing_in(top.name)),
+		Step.new(&"observe", "Observe a feature as it passes through the Bore: click it from the Arm to lock on, and ride along", DiveSimulation.STATION_BORE,
+				&"click", observing_in(top.name)),
 	]
 
 	var first_boundary := Phase.new("The first Boundary", on_event(&"boundary_approaching"))
@@ -462,7 +462,7 @@ static func first_dive() -> Scenario:
 	var sandstone := Phase.new(String(middle.name).capitalize(), settled_in(middle.name))
 	sandstone.steps = [
 		Step.new(&"observe_sandstone", "Observe a feature in the %s" % middle.name, DiveSimulation.STATION_BORE,
-				&"observe", observing_in(middle.name)),
+				&"click", observing_in(middle.name)),
 		Step.new(&"upload", "Send everything aboard up the link before the %s seals the tunnel" % bottom.name,
 				DiveSimulation.STATION_BORE, &"link", when(func(sim: DiveSimulation) -> bool:
 					return sim.uploading() and not sim.tunnel_sealed() and sim.unsold_survey().is_empty())),
@@ -477,7 +477,7 @@ static func first_dive() -> Scenario:
 	var granite := Phase.new(String(bottom.name).capitalize(), settled_in(bottom.name))
 	granite.steps = [
 		Step.new(&"observe_granite", "Observe a feature in the %s: sealed in, it goes up the link slowly" % bottom.name,
-				DiveSimulation.STATION_BORE, &"observe", observing_in(bottom.name)),
+				DiveSimulation.STATION_BORE, &"click", observing_in(bottom.name)),
 	]
 
 	# Target A, below on the line down: halt, Sweep for it, crawl on into it
@@ -494,7 +494,7 @@ static func first_dive() -> Scenario:
 		Step.new(&"in_column", "Crawl into target A: it passes into the Column", DiveSimulation.STATION_DRIVE,
 				&"", target_in_column(&"A")),
 		Step.new(&"observe_target", "Observe target A as it passes through the Bore", DiveSimulation.STATION_BORE,
-				&"observe", observing_target(&"A")),
+				&"click", observing_target(&"A")),
 		Step.new(&"identified", "Record it in full before it leaves the Bore", DiveSimulation.STATION_BORE,
 				&"", target_identified(&"A")),
 	]
@@ -761,7 +761,7 @@ static func prospecting_drill() -> Scenario:
 		Step.new(&"in_column", "Crawl into target A: it passes into the Column", DiveSimulation.STATION_DRIVE,
 				&"", target_in_column(&"A")),
 		Step.new(&"observe_target", "Observe target A as it passes through the Bore", DiveSimulation.STATION_BORE,
-				&"observe", observing_target(&"A")),
+				&"click", observing_target(&"A")),
 		Step.new(&"identified", "Record it in full: slow, or stop, to give the Bore Station time", DiveSimulation.STATION_BORE,
 				&"", target_identified(&"A")),
 	]

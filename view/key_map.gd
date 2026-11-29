@@ -37,7 +37,7 @@ const MOUSE := -1
 ## Navigation and nudge off it at the Drive); a press runs the first binding, in this order, that applies
 ## where the crew stands.
 const BINDINGS: Array[Dictionary] = [
-	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse to look", action = &"capture_mouse"},
+	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse to look; then, from the Arm, on a feature in the Column: lock on / let go", action = &"click"},
 	# The Cockpit: steering is one habit, W/S pitch, A/D yaw, Q/E roll.
 	{where = COCKPIT, keys = [KEY_F, KEY_ESCAPE], does = "out of the Cockpit, to the Arm", action = &"leave_cockpit"},
 	{where = COCKPIT, keys = [KEY_W, KEY_S], does = "pitch down / up (a Glide: finely)", action = &"cockpit_pitch"},
@@ -48,6 +48,10 @@ const BINDINGS: Array[Dictionary] = [
 	{where = ANYWHERE, keys = [KEY_W, KEY_A, KEY_S, KEY_D], does = "walk", action = &"walk", held = true},
 	{where = ANYWHERE, keys = [KEY_SPACE], does = "call the Arm / let go", action = &"arm"},
 	{where = ANYWHERE, keys = [KEY_A, KEY_D], does = "carried: next Station left / right", action = &"next_station"},
+	# Held by the Arm and facing the Column (#179): the Arm round it and along
+	# it, up toward the Head or the Tail as gravity has it.
+	{where = ANYWHERE, keys = [KEY_A, KEY_D], does = "held by the Arm, facing the Column: round it left / right", action = &"arm_round", held = true},
+	{where = ANYWHERE, keys = [KEY_W, KEY_S], does = "held by the Arm, facing the Column: along it up / down", action = &"arm_along", held = true},
 	{where = ANYWHERE, keys = [KEY_PERIOD], does = "time x4 (an unacknowledged warning holds it at x1, but stranded or self-destructing)", action = &"time_faster"},
 	{where = ANYWHERE, keys = [KEY_COMMA], does = "time normal", action = &"time_normal"},
 	{where = ANYWHERE, keys = [KEY_SLASH], does = "acknowledge every call sounding (its light stays lit)", action = &"acknowledge_calls"},
@@ -82,7 +86,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_O], does = "back to the Course", action = &"end_override"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_V], does = "Glide: start the plotted one / drop out", action = &"glide"},
 	{where = DiveSimulation.STATION_BORE, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_bore"},
-	{where = DiveSimulation.STATION_BORE, keys = [KEY_F], does = "observe the next feature", action = &"observe"},
+	{where = DiveSimulation.STATION_BORE, keys = [KEY_H], does = "Drive halt: stop to look", action = &"drive_halt"},
 	{where = DiveSimulation.STATION_BORE, keys = [KEY_U], does = "which survey goes up first", action = &"upload_priority"},
 	{where = DiveSimulation.STATION_BORE, keys = [KEY_B], does = "stop / start the link", action = &"link"},
 	{where = DiveSimulation.STATION_THERMAL, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_thermal"},
