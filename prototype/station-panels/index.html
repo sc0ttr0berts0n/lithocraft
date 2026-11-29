@@ -1,0 +1,1471 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Station panels</title>
+<!-- PROTOTYPE, throwaway (#189): every Station's panel pair on the Reactor prototype's frame (#183, variant A).
+     Never merged into dev. Hash: #<station>-<variant>, e.g. #drive-b. Made-up data shaped like each Station's simulation. -->
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#06080a; --ring:#151b20; --ring-edge:#2a343b;
+  --panel:#0b1013; --panel-edge:#24313a; --glass:#081014;
+  --grid:#16242b; --grid-strong:#22363f;
+  --ink:#cfd8dd; --dim:#6f7f88; --faint:#3a4a53;
+  --wobble:#f3f6f7; --counter:#3fe0ff; --amber:#ffb02e; --band:#3ad16c; --band-fill:rgba(58,209,108,.16);
+  --red:#ff4a3d;
+  --focus:#ffe066;
+  --btn:#141c21; --btn-edge:#35454f; --btn-hot:#1c2a31;
+  --pill-bg:#efe8d8; --pill-ink:#1b1a17; --pill-edge:#b9ab8b;
+  --debug-bg:#1b1b1b; --debug-ink:#c8c8c8; --debug-edge:#555;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:13px/1.35 var(--mono);padding:12px 16px 96px;overflow-x:hidden;min-height:100vh}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* ---- the crude debug panel: deliberately not an instrument ---- */
+#debug{background:var(--debug-bg);color:var(--debug-ink);border:1px dashed var(--debug-edge);border-radius:4px;margin:0 auto 14px;max-width:1240px;font:12px/1.4 system-ui,sans-serif}
+#debug summary{cursor:pointer;padding:6px 10px}
+#debug .rows{padding:0 10px 8px;display:grid;gap:4px}
+#debug .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#debug .row b{min-width:110px;font-weight:600;color:#999}
+#debug button{font:12px system-ui,sans-serif;background:#2a2a2a;color:#ddd;border:1px solid #555;border-radius:3px;padding:2px 7px;box-shadow:none;letter-spacing:0;cursor:pointer}
+#debug button:hover{background:#3a3a3a}
+#debug button.on{background:#555;color:#fff}
+#debug pre{margin:6px 0 0;padding:6px;background:#111;font:11px/1.45 var(--mono);white-space:pre-wrap;max-height:160px;overflow:auto}
+
+/* ---- the Station: the ring, tabs, the panel pair folding out ---- */
+#station{max-width:1240px;margin:0 auto;perspective:1400px}
+.ring{position:relative;height:46px;border-radius:0 0 50% 50% / 0 0 100% 100%;background:linear-gradient(var(--ring),var(--bg));border-bottom:2px solid var(--ring-edge);display:flex;align-items:center;justify-content:center;gap:12px;color:var(--dim);letter-spacing:.18em;font-size:11px;text-transform:uppercase}
+.ring::before,.ring::after{content:"";position:absolute;bottom:-7px;width:28px;height:10px;border:2px solid var(--ring-edge);border-top:none;border-radius:0 0 4px 4px;background:var(--ring)}
+.ring::before{left:24%}.ring::after{right:24%}
+.ring.arm{border-radius:6px;background:linear-gradient(90deg,var(--ring),var(--bg) 60%);justify-content:flex-start;padding-left:16px}
+.ring.arm::before,.ring.arm::after{display:none}
+.tabs{display:flex;gap:4px;margin:8px 0 0}
+.tabs button{border-radius:4px 4px 0 0;padding:6px 14px;border-bottom:none;letter-spacing:.14em;font-size:11px}
+.tabs button.on{border-color:var(--counter);color:var(--counter);background:var(--panel)}
+.pair{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin-top:4px}
+.panel{background:var(--panel);border:1px solid var(--panel-edge);border-radius:4px 4px 10px 10px;padding:12px;min-width:0;transform-origin:top center;box-shadow:0 18px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.03)}
+.panel.fold{animation:fold .7s cubic-bezier(.2,.8,.2,1) both}
+.panel.right.fold{animation-delay:.12s}
+@keyframes fold{from{transform:rotateX(-78deg);opacity:.15}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.panel.fold{animation:none}}
+@media (max-width:760px){.pair{grid-template-columns:1fr}}
+
+.hdr{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;flex-wrap:wrap}
+.hdr .nm{color:var(--ink);font-weight:600}
+.hdr .ap{font-size:10px;padding:1px 5px;border:1px solid var(--faint);border-radius:2px}
+.hdr .ap.on{color:var(--band);border-color:var(--band)}
+.hdr .ap.flash{color:var(--amber);border-color:var(--amber);animation:blink .5s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.lamps{margin-left:auto;display:flex;gap:4px}
+.lamp{font-size:9px;padding:1px 4px;border:1px solid var(--faint);color:var(--faint);border-radius:2px}
+.lamp.lit{color:var(--bg);background:var(--amber);border-color:var(--amber)}
+.lamp.red{background:var(--red);border-color:var(--red)}
+.ptitle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 8px;font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.ptitle b{color:var(--ink);font-weight:600}
+.cvwrap{position:relative;background:var(--glass);border:1px solid var(--grid-strong);border-radius:3px;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+.clickable{cursor:crosshair}
+.hint{position:absolute;left:8px;bottom:6px;font-size:10px;color:var(--dim);pointer-events:none;letter-spacing:.05em}
+.w{color:var(--wobble)}.c{color:var(--counter)}.am{color:var(--amber)}.g{color:var(--band)}.d{color:var(--dim)}.r{color:var(--red)}
+
+/* strips: pick a thing on the left */
+.strip{display:grid;grid-template-columns:118px 1fr;gap:8px;padding:8px;border:1px solid var(--grid-strong);border-radius:4px;margin-bottom:8px;cursor:pointer;min-height:56px}
+.strip:hover{border-color:var(--faint)}
+.strip.sel{border-color:var(--counter);box-shadow:0 0 0 1px rgba(63,224,255,.25) inset}
+.strip.nf{opacity:.38;filter:grayscale(1)}
+.strip .names{font-size:11px;line-height:1.55;min-width:0}
+.strip .ch{font-size:12px;letter-spacing:.14em;color:var(--ink)}
+.strip .body{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.strip.solo{grid-template-columns:1fr}
+.tag{display:inline-block;font-size:9px;letter-spacing:.14em;color:var(--bg);background:var(--counter);padding:0 4px;border-radius:2px;margin-left:4px;vertical-align:1px;visibility:hidden}
+.strip.sel .tag{visibility:visible}
+.mini{height:58px}
+.mini2{display:grid;grid-template-columns:1.6fr 1fr;gap:6px;height:84px}
+.big{font-size:20px;color:var(--wobble);letter-spacing:.04em}
+.big small{font-size:11px;color:var(--dim)}
+.figure{font-size:40px;line-height:1;color:var(--wobble)}
+.figure small{font-size:14px;color:var(--dim)}
+.cap{font-size:11px;color:var(--dim);margin-top:4px}
+.readout{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-top:10px}
+.readout > div{min-width:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:12px;margin-top:8px}
+.kv span:nth-child(odd){color:var(--dim);letter-spacing:.1em;font-size:11px}
+.nfbox{margin-top:10px;padding:10px;border:1px dashed var(--faint);color:var(--dim);letter-spacing:.14em;text-align:center}
+
+/* bars */
+.bar{position:relative;height:10px;border:1px solid var(--grid-strong);border-radius:3px;background:var(--glass);overflow:hidden}
+.bar.tall{height:16px}
+.bar .fill{position:absolute;top:0;bottom:0;left:0;background:var(--wobble);opacity:.75}
+.bar .fill.c{background:var(--counter)}.bar .fill.am{background:var(--amber)}.bar .fill.g{background:var(--band)}.bar .fill.r{background:var(--red)}
+.bar .mark{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--amber)}
+.bar .mark.c{background:var(--counter)}
+.barrow{display:flex;justify-content:space-between;font-size:10px;color:var(--dim);margin-top:2px;letter-spacing:.06em}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:stretch}
+.grp{display:flex;align-items:center;border:1px solid var(--btn-edge);border-radius:4px;overflow:hidden}
+.grp .lbl{padding:0 8px;font-size:10px;letter-spacing:.12em;color:var(--dim)}
+button{font:inherit;color:var(--ink);background:linear-gradient(var(--btn-hot),var(--btn));border:1px solid var(--btn-edge);border-radius:4px;padding:7px 10px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 0 rgba(0,0,0,.6);letter-spacing:.06em}
+button:hover{border-color:var(--counter);color:var(--wobble)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.4;cursor:not-allowed;border-color:var(--btn-edge);color:var(--ink)}
+.grp button{border:none;border-left:1px solid var(--btn-edge);border-radius:0;box-shadow:none;padding:7px 11px}
+kbd{font:10px var(--mono);color:var(--dim);border:1px solid var(--faint);border-radius:3px;padding:0 3px;margin-left:5px}
+button.hot{border-color:var(--counter);color:var(--counter)}
+button.shift{border-color:var(--amber);color:var(--amber)}
+button.on{border-color:var(--band);color:var(--band)}
+button.armed{border-color:var(--red);color:var(--red);animation:blink .6s steps(2) infinite}
+.refuse{font-size:11px;color:var(--amber);min-height:15px;margin-top:6px;letter-spacing:.06em}
+
+/* the guarded switch */
+.guard{display:flex;gap:12px;align-items:center;margin-top:12px;padding:10px;border:1px solid var(--grid-strong);border-radius:4px}
+.gsw{position:relative;width:64px;height:84px;flex:none;perspective:300px}
+.gsw .base{position:absolute;inset:10px 8px 0;border-radius:4px;background:#111;border:1px solid var(--btn-edge);display:flex;align-items:center;justify-content:center}
+.gsw .toggle{width:18px;height:40px;border-radius:9px;background:linear-gradient(#ddd,#888);border:1px solid #444;cursor:pointer;touch-action:none;position:relative}
+.gsw .toggle .ringp{position:absolute;inset:-6px;border-radius:12px;border:2px solid transparent}
+.gsw .cover{position:absolute;inset:6px 4px 0;border-radius:6px;transform-origin:top center;transition:transform .35s cubic-bezier(.2,.8,.2,1);cursor:pointer;background:repeating-linear-gradient(45deg,var(--red) 0 8px,#2a0d0b 8px 16px);border:1px solid #000;opacity:.92}
+.gsw.open .cover{transform:rotateX(-112deg)}
+.gsw.run .toggle{background:linear-gradient(var(--red),#7a1d16)}
+.guard .gtext{font-size:11px;letter-spacing:.1em;line-height:1.6}
+
+/* queue */
+.queue{list-style:none;margin:8px 0 0;padding:0}
+.queue li{display:grid;grid-template-columns:16px 1fr auto;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--grid-strong);border-radius:3px;margin-bottom:4px;cursor:grab;background:var(--glass)}
+.queue li.sel{border-color:var(--counter)}
+.queue li.over{border-top:2px solid var(--counter)}
+.queue li .grip{color:var(--faint)}
+.queue li.first{border-left:3px solid var(--wobble)}
+.msgs{margin-top:8px;max-height:230px;overflow:auto}
+.msg{padding:6px 8px;border-left:2px solid var(--faint);margin-bottom:6px;font-size:12px}
+.msg.unread{border-left-color:var(--counter)}
+.msg .when{font-size:10px;color:var(--dim)}
+
+/* chambers */
+.cham{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.cham button{text-align:left;padding:6px 8px;font-size:11px;line-height:1.4;min-height:54px}
+.cham button.selc{border-color:var(--counter);color:var(--counter)}
+.cham button.full{background:linear-gradient(#2a2418,#18140d)}
+
+/* the Cockpit overlay and death */
+#veil{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:20;text-align:center;letter-spacing:.14em;color:var(--dim)}
+#veil.on{display:flex}
+#veil b{color:var(--wobble);font-size:18px}
+
+/* the switcher pill: not part of the instrument */
+.switcher{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;display:flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:var(--pill-bg);color:var(--pill-ink);border:1px solid var(--pill-edge);box-shadow:0 6px 20px rgba(0,0,0,.5);font:600 13px/1 system-ui,sans-serif;z-index:30;max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:center}
+.switcher button{background:transparent;color:var(--pill-ink);border:none;box-shadow:none;border-radius:999px;padding:8px 11px;font:inherit;letter-spacing:0}
+.switcher button:hover{background:rgba(0,0,0,.08);color:var(--pill-ink)}
+.switcher button.on{background:var(--pill-ink);color:var(--pill-bg)}
+.switcher kbd{color:#776;border-color:#bba}
+.switcher .sname{min-width:120px;text-align:center}
+.switcher .sep{width:1px;height:20px;background:var(--pill-edge);margin:0 4px}
+.switcher :focus-visible{outline-color:#000}
+</style>
+
+<details id="debug" open>
+  <summary>Debug panel (prototype only, not the instrument): sets the situation</summary>
+  <div class="rows" id="dbgrows"></div>
+</details>
+
+<main id="station">
+  <div class="ring" id="ring" aria-hidden="true">Habitat ring</div>
+  <div class="tabs" id="tabs"></div>
+  <div class="pair">
+    <section class="panel left" id="left" aria-label="Readings"></section>
+    <section class="panel right" id="right" aria-label="Selected close-up"></section>
+  </div>
+</main>
+<div id="veil"><div><b>IN THE COCKPIT</b><br><br>flying by hand is the Cockpit's, unchanged by this spec<br><br>press F (or click) to get out</div></div>
+
+<nav class="switcher" aria-label="Prototype Station and variant">
+  <button id="prev" aria-label="Previous Station">&#9664;</button>
+  <span class="sname" id="sname">Drive</span>
+  <button id="next" aria-label="Next Station">&#9654;</button>
+  <span class="sep"></span>
+  <span id="vars"></span>
+  <kbd title="cycle variant">\</kbd>
+</nav>
+
+<script>
+"use strict";
+// =====================================================================================
+// tokens and helpers
+// =====================================================================================
+const css = getComputedStyle(document.documentElement);
+const T = {};
+["bg","glass","grid","grid-strong","ink","dim","faint","wobble","counter","amber","band","band-fill","red"].forEach(k => T[k] = css.getPropertyValue("--" + k).trim());
+const MONO = css.getPropertyValue("--mono");
+function rgba(hex, a){ const n = parseInt(hex.replace("#",""), 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+const TAU = Math.PI * 2, DEG = Math.PI / 180;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const snap = (x, s) => Math.round(x / s) * s;
+const pct = x => Math.round(x * 100) + "%";
+const f1 = x => x.toFixed(1), f2 = x => x.toFixed(2), f0 = x => Math.round(x).toString();
+const wrap180 = a => ((a + 180) % 360 + 360) % 360 - 180;
+const mmss = s => { if (!isFinite(s)) return "—"; s = Math.max(0, Math.round(s)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; };
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+let seed = 20261129;
+function rnd(){ seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+function gauss(){ let u = 0; while (!u) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * rnd()); }
+const pick = a => a[Math.floor(rnd() * a.length)];
+
+function fit(cv){
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv._w !== w || cv._h !== h || cv._d !== dpr){ cv.width = Math.max(1, w * dpr); cv.height = Math.max(1, h * dpr); cv._w = w; cv._h = h; cv._d = dpr; }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return { ctx, w, h };
+}
+function graticule(ctx, w, h, nx, ny, mid){
+  ctx.strokeStyle = T.grid; ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 1; i < nx; i++){ const x = Math.round(w * i / nx) + .5; ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+  for (let i = 1; i < ny; i++){ const y = Math.round(h * i / ny) + .5; ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  ctx.stroke();
+  if (mid !== false){ ctx.strokeStyle = T["grid-strong"]; ctx.beginPath(); ctx.moveTo(0, h/2 + .5); ctx.lineTo(w, h/2 + .5); ctx.stroke(); }
+}
+function text(ctx, s, x, y, col, size, align){ ctx.fillStyle = col || T.dim; ctx.font = (size || 10) + "px " + MONO; ctx.textAlign = align || "left"; ctx.fillText(s, x, y); ctx.textAlign = "left"; }
+function dot(ctx, x, y, r, col, fill){ ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); if (fill === false){ ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); } }
+function line(ctx, pts, col, lw, dash){ ctx.strokeStyle = col; ctx.lineWidth = lw || 1; ctx.setLineDash(dash || []); ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.setLineDash([]); }
+
+// HTML bits
+function bar(frac, cls, marks, tall){ return `<div class="bar${tall ? " tall" : ""}"><div class="fill ${cls || ""}" style="width:${clamp(frac,0,1)*100}%"></div>${(marks || []).map(m => `<div class="mark ${m.c || ""}" style="left:calc(${clamp(m.at,0,1)*100}% - 1px)"></div>`).join("")}</div>`; }
+const KEYNAME = { delete: "Del", "\\": "\\", arrowup: "↑", arrowdown: "↓" };
+function btn(k, label, cls, title){ const kl = KEYNAME[k] || k.toUpperCase(); return `<button data-k="${k}" class="${cls || ""}"${title ? ` title="${title}"` : ""}>${label}<kbd>${kl}</kbd></button>`; }
+function pair(lbl, kd, ku, ld, lu){ return `<div class="grp"><span class="lbl">${lbl}</span><button data-k="${kd}" aria-label="${lbl} ${ld || "down"}">${ld || "&minus;"}<kbd>${(KEYNAME[kd] || kd).toUpperCase()}</kbd></button><button data-k="${ku}" aria-label="${lbl} ${lu || "up"}">${lu || "+"}<kbd>${(KEYNAME[ku] || ku).toUpperCase()}</kbd></button></div>`; }
+const cv = (name, h, extra) => `<div class="cvwrap ${extra || ""}" style="height:${h}px"><canvas data-draw="${name}"${/clickable/.test(extra || "") ? ` data-click="${name}"` : ""} role="img" aria-label="${name}"></canvas></div>`;
+const live = (name, cls) => `<span data-live="${name}" class="${cls || ""}"></span>`;
+const livediv = (name, cls) => `<div data-live="${name}" class="${cls || ""}"></div>`;
+
+// =====================================================================================
+// the made-up world, shaped like the simulation's state
+// =====================================================================================
+const L_BORE = 30;           // m of Column inside the vessel, Head to Tail
+const CORE_MAX = L_BORE / 3; // the longest core sample: a third of the Column inside
+const ROCKS = {
+  SANDSTONE: { col: "#a8845a", speed: 1.0, comp: { Si:.55, O:.25, Al:.06, Fe:.05, Ca:.04, K:.05 }, sens: .3, dense: false },
+  SHALE:     { col: "#5c5953", speed: .8, comp: { Si:.36, Al:.2, O:.2, Fe:.09, K:.08, C:.07 }, sens: .5, dense: false },
+  LIMESTONE: { col: "#c3bc9f", speed: .7, comp: { Ca:.5, C:.22, O:.22, Mg:.06 }, sens: .2, dense: false },
+  GRANITE:   { col: "#988d8d", speed: .4, comp: { Si:.48, Al:.15, K:.13, Na:.11, O:.1, Fe:.03 }, sens: .05, dense: true },
+  BASALT:    { col: "#3c3c42", speed: .45, comp: { Si:.34, Fe:.2, Mg:.15, Ca:.15, Al:.1, Ti:.06 }, sens: .1, dense: true },
+  HYDRATE:   { col: "#93c3cc", speed: .9, comp: { H:.42, C:.28, O:.3 }, sens: 1.0, dense: false, label: "HYDRATE" },
+};
+const FEATS = {
+  "QUARTZ VEIN":    { col: "#e8e4dc", comp: { Si:.62, O:.38 } },
+  "PYRITE NODULE":  { col: "#c9b43a", comp: { Fe:.47, S:.53 } },
+  "FOSSIL BED":     { col: "#d8cfb5", comp: { Ca:.6, C:.2, O:.2 } },
+  "MAGNETITE BAND": { col: "#1d1d22", comp: { Fe:.72, O:.28 } },
+};
+const LINES = { Si:[288,390], Fe:[404,438,495], Ca:[393,422], Al:[396,309], Mg:[285,518], Na:[589], K:[766], H:[656], Ti:[334,498], O:[777], C:[248], S:[545] };
+
+let W;   // the world
+function newWorld(){
+  seed = 20261129;
+  const segs = [], feats = [];
+  let u = -60, id = 0;
+  const seq = ["SANDSTONE","SHALE","SANDSTONE","LIMESTONE","HYDRATE","SHALE","SANDSTONE","GRANITE","BASALT","SANDSTONE","LIMESTONE","SHALE"];
+  for (let i = 0; i < 60; i++){
+    const rock = i < seq.length ? seq[i] : pick(Object.keys(ROCKS));
+    const len = rock === "HYDRATE" ? 5 + rnd() * 4 : 12 + rnd() * 26;
+    segs.push({ id: "s" + id++, rock, u0: u, u1: u + len });
+    const nf = Math.floor(rnd() * 3);
+    for (let k = 0; k < nf; k++){ const name = pick(Object.keys(FEATS)); const fu = u + 2 + rnd() * (len - 4); feats.push({ id: "f" + id++, name, u0: fu, u1: fu + .5 + rnd() * 1.4 }); }
+    u += len;
+  }
+  // the tunnel seals where the Tail leaves dense rock: the first dense segment
+  const dense = segs.find(s => ROCKS[s.rock].dense && s.u0 > 0);
+  W = {
+    t: 0, rate: 1, P: 0, speed: 0, depth: 412, E: 0, N: 0, dead: null,
+    segs, feats, sealAt: dense ? dense.u0 : 9999,
+    ap: { reactor: true, drive: true, nav: false, thermal: true, comms: true, bore: false }, apFlash: {},
+    drive: { throttle: .6, effort: .5, nudge: { p: 0, h: 0 }, nose: { p: -20, h: 40 }, course: { p: -20, h: 40 }, cockpit: false },
+    glide: { plot: 300, reach: 420, on: false, left: 0, heat: 0, run: 0 },
+    heat: { hull: 318, trend: 0, wear: .12, split: .3, lost: 0 },
+    strand: { on: false, sealed: false, store: 1180, cap: 1500, cooling: .5, rescue: 0, rescueRate: 1 / 420 },
+    xd: { heat: .1, locked: false, last: "" },
+    sd: { open: false, hold: 0, holding: false, key: false, running: false, keepSplit: null },
+    rx: null,
+    nav: { tab: "plot", beam: { w: 1, ax: 0, ay: -15, auto: true, last: 0 }, quiet: false, scanShows: 380, pts: [], trail: [], mapZoom: 1,
+           sweep: { range: 200, on: false, s: 0, pts: [] }, targets: [], tsel: 0 },
+    comms: { on: true, queue: [], sent: [], sel: null, paid: null, msgs: [] , mid: 0},
+    bore: { reticle: null, conf: {}, A: null, B: null, mode: "aim", alloc: null, csel: 0, clear: null, nf: false,
+            core: { phase: "idle", t: 0, why: "" },
+            ch: [ { sealed: true, c: null }, { sealed: true, c: null }, { sealed: false, c: null }, { sealed: false, c: null }, { sealed: false, c: null }, { sealed: false, c: null } ] },
+    power: {}, msgLog: [],
+  };
+  // a core sample already aboard, and one of unknown rock
+  W.bore.ch[2].c = { rock: "SHALE", seg: "kshale", len: 6.2, intact: .82, born: -1 };
+  W.bore.ch[4].c = { rock: "LIMESTONE", seg: "unk1", len: 4.0, intact: .91, born: -1 };
+  W.bore.conf["kshale"] = 1;
+  W.bore.alloc = 0;
+  // Targets in the world (E, N, depth), the Orders' fuzzy places
+  W.nav.targets = [
+    { id: 1, name: "TARGET 1", E: 120, N: 110, z: 470, r: 70, true: { E: 140, N: 95, z: 480 }, echoes: [] },
+    { id: 2, name: "TARGET 2", E: -120, N: 260, z: 520, r: 90, true: { E: -90, N: 300, z: 505 }, echoes: [] },
+  ];
+  // the Comms queue
+  W.comms.queue = [
+    { id: "q1", name: "COLUMN 0–120 m", size: 48, sent: 31.5 },
+    { id: "q2", name: "SCAN POINTS · LEG 1", size: 22, sent: 0 },
+    { id: "q3", name: "TARGET 1 ECHOES", size: 9, sent: 0 },
+  ];
+  W.comms.msgs = [
+    { at: -600, from: "SURFACE CONTROL", text: "Good descent. Keep the Column record coming; the survey team is watching the shale.", read: true },
+    { at: -120, from: "SURFACE CONTROL", text: "Dense rock expected near 400 m. Your link will drop to sound once the tunnel seals: send what you can before.", read: false },
+  ];
+  newRockAhead(true);
+}
+
+// ---------- the Reactor's plasma, shaped like sim/plasma.gd (simplified) ----------
+const BAND = 0.2, LOCK = 0.5, F_STEP = 0.02, A_STEP = 0.02, NSAMP = 200, SURE = 0.8;
+function makeRock(){ const f = 1.6 + rnd() * 2.0, a = 0.45 + rnd() * 0.5; return { f, a, f2: f * 2.63, a2: 0.035, p2: rnd() * TAU }; }
+function swing(c, rf){ return rf <= 0 ? 0 : Math.PI * Math.min(1, Math.abs(c.f - rf) / (rf * LOCK)); }
+function size(a, b, ph){ return Math.sqrt(Math.max(0, a*a + b*b - 2*a*b*Math.cos(ph))); }
+function peak(c, r){ return size(r.a, c.a, swing(c, r.f)) + r.a2; }
+function wobbleAt(r, t){ return r.a * Math.sin(TAU * r.f * t) + r.a2 * Math.sin(TAU * r.f2 * t + r.p2); }
+function counterAt(c, t){ return c.a * Math.sin(TAU * c.f * t); }
+function residualAt(c, r, t){ return wobbleAt(r, t) - c.a * Math.sin(TAU * r.f * t + swing(c, r.f) * Math.sin(Math.PI * Math.abs(c.f - r.f) * t + 0.7)); }
+function newRockAhead(first){
+  const X = W.rx || (W.rx = {});
+  if (first){ X.cur = makeRock(); X.active = { f: snap(X.cur.f + .02, F_STEP), a: snap(X.cur.a - .04, A_STEP) }; X.sel = "standby"; }
+  X.truth = makeRock(); X.sure = .35; X.shifted = null; X.next = null;
+  X.u = { f: clamp(gauss(), -1.3, 1.3), a: clamp(gauss(), -1.3, 1.3) }; if (Math.abs(X.u.f) < .5) X.u.f = X.u.f < 0 ? -.7 : .7;
+  X.normals = Array.from({ length: NSAMP }, () => [gauss(), gauss()]);
+  const g = guess(); X.standby = { f: snap(g.f + (rnd() < .5 ? -1 : 1) * g.sf * 1.1, F_STEP), a: snap(g.a - g.sa * .9, A_STEP) };
+  X.bAt = W.t + 60; X.disp = { f: g.f, a: g.a, sf: g.sf, sa: g.sa }; X.oddsKey = "";
+}
+function guess(){ const X = W.rx, k = 1 - X.sure, sf = k * .24, sa = k * .16, r = X.truth; return { f: r.f + X.u.f * sf, a: Math.max(.05, r.a + X.u.a * sa), sf, sa, a2: r.a2, p2: r.p2 }; }
+function sample(g, i){ const n = W.rx.normals[i]; const f = g.f + n[0] * g.sf; return { f, a: Math.max(0, g.a + n[1] * g.sa), f2: f * 2.63, a2: g.a2, p2: g.p2 }; }
+function odds(){
+  const X = W.rx; if (X.shifted) return X.shifted.odds;
+  const c = X.standby, key = X.sure + ":" + c.f + ":" + c.a + ":" + X.truth.f;
+  if (key !== X.oddsKey){ const g = guess(); let n = 0; for (let i = 0; i < NSAMP; i++) if (peak(c, sample(g, i)) <= BAND) n++; X.oddsVal = n / NSAMP; X.oddsKey = key; }
+  return X.oddsVal;
+}
+const bLeft = () => W.rx.bAt - W.t;
+
+// ---------- transducer heat (shared by Navigation and the Reactor) ----------
+const XD_MARK = .6, XD_COOL = .35;
+function clarity(){ const h = W.xd.heat; return h < XD_MARK ? 1 : 1 - (h - XD_MARK) / (1 - XD_MARK) * .75; }
+// the projected path in section, the next Boundary, and where they cross
+const WIDTHS = [ { n: "WIDE", deg: 60, reach: 90 }, { n: "MIDDLE", deg: 30, reach: 180 }, { n: "NARROW", deg: 12, reach: 340 } ];
+function boundaryDown(){ return 6 + Math.max(0, bLeft()) * .55; }      // m below the Head, from the Reactor's countdown
+function boundaryY(x){ return -boundaryDown() + 2.2 * Math.sin(x / 9 + 1.3) + 1.2 * Math.sin(x / 3.7); }
+function pathPts(){
+  const d = W.drive, th0 = d.nose.p, th1 = d.course.p + d.nudge.p, pts = [[0, 0]];
+  let x = 0, y = 0;
+  for (let s = 1; s <= 260; s++){ const th = (th1 + (th0 - th1) * Math.exp(-s / 30)) * DEG; x += Math.cos(th); y += Math.sin(th); pts.push([x, y]); }
+  return pts;
+}
+function crossing(){
+  const pts = pathPts();
+  for (const p of pts){ if (p[1] <= boundaryY(p[0])) return { x: p[0], y: p[1], r: Math.hypot(p[0], p[1]), el: Math.atan2(p[1], p[0]) / DEG }; }
+  return null;
+}
+function spotShot(){   // aimed by itself at the crossing, only as narrow as it must be to reach it
+  const c = crossing();
+  if (!c) return { c: null, wi: 2, aim: 0 };
+  let wi = 0; while (wi < 2 && WIDTHS[wi].reach < c.r) wi++;
+  return { c, wi, aim: wrap180(c.el - W.drive.nose.p) };
+}
+function navBeamCovers(){
+  const c = crossing(); if (!c) return false;
+  const b = W.nav.beam, wd = WIDTHS[b.w], aimEl = W.drive.nose.p + b.ay;
+  return Math.abs(wrap180(c.el - aimEl)) <= wd.deg / 2 && Math.abs(b.ax) <= wd.deg / 2 && wd.reach >= c.r;
+}
+function pulse(from){   // from "reactor" (the spot shot) or "nav" (Navigation's Beam)
+  const X = W.xd, R = W.rx;
+  if (X.locked){ X.last = "TRANSDUCER LOCKED OUT · COOLING"; flashRefuse(X.last); return false; }
+  const k = clarity(), hits = from === "reactor" ? !!crossing() : navBeamCovers();
+  const gain = (hits ? .3 : .09) * k;
+  if (!R.shifted) R.sure = Math.min(.97, R.sure + (1 - R.sure) * gain);
+  X.heat = Math.min(1, X.heat + .17); if (X.heat >= 1){ X.locked = true; }
+  X.last = `${from === "reactor" ? "SPOT SHOT" : "BEAM"} · ${hits ? "on the crossing" : "missed the crossing"} · firmed ×${f2(gain / .3)}`;
+  addScanPoints(from);
+  return true;
+}
+
+// ---------- Navigation's scan points ----------
+function addScanPoints(from){
+  const b = W.nav.beam, ss = spotShot();
+  const wd = from === "reactor" ? WIDTHS[ss.wi] : WIDTHS[b.w];
+  const aimEl = W.drive.nose.p + (from === "reactor" ? ss.aim : b.ay), aimAz = W.drive.nose.h + (from === "reactor" ? 0 : b.ax);
+  const noise = (1 - clarity()) * 3 + (W.nav.quiet ? .2 : 1.2);
+  for (let i = 0; i < 36; i++){
+    const el = aimEl + (rnd() - .5) * wd.deg, az = aimAz + (rnd() - .5) * wd.deg;
+    if (el >= -2) continue;
+    const r = boundaryDown() / Math.sin(-el * DEG);
+    if (r > wd.reach) continue;
+    W.nav.pts.push({ el, az, r: r + gauss() * noise, x: r * Math.cos(el * DEG), y: boundaryY(r * Math.cos(el * DEG)) + gauss() * noise * .3, born: W.t, spot: from === "reactor" });
+  }
+  if (W.nav.pts.length > 900) W.nav.pts.splice(0, W.nav.pts.length - 900);
+}
+
+// ---------- the Bore: the Column passing Head to Tail ----------
+const xOf = u => W.P - u;     // a point of the Column's place in the Bore, 0 at the Head, L_BORE at the Tail
+const uOf = x => W.P - x;
+const segAt = u => W.segs.find(s => u >= s.u0 && u < s.u1) || W.segs[0];
+const featAt = u => W.feats.find(f => u >= f.u0 - .15 && u <= f.u1 + .15);
+const itemAt = u => featAt(u) || segAt(u);
+const itemName = it => it.name || (ROCKS[it.rock].label || it.rock);
+const itemComp = it => it.name ? FEATS[it.name].comp : ROCKS[it.rock].comp;
+const known = id => (W.bore.conf[id] || 0) >= .8;
+function coreName(i){
+  const c = W.bore.ch[i].c; if (!c) return `CORE ${i+1} · EMPTY`;
+  return `CORE ${i+1} · ${known(c.seg) ? (ROCKS[c.rock].label || c.rock) : "UNKNOWN ROCK"}`;
+}
+function inBore(u){ const x = xOf(u); return x >= 0 && x <= L_BORE; }
+
+// =====================================================================================
+// the step: made-up dynamics, so every Station has something moving
+// =====================================================================================
+function step(dt){
+  if (W.dead) return;
+  W.t += dt;
+  const d = W.drive, g = W.glide, h = W.heat, st = W.strand, core = W.bore.core;
+  // how fast, and why
+  const rock = ROCKS[segAt(W.P).rock];
+  let v;
+  if (st.on) v = 0;
+  else if (g.on) v = 14;
+  else if (core.phase === "toA" || core.phase === "toB") v = .12;
+  else if (core.phase === "cutA" || core.phase === "cutB" || core.phase === "turn") v = 0;
+  else if (W.nav.quiet) v = 0;
+  else v = d.throttle * .6 * rock.speed;
+  W.speed = v; W.P += v * dt;
+  // steering: the nose turns toward what the Drive steers for, by the effort, only while moving
+  if (W.ap.drive){ d.nudge.p *= Math.exp(-dt / 20); d.nudge.h *= Math.exp(-dt / 20); d.effort = lerp(d.effort, .5, dt * .2); }
+  const tp = d.course.p + d.nudge.p, th = d.course.h + d.nudge.h, rate = g.on ? 0 : d.effort * 8 * (v > 0 ? 1 : 0);
+  d.nose.p += clamp(tp - d.nose.p, -rate * dt, rate * dt);
+  d.nose.h = wrap180(d.nose.h + clamp(wrap180(th - d.nose.h), -rate * dt, rate * dt));
+  W.depth += v * Math.sin(-d.nose.p * DEG) * dt;
+  const hz = v * Math.cos(d.nose.p * DEG) * dt; W.E += hz * Math.sin(d.nose.h * DEG); W.N += hz * Math.cos(d.nose.h * DEG);
+  const tr = W.nav.trail; if (!tr.length || Math.hypot(tr[tr.length-1][0] - W.E, tr[tr.length-1][1] - W.N) > 2) { tr.push([W.E, W.N]); if (tr.length > 400) tr.shift(); }
+  // the Glide
+  if (g.on){
+    g.left -= v * dt; g.run += v * dt; g.heat = Math.min(1.05, g.heat + dt * (.011 + .02 * (1 - h.split)));
+    if (g.left <= 0 || g.heat >= 1){ endGlide(g.heat >= 1 ? "HEAT AT ITS REACH" : "PLOTTED LENGTH RUN"); }
+  } else g.heat = Math.max(0, g.heat - dt * .02);
+  // Thermal: the hull's temperature eases to what the split and the power make of it
+  const before = h.hull;
+  if (st.on){
+    const cool = st.store > 0 ? st.cooling : 0;
+    h.hull += (W.sd.running ? 8 : .9 * (1 - .85 * cool)) * dt;
+  } else {
+    const power = g.on ? 1.5 : d.throttle;
+    const eq = 240 + 420 * (1 - h.split) * (.4 + power * .6) + (g.on ? 160 * g.heat : 0);
+    if (W.sd.running) h.hull += 8 * dt; else h.hull += (eq - h.hull) * (1 - Math.exp(-dt / 25));
+    h.lost += h.split * v * dt;   // metres of Column cooked, weighted
+  }
+  h.trend = lerp(h.trend, (h.hull - before) / Math.max(dt, 1e-6) * 60, .05);
+  if (h.hull > 450) h.wear = Math.min(1, h.wear + (h.hull - 450) / 450 * .004 * dt);
+  if (h.hull >= 900 || h.wear >= 1){ die(W.sd.running ? "SELF-DESTRUCT" : "HULL FAILED · HEAT"); return; }
+  // the transducer cools by itself
+  const xd = W.xd; xd.heat = Math.max(0, xd.heat - .045 * dt); if (xd.locked && xd.heat <= XD_COOL) xd.locked = false;
+  // the Reactor: countdown, a Shift's aftermath, the next rock ahead
+  const R = W.rx;
+  if (R.shifted && R.next && W.t >= R.next) newRockAhead(false);
+  if (W.ap.reactor && !R.shifted && bLeft() < 4 && !st.on){ shiftNow(); }
+  // Navigation: the Beam pulses by itself as the vessel covers ground
+  const nb = W.nav.beam;
+  if (nb.auto && v > 0 && !g.on && W.t - nb.last > 4){ nb.last = W.t; if (!xd.locked && xd.heat < XD_MARK) pulse("nav"); }
+  W.nav.pts = W.nav.pts.filter(p => W.t - p.born < 40);
+  // the Sweep: a spiral wound out, each turn the same time
+  const sw = W.nav.sweep;
+  if (sw.on){
+    const sp = 1 / (20 + sw.range / 10); sw.s = Math.min(1, sw.s + sp * dt);
+    sweepEchoes();
+    if (sw.s >= 1){ sw.on = false; }
+  }
+  // Comms: the transmission
+  const C = W.comms, cap = linkRate();
+  if (C.on && C.queue.length && cap > 0){
+    const q = C.queue[0]; q.sent = Math.min(q.size, q.sent + cap * dt);
+    if (q.sent >= q.size){ C.queue.shift(); C.sent.push(q); C.paid = { name: q.name, at: W.t }; }
+  }
+  if (!st.sealed && W.P - L_BORE >= W.sealAt){ st.sealed = true; pushMsg("The tunnel has sealed behind you. Link is by sound through the rock now: slow, but it carries."); }
+  // stranded: the store and its draws, the rescue
+  if (st.on){
+    const dr = draws(); st.store = Math.max(0, st.store - (dr.reactor + dr.thermal + dr.comms) * DRAIN * dt);
+    st.rescue = Math.min(1, st.rescue + st.rescueRate * dt);
+    if (st.rescue >= 1){ W.dead = "RESCUED · BROUGHT TO THE SURFACE"; }
+  }
+  // self-destruct: the hold counted, then the dump
+  const sd = W.sd;
+  if (sd.holding || sd.key){ sd.hold += dt / W.rate; if (sd.hold >= 3 && !sd.running){ startSelfDestruct(); } }
+  else if (!sd.running) sd.hold = 0;
+  // the Bore Station: the assay builds while the reticle rides its spot
+  const B = W.bore;
+  if (B.reticle != null){
+    if (!inBore(B.reticle)) { B.reticle = null; B.lost = itemName(B.lastItem || segAt(W.P)); }
+    else {
+      const it = itemAt(B.reticle); B.lastItem = it;
+      const c0 = B.conf[it.id] || 0, c1 = c0 + (1 - c0) * dt / 9;
+      B.conf[it.id] = c1;
+      if (c0 < .8 && c1 >= .8){ C.queue.push({ id: "a" + it.id, name: "ASSAY · " + itemName(it), size: .8, sent: 0 }); }
+    }
+  }
+  if (B.A != null && !inBore(B.A) && core.phase === "idle"){ B.A = null; B.B = null; }
+  if (B.B != null && !inBore(B.B) && core.phase === "idle"){ B.B = null; }
+  coringStep(dt);
+  W.bore.ch.forEach(c => { if (c.c && !c.sealed){ c.c.intact = Math.max(0, c.c.intact - ROCKS[c.c.rock].sens * .0015 * dt); } });
+  if (B.clear && W.t > B.clear.until) B.clear = null;
+  for (const k in W.apFlash) if (W.t > W.apFlash[k]) delete W.apFlash[k];
+}
+function linkRate(){ const st = W.strand; if (!W.comms.on) return 0; if (st.on && st.store <= 0) return 0; return st.sealed ? .03 : 1.1; }   // MB/s: light up the open tunnel, sound through sealed rock
+function draws(){ const st = W.strand; return { reactor: .4, thermal: 6 * st.cooling, comms: W.comms.on ? 1.5 : 0 }; }   // kW
+function strandingClock(){ const st = W.strand, cool = st.store > 0 ? st.cooling : 0, r = W.sd.running ? 8 : .9 * (1 - .85 * cool); return (900 - W.heat.hull) / r; }
+const DRAIN = .3;   // made-up: kWh a second per kW, so a stranding plays out in minutes
+function storeLeft(){ const d = draws(), s = d.reactor + d.thermal + d.comms; return s > 0 ? W.strand.store / (s * DRAIN) : Infinity; }
+function rescueEta(){ return (1 - W.strand.rescue) / W.strand.rescueRate; }
+function die(why){ W.dead = "DEAD · " + why; }
+function pushMsg(text){ W.comms.msgs.push({ at: W.t, from: "SURFACE CONTROL", text, read: false }); }
+
+// ---------- commands ----------
+function apOff(st){ if (W.ap[st]){ W.ap[st] = false; W.apFlash[st] = W.t + 2.5; } }
+let refuseMsg = "", refuseAt = 0;
+function flashRefuse(s){ refuseMsg = s; refuseAt = performance.now(); }
+function startGlide(){
+  const g = W.glide;
+  if (W.strand.on) return flashRefuse("NO PLASMA · NO GLIDE");
+  if (W.bore.core.phase !== "idle") cancelCoring("A GLIDE WAS STARTED");
+  g.on = true; g.left = Math.min(g.plot, g.reach); g.run = 0; W.bore.reticle = null;
+}
+function endGlide(why){ const g = W.glide; g.on = false; g.why = why; g.reach = Math.max(60, g.reach - g.run * .6); }
+function shiftNow(){
+  const R = W.rx; if (R.shifted) return;
+  const o = odds(), p = peak(R.standby, R.truth);
+  R.shifted = { odds: o, peak: p, inBand: p <= BAND }; const old = R.active; R.active = R.standby; R.standby = old; R.cur = R.truth; R.sel = "active"; R.next = W.t + 8; SEL.reactor_dial = "active";
+}
+function startSelfDestruct(){ const sd = W.sd; sd.running = true; sd.keepSplit = W.heat.split; sd.hold = 0; sd.holding = false; }
+function cancelSelfDestruct(){ const sd = W.sd; if (!sd.running) return; sd.running = false; if (sd.keepSplit != null) W.heat.split = sd.keepSplit; sd.open = false; }
+function strandNow(){ const st = W.strand; st.on = true; st.sealed = true; W.glide.on = false; W.sd.running = false; if (W.bore.core.phase !== "idle") cancelCoring("PLASMA LOST"); }
+function relight(){ const st = W.strand; if (!st.on) return; if (st.store < 300) return flashRefuse("RELIGHT NEEDS 300 kWh"); st.store -= 300; st.on = false; }
+function cancelCoring(why){ const c = W.bore.core; if (c.phase === "idle") return; c.phase = "idle"; c.why = "CORING CANCELLED · " + why; }
+function startCoring(){
+  const B = W.bore;
+  const r = canCore(); if (r !== true) return flashRefuse(r);
+  B.core = { phase: "toA", t: 0, why: "", chamber: B.alloc, a: Math.min(B.A, B.B), b: Math.max(B.A, B.B) };
+}
+function canCore(){
+  const B = W.bore;
+  if (B.nf) return "NOT FITTED";
+  if (W.glide.on) return "NO CORING IN A GLIDE";
+  if (W.strand.on) return "NO PLASMA";
+  if (B.A == null || B.B == null) return "MARK A AND B";
+  if (B.alloc == null || B.ch[B.alloc].c) return "ALLOCATE AN EMPTY CHAMBER";
+  if (B.core.phase !== "idle") return "CORING";
+  return true;
+}
+function coringStep(dt){
+  const B = W.bore, c = B.core; if (c.phase === "idle") return;
+  c.t += dt;
+  // the first mark to reach the Tail is the one nearer it: the lower u
+  if (c.phase === "toA" && xOf(c.a) >= L_BORE){ c.phase = "cutA"; c.t = 0; }
+  else if (c.phase === "cutA" && c.t > 1.5){ c.phase = "toB"; c.t = 0; }
+  else if (c.phase === "toB" && xOf(c.b) >= L_BORE){ c.phase = "cutB"; c.t = 0; }
+  else if (c.phase === "cutB" && c.t > 1.5){ c.phase = "turn"; c.t = 0; }
+  else if (c.phase === "turn" && c.t > 2.2){
+    const s = segAt((c.a + c.b) / 2);
+    B.ch[c.chamber].c = { rock: s.rock, seg: s.id, len: c.b - c.a, intact: 1, born: W.t };
+    B.A = B.B = null; c.phase = "idle"; c.why = `${coreName(c.chamber)} ABOARD`;
+    B.alloc = B.ch.findIndex(x => !x.c); if (B.alloc < 0) B.alloc = null;
+  }
+}
+function setMark(which, u){
+  const B = W.bore;
+  if (B.nf) return flashRefuse("NOT FITTED");
+  if (B.core.phase !== "idle") return flashRefuse("CORING UNDER WAY");
+  if (!inBore(u)) return flashRefuse("MARKS GO ON COLUMN IN THE BORE");
+  if (which === "B" && B.A != null){ if (Math.abs(u - B.A) > CORE_MAX){ u = B.A + Math.sign(u - B.A) * CORE_MAX; flashRefuse("B HELD TO THE BRACKET: A THIRD OF THE COLUMN"); } }
+  if (which === "A" && B.B != null && Math.abs(u - B.B) > CORE_MAX) B.B = null;
+  B[which] = u;
+}
+function clearChamber(i){   // two clicks, no hold: the first arms and names, the second within 3 s ejects
+  const B = W.bore, ch = B.ch[i];
+  if (!ch.c) return flashRefuse(`CORE ${i+1} IS EMPTY`);
+  if (B.clear && B.clear.i === i && W.t <= B.clear.until){ ch.c = null; B.clear = null; flashRefuse(`CORE ${i+1} EJECTED`); if (B.alloc == null) B.alloc = i; return; }
+  B.clear = { i, until: W.t + 3 * W.rate, name: coreName(i) };
+}
+function sweepEchoes(){
+  const sw = W.nav.sweep;
+  W.nav.targets.forEach(tg => {
+    const dx = tg.true.E - W.E, dy = tg.true.N - W.N, dz = W.depth - tg.true.z, dist = Math.hypot(dx, dy, dz);
+    if (dist > sw.range || rnd() > .08) return;
+    tg.echoes.push([tg.true.E + gauss() * 8, tg.true.N + gauss() * 8]);
+    tg.r = Math.max(14, tg.r * .985);
+    tg.E = lerp(tg.E, tg.true.E, .03); tg.N = lerp(tg.N, tg.true.N, .03);
+  });
+  if (rnd() < .5){ const th = (WIDTHS[W.nav.beam.w].deg / 2 + (90 - WIDTHS[W.nav.beam.w].deg / 2) * sw.s), ph = sw.s * 6 * TAU; sw.pts.push({ th, ph, r: rnd() * sw.range }); }
+}
+
+// =====================================================================================
+// the Stations
+// =====================================================================================
+// A Station: { id, name, place, tabs?, variants, strips(tab, v) -> [{ id, title, when?, left(v) -> html, right(v) -> html }], keys(tab) -> map, lamps() }
+const DRAW = {}, CLICK = {}, LIVE = {};
+let ctxSt = null;   // the Station being drawn
+
+// ---------- shared pieces: transducer heat, the emergency store ----------
+LIVE.xdbar = () => {
+  const x = W.xd, cls = x.locked ? "am" : x.heat >= XD_MARK ? "am" : "c";
+  return `${bar(x.heat, cls, [{ at: XD_MARK }], false)}<div class="barrow"><span>TRANSDUCER ${x.locked ? "LOCKED OUT · COOLING" : x.heat >= XD_MARK ? "HOT · RETURNS NOISY" : "COOL"}</span><span>${pct(x.heat)} · firms ×${f2(clarity())}</span></div>`;
+};
+LIVE.xdlast = () => W.xd.last ? `<span class="d">${W.xd.last}</span>` : "";
+function storeStripHTML(){ return `<div class="names"><div class="ch">EMERGENCY STORE<span class="tag">SEL</span></div><div class="d">stranded</div></div><div class="body">${livediv("storemini")}</div>`; }
+LIVE.storemini = () => { const st = W.strand, d = draws(); return `${bar(st.store / st.cap, st.store < 300 ? "am" : "", [{ at: 300 / st.cap }])}<div class="barrow"><span>${f0(st.store)} kWh</span><span>R ${f1(d.reactor)} · T ${f1(d.thermal)} · C ${f1(d.comms)} kW</span></div>`; };
+LIVE.storebig = () => {
+  const st = W.strand, d = draws(), tot = d.reactor + d.thermal + d.comms, me = ctxSt;
+  const row = (n, kw, k) => `<div style="margin-top:8px"><div class="barrow" style="margin-bottom:2px"><span class="${me === k ? "c" : ""}">${n}${me === k ? " · THIS STATION" : ""}</span><span>${f1(kw)} kW</span></div>${bar(kw / 10, me === k ? "c" : "")}</div>`;
+  return `<div class="figure">${f0(st.store)}<small> kWh</small></div><div class="cap">of ${st.cap} · empty in ${mmss(storeLeft())} at ${f1(tot)} kW · relight needs 300 kWh (the amber mark)</div>
+    <div style="margin-top:8px">${bar(st.store / st.cap, st.store < 300 ? "am" : "", [{ at: 300 / st.cap }], true)}</div>
+    ${row("REACTOR · keep-alive", d.reactor, "reactor")}${row("THERMAL · pumps cooling the hull", d.thermal, "thermal")}${row("COMMS · the link", d.comms, "comms")}`;
+};
+const storeStrip = () => ({ id: "store", title: "EMERGENCY STORE", when: () => W.strand.on, left: storeStripHTML,
+  right: () => `<div class="ptitle"><b>Emergency store</b><span>every Station's draw</span></div>${livediv("storebig")}<div class="controls">${ctxSt === "reactor" ? btn("i", "RELIGHT", "shift") : ctxSt === "thermal" ? pair("COOLING", "c", "v") : btn("b", "LINK STOP / START", "")}</div>` });
+
+// ---------- Reactor (picked; additions only) ----------
+const REACTOR = {
+  id: "reactor", name: "Reactor", tabs: [ { id: "dial", n: "SHIFT DIAL" }, { id: "power", n: "POWER" } ],
+  variants: [ { id: "a", n: "PULSE strip" }, { id: "b", n: "PULSE in STANDBY" } ],
+  lamps: () => [["HEAD WORN", false], ["HOT", W.heat.hull > 520], ["OUT OF BAND", peak(W.rx.active, W.rx.cur) > BAND]],
+  strips(tab, v){
+    if (tab === "power") return [
+      { id: "prio", title: "PRIORITIES", left: () => `<div class="names"><div class="ch">PRIORITIES<span class="tag">SEL</span></div><div class="d">stub</div></div><div class="body d">modelled, not shown</div>`,
+        right: () => `<div class="ptitle"><b>Power priorities</b><span>stub · to try tabs</span></div>
+          <div class="nfbox">NOT BUILT<br><br>power priorities are modelled in the simulation (#176), not shown<br>this tab is here only to try tabs on the Reactor</div>
+          <div class="kv" style="opacity:.4">${["DRIVE","THERMAL PUMPS","NAVIGATION","COMMS","BORE STATION","HABITAT"].map((n, i) => `<span>${i+1}</span><span>${n}</span>`).join("")}</div>` } ];
+    const S = [
+      { id: "active", title: "ACTIVE", left: () => `<div class="names"><div class="ch">ACTIVE<span class="tag">TUNING</span></div><div class="w">WOBBLE</div><div class="c">COUNTER-WAVE</div>${livediv("r-acw", "d")}${livediv("r-av")}</div>
+          <div class="mini2"><div class="cvwrap">${'<canvas data-draw="r-aw"></canvas>'}</div><div class="cvwrap"><canvas data-draw="r-ar"></canvas></div></div>`,
+        right: () => `<div class="ptitle"><b>Residual now</b><span>selected: ACTIVE</span></div>${cv("r-res", 230)}<div class="readout">${livediv("r-actfig")}</div>${reactorControls()}` },
+      { id: "standby", title: "STANDBY", left: () => `<div class="names"><div class="ch">STANDBY<span class="tag">TUNING</span></div><div class="w">WOBBLE GUESS</div><div class="c">COUNTER-WAVE</div>${livediv("r-scw", "d")}${livediv("r-sure", "d")}</div>
+          <div class="body"><div class="cvwrap" style="height:${v === "b" ? 62 : 84}px"><canvas data-draw="r-sw"></canvas></div>${v === "b" ? livediv("xdbar") : ""}</div>`,
+        right: () => `<div class="ptitle"><b>Predicted Residual</b><span>selected: STANDBY</span></div>${cv("r-fan", v === "b" ? 150 : 220)}
+          <div class="readout">${livediv("r-odds")}</div>
+          ${v === "b" ? `<div class="ptitle" style="margin-top:10px"><b>Spot shot</b><span>aims itself at the crossing</span></div>${cv("r-spot", 120)}<div style="margin-top:6px">${livediv("xdbar")}</div>${livediv("xdlast", "cap")}` : ""}
+          ${reactorControls()}` },
+    ];
+    if (v === "a") S.push({ id: "pulse", title: "PULSE", left: () => `<div class="names"><div class="ch">PULSE<span class="tag">SEL</span></div><div class="d">spot shot</div>${livediv("r-spotaim", "d")}</div>
+          <div class="body"><div class="cvwrap" style="height:40px"><canvas data-draw="r-spotmini"></canvas></div>${livediv("xdbar")}</div>`,
+        right: () => `<div class="ptitle"><b>Spot shot</b><span>aimed by itself · never moves Navigation's Beam</span></div>${cv("r-spot", 220)}
+          <div class="readout">${livediv("r-spotfig")}</div><div style="margin-top:8px">${livediv("xdbar")}</div>${livediv("xdlast", "cap")}
+          <div class="controls">${btn("p", "PULSE", "hot", "Spot shot at the crossing")}</div>` });
+    S.push(storeStrip());
+    return S;
+  },
+  leftFoot: (tab) => tab === "dial" ? `<div style="margin-top:4px">${livediv("r-bnd")}</div>` : "",
+  keys(tab){
+    const sel = ch => { W.rx.sel = ch || (W.rx.sel === "standby" ? "active" : "standby"); SEL.reactor_dial = W.rx.sel; };
+    const tn = (dim, dir) => { const R = W.rx; if (R.sel === "standby" && R.shifted) return; const c = R[R.sel]; apOff("reactor"); if (dim === "f") c.f = clamp(snap(c.f + dir * F_STEP, F_STEP), .2, 6); else c.a = clamp(snap(c.a + dir * A_STEP, A_STEP), 0, 2); };
+    return { c: () => sel(), n: () => tn("f", -1), m: () => tn("f", 1), j: () => tn("a", -1), k: () => tn("a", 1), p: () => pulse("reactor"), r: () => { apOff("reactor"); shiftNow(); }, i: relight };
+  },
+  can: { p: () => !W.xd.locked && !W.rx.shifted, r: () => !W.rx.shifted, i: () => W.strand.on },
+  why: { p: () => W.xd.locked ? "TRANSDUCER LOCKED OUT · COOLING" : "NO SCAN AHEAD · NEXT ROCK SOON", r: () => "ALREADY SHIFTED", i: () => "NOT STRANDED" },
+  onSelect(id){ if (id === "active" || id === "standby") W.rx.sel = id; },
+};
+function reactorControls(){
+  return `<div class="controls">${btn("c", `TUNING <b>${W.rx.sel.toUpperCase()}</b>`, "", "Choose the channel the controls tune")}${pair("FREQ", "n", "m")}${pair("AMP", "j", "k")}
+    ${btn("p", "PULSE", "hot", "Spot shot")}${btn("r", "SHIFT", "shift")}${W.strand.on ? btn("i", "RELIGHT", "shift") : ""}</div>`;
+}
+LIVE["r-acw"] = () => `${f2(W.rx.active.f)} Hz · ${f2(W.rx.active.a)}`;
+LIVE["r-scw"] = () => W.rx.shifted ? "old ACTIVE" : `${f2(W.rx.standby.f)} Hz · ${f2(W.rx.standby.a)}`;
+LIVE["r-av"] = () => peak(W.rx.active, W.rx.cur) <= BAND ? `<span class="w">IN BAND</span>` : `<span class="am">OUT OF BAND</span>`;
+LIVE["r-sure"] = () => W.rx.shifted ? "no scan ahead" : `scan ${pct(W.rx.sure)} sure`;
+LIVE["r-actfig"] = () => { const p = peak(W.rx.active, W.rx.cur); return `<div class="figure">${f2(p)}<small> peak</small></div><div class="cap">Band ${BAND} · ${p <= BAND ? "the Head bears it" : "the Head wears"}</div>`; };
+LIVE["r-odds"] = () => { const R = W.rx; if (R.shifted) return `<div class="figure">${R.shifted.inBand ? `<span class="w">HELD</span>` : `<span class="am">WEARING</span>`}</div><div class="cap">predicted ${pct(R.shifted.odds)} · next rock ahead soon</div>`;
+  return `<div class="figure">${pct(odds())}<small> in Band</small></div><div class="cap">of rocks like the guess · scan ${pct(R.sure)} sure${R.sure < SURE ? " · PULSE to firm it" : ""}</div>`; };
+LIVE["r-bnd"] = () => { const l = bLeft(), sh = W.rx.shifted; return `${bar(clamp(1 - l / 60, 0, 1), sh || l <= 0 ? "am" : "c")}<div class="barrow"><span>${sh ? "BOUNDARY CROSSED · SHIFTED" : l <= 0 ? "BOUNDARY CROSSED · SHIFT NOW (R)" : `BOUNDARY IN ${Math.ceil(l)} s`}</span><span>NOW</span></div>`; };
+LIVE["r-spotaim"] = () => { const s = spotShot(); return s.c ? `aim ${s.aim > 0 ? "+" : ""}${f0(s.aim)}° · ${WIDTHS[s.wi].n}` : "no crossing ahead"; };
+LIVE["r-spotfig"] = () => { const s = spotShot(); if (!s.c) return `<div class="figure d">—</div><div class="cap">the projected path does not cross the next Boundary within reach</div>`;
+  return `<div class="figure">${f0(s.c.r)}<small> m</small></div><div class="cap">to the crossing · aim ${s.aim > 0 ? "+" : ""}${f0(s.aim)}° · width ${WIDTHS[s.wi].n} (only as narrow as it must be to reach)<br>Navigation's Beam ${navBeamCovers() ? "<span class='g'>covers</span>" : "<span class='am'>misses</span>"} the crossing</div>`; };
+
+function plotWave(ctx, w, h, fn, scale, t0, color, lw, steps){ steps = steps || 160; ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath(); for (let i = 0; i <= steps; i++){ const x = w * i / steps, y = h/2 - fn(t0 + 2 * i / steps) * scale * h/2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
+function bandStrip(ctx, w, h, scale){ const y = BAND * scale * h/2; ctx.fillStyle = T["band-fill"]; ctx.fillRect(0, h/2 - y, w, 2*y); ctx.strokeStyle = rgba(T.band, .7); ctx.beginPath(); ctx.moveTo(0, h/2 - y + .5); ctx.lineTo(w, h/2 - y + .5); ctx.moveTo(0, h/2 + y - .5); ctx.lineTo(w, h/2 + y - .5); ctx.stroke(); }
+function dispGuess(){ const g = guess(), D = W.rx.disp; for (const p of ["f","a","sf","sa"]) D[p] += (g[p] - D[p]) * .12; return Object.assign({}, g, D); }
+DRAW["r-aw"] = (ctx, w, h, t) => { graticule(ctx, w, h, 8, 4); plotWave(ctx, w, h, x => wobbleAt(W.rx.cur, x), 1/1.3, t, T.wobble, 1.5); plotWave(ctx, w, h, x => counterAt(W.rx.active, x), 1/1.3, t, T.counter, 1.5); };
+DRAW["r-ar"] = (ctx, w, h, t) => { graticule(ctx, w, h, 4, 4); bandStrip(ctx, w, h, 1/.7); const p = peak(W.rx.active, W.rx.cur); plotWave(ctx, w, h, x => residualAt(W.rx.active, W.rx.cur, x), 1/.7, t, p <= BAND ? T.wobble : T.amber, 2); };
+DRAW["r-res"] = (ctx, w, h, t) => { graticule(ctx, w, h, 8, 6); bandStrip(ctx, w, h, 1/.8); text(ctx, "BAND", 6, h/2 - BAND/.8*h/2 - 4, T.band); const p = peak(W.rx.active, W.rx.cur); plotWave(ctx, w, h, x => residualAt(W.rx.active, W.rx.cur, x), 1/.8, t, p <= BAND ? T.wobble : T.amber, 2.5); };
+DRAW["r-sw"] = (ctx, w, h, t) => { graticule(ctx, w, h, 12, 4); if (W.rx.shifted){ text(ctx, "NO SCAN AHEAD", w/2, h/2 - 6, T.dim, 11, "center"); return; } const g = dispGuess(); for (let i = 0; i < 40; i++) plotWave(ctx, w, h, x => wobbleAt(sample(g, i), x), 1/1.3, t, rgba(T.wobble, .09), 1.2, 100); plotWave(ctx, w, h, x => counterAt(W.rx.standby, x), 1/1.3, t, T.counter, 1.8); };
+DRAW["r-fan"] = (ctx, w, h, t) => { graticule(ctx, w, h, 8, 6); bandStrip(ctx, w, h, 1/.8); const R = W.rx;
+  if (R.shifted){ plotWave(ctx, w, h, x => residualAt(R.active, R.cur, x), 1/.8, t, R.shifted.inBand ? T.wobble : T.amber, 2.6); return; }
+  const g = dispGuess(), c = R.standby; for (let i = 0; i < 60; i++){ const r = sample(g, i), p = peak(c, r); plotWave(ctx, w, h, x => residualAt(c, r, x), 1/.8, t, rgba(p <= BAND ? T.wobble : T.amber, .13), 1.2, 100); } };
+// the spot shot in section: the Head at left, the projected path, the next Boundary, the shot aimed at their crossing
+function drawSection(ctx, w, h, opts){
+  const s = spotShot(), sc = Math.min(w / 200, h / 60) * (opts.zoom || 1), ox = 18, oy = h * .25;
+  const X = x => ox + x * sc, Y = y => oy - y * sc;
+  graticule(ctx, w, h, 10, 4, false);
+  // the Boundary
+  const bp = []; for (let x = 0; x <= (w - ox) / sc; x += 2) bp.push([X(x), Y(boundaryY(x))]);
+  ctx.fillStyle = rgba(T.wobble, .05); ctx.beginPath(); ctx.moveTo(bp[0][0], h); bp.forEach(p => ctx.lineTo(p[0], p[1])); ctx.lineTo(w, h); ctx.fill();
+  line(ctx, bp, rgba(T.wobble, .55), 1.2);
+  // Navigation's Beam, its own, untouched: faint dashed
+  const nb = W.nav.beam, wd = WIDTHS[nb.w], ae = (W.drive.nose.p + nb.ay) * DEG, rr = wd.reach * sc;
+  line(ctx, [[X(0), Y(0)], [X(0) + Math.cos(ae + wd.deg/2*DEG) * rr, Y(0) - Math.sin(ae + wd.deg/2*DEG) * rr]], rgba(T.dim, .6), 1, [3, 4]);
+  line(ctx, [[X(0), Y(0)], [X(0) + Math.cos(ae - wd.deg/2*DEG) * rr, Y(0) - Math.sin(ae - wd.deg/2*DEG) * rr]], rgba(T.dim, .6), 1, [3, 4]);
+  // the projected path
+  line(ctx, pathPts().map(p => [X(p[0]), Y(p[1])]), T.wobble, 1.5, [5, 4]);
+  // the scan points the shots have left
+  W.nav.pts.forEach(p => { const a = 1 - (W.t - p.born) / 40; ctx.fillStyle = rgba(p.spot ? T.counter : T.wobble, .5 * a); ctx.fillRect(X(p.x) - 1, Y(p.y) - 1, 2, 2); });
+  // the spot shot
+  if (s.c){
+    const sw = WIDTHS[s.wi], el = s.c.el * DEG, r = s.c.r * sc * 1.08;
+    ctx.fillStyle = rgba(T.counter, .12); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(0) + Math.cos(el + sw.deg/2*DEG) * r, Y(0) - Math.sin(el + sw.deg/2*DEG) * r); ctx.lineTo(X(0) + Math.cos(el - sw.deg/2*DEG) * r, Y(0) - Math.sin(el - sw.deg/2*DEG) * r); ctx.fill();
+    line(ctx, [[X(0), Y(0)], [X(s.c.x), Y(s.c.y)]], T.counter, 1.2);
+    ctx.strokeStyle = T.counter; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(s.c.x), Y(s.c.y), 6, 0, TAU); ctx.stroke();
+    if (opts.labels) text(ctx, "CROSSING", X(s.c.x) + 9, Y(s.c.y) - 6, T.counter);
+  }
+  // the Head
+  ctx.fillStyle = T.ink; ctx.beginPath(); ctx.arc(X(0), Y(0), 4, 0, TAU); ctx.fill();
+  if (opts.labels){ text(ctx, "HEAD", X(0) - 4, Y(0) - 8); text(ctx, "NEXT BOUNDARY", w - 6, Y(boundaryY((w - ox) / sc)) + 14, T.dim, 10, "right"); text(ctx, "- - Navigation's Beam, its own", w - 6, 12, T.dim, 10, "right"); }
+}
+DRAW["r-spot"] = (ctx, w, h) => drawSection(ctx, w, h, { labels: true });
+DRAW["r-spotmini"] = (ctx, w, h) => drawSection(ctx, w, h, { labels: false });
+
+// ---------- Drive: the glance from the Arm ----------
+const DRIVE = {
+  id: "drive", name: "Drive",
+  variants: [ { id: "a", n: "Strips" }, { id: "b", n: "Elite console" } ],
+  lamps: () => [["OFF COURSE", courseOff() > 25], ["GLIDE", W.glide.on]],
+  strips(tab, v){
+    return [
+      { id: "course", title: "", solo: true, left: () => `<div class="body" style="align-items:center"><div class="cvwrap" style="height:${v === "b" ? 150 : 96}px;width:${v === "b" ? 150 : 96}px;border-radius:50%"><canvas data-draw="d-compass"></canvas></div></div>`,
+        right: () => `<div class="ptitle"><b>Course</b><span>nav compass · the close-up may use words</span></div>
+          <div style="display:grid;grid-template-columns:200px 1fr;gap:12px;align-items:center"><div class="cvwrap" style="height:200px;border-radius:50%"><canvas data-draw="d-compass-big"></canvas></div>${livediv("d-coursekv")}</div>
+          <div class="controls">${btn("o", "BACK TO THE COURSE")}${btn("e", "AUTOPILOT")}${btn("f", "INTO THE COCKPIT", "hot")}</div>` },
+      { id: "speed", title: "SPEED", left: () => `<div class="names"><div class="ch">SPEED<span class="tag">SEL</span></div><div class="d">throttle</div></div><div class="body">${livediv("d-speedmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Speed and throttle</b><span>set and leave</span></div>${livediv("d-speedbig")}${cv("d-speedhist", 120)}
+          <div class="controls">${pair("THROTTLE", "g", "t")}${btn("e", "AUTOPILOT")}</div>` },
+      { id: "steer", title: "STEERING", left: () => `<div class="names"><div class="ch">STEERING<span class="tag">SEL</span></div><div class="d">effort</div></div><div class="body">${livediv("d-steermini")}</div>`,
+        right: () => `<div class="ptitle"><b>Steering effort</b><span>how hard the Drive turns to what it steers for</span></div>${livediv("d-steerbig")}
+          <div class="controls">${pair("EFFORT", "h", "y")}${btn("o", "BACK TO THE COURSE")}</div>` },
+      { id: "depth", title: "DEPTH", left: () => `<div class="names"><div class="ch">DEPTH<span class="tag">SEL</span></div></div><div class="body">${livediv("d-depthmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Depth</b><span>below the surface</span></div>${livediv("d-depthbig")}${cv("d-depthhist", 140)}` },
+      { id: "glide", title: "GLIDE", left: () => `<div class="names"><div class="ch">GLIDE<span class="tag">SEL</span></div><div class="d">range left</div></div><div class="body">${livediv("d-glidemini")}</div>`,
+        right: () => `<div class="ptitle"><b>The Glide</b><span>plotted at Navigation</span></div>${livediv("d-glidebig")}
+          <div class="controls">${btn("v", W.glide.on ? "DROP OUT" : "START THE GLIDE", W.glide.on ? "shift" : "hot")}</div>` },
+    ];
+  },
+  leftFoot: () => `<div class="controls">${btn("e", "AUTOPILOT")}${btn("o", "BACK TO THE COURSE")}${btn("f", "INTO THE COCKPIT", "hot")}</div>`,
+  keys(){
+    const touch = () => { apOff("drive"); if (W.bore.core.phase !== "idle") cancelCoring("THE DRIVE'S OWN KEY"); };
+    return {
+      t: () => { touch(); W.drive.throttle = clamp(snap(W.drive.throttle + .1, .1), 0, 1); },
+      g: () => { touch(); W.drive.throttle = clamp(snap(W.drive.throttle - .1, .1), 0, 1); },
+      y: () => { touch(); W.drive.effort = clamp(snap(W.drive.effort + .1, .1), 0, 1); },
+      h: () => { touch(); W.drive.effort = clamp(snap(W.drive.effort - .1, .1), 0, 1); },
+      o: () => { touch(); W.drive.nudge = { p: 0, h: 0 }; },
+      v: () => { if (W.glide.on) endGlide("DROPPED OUT"); else startGlide(); },
+      f: () => { W.drive.cockpit = !W.drive.cockpit; },
+      e: () => { W.ap.drive = !W.ap.drive; },
+    };
+  },
+  can: { v: () => W.glide.on || (!W.strand.on && W.glide.plot > 0) },
+  why: { v: () => W.strand.on ? "NO PLASMA · NO GLIDE" : "NO GLIDE PLOTTED (NAVIGATION)" },
+};
+function courseVec(){   // the Course's direction in the nose's frame: right, up, forward
+  const d = W.drive, cp = d.course.p * DEG, ch = d.course.h * DEG, np = d.nose.p * DEG, nh = d.nose.h * DEG;
+  const v = [Math.cos(cp) * Math.sin(ch), Math.sin(cp), Math.cos(cp) * Math.cos(ch)];        // E, up, N
+  const f = [Math.cos(np) * Math.sin(nh), Math.sin(np), Math.cos(np) * Math.cos(nh)];
+  const r = [Math.cos(nh), 0, -Math.sin(nh)];
+  const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+  const dotp = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  return { x: dotp(v, r), y: dotp(v, u), z: dotp(v, f) };
+}
+function courseOff(){ const c = courseVec(); return Math.acos(clamp(c.z, -1, 1)) / DEG; }
+function compass(ctx, w, h, big){
+  const R = Math.min(w, h) / 2 - 3, cx = w / 2, cy = h / 2, c = courseVec();
+  ctx.fillStyle = T.glass; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+  ctx.strokeStyle = T["grid-strong"]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = T.grid; ctx.beginPath(); ctx.arc(cx, cy, R * .5, 0, TAU); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  // the dot: where the Course lies from the nose, filled ahead, hollow behind
+  const px = cx + c.x * (R - 8), py = cy - c.y * (R - 8), ahead = c.z >= 0, r = big ? 9 : 6;
+  if (ahead) dot(ctx, px, py, r, T.counter); else { ctx.strokeStyle = T.counter; ctx.lineWidth = big ? 3 : 2.2; ctx.beginPath(); ctx.arc(px, py, r - 1, 0, TAU); ctx.stroke(); }
+  if (big){ text(ctx, "ahead: filled", 6, h - 18, T.dim, 9); text(ctx, "behind: hollow", 6, h - 7, T.dim, 9); }
+}
+DRAW["d-compass"] = (ctx, w, h) => compass(ctx, w, h, false);
+DRAW["d-compass-big"] = (ctx, w, h) => compass(ctx, w, h, true);
+LIVE["d-coursekv"] = () => { const d = W.drive, c = courseVec(); return `<div class="kv">
+  <span>COURSE</span><span class="c">pitch ${f0(d.course.p)}° · heading ${f0((d.course.h + 360) % 360)}°</span>
+  <span>NOSE</span><span class="w">pitch ${f0(d.nose.p)}° · heading ${f0((d.nose.h + 360) % 360)}°</span>
+  <span>OFF</span><span class="${courseOff() > 25 ? "am" : "w"}">${f0(courseOff())}° ${c.z >= 0 ? "· ahead" : "· BEHIND"}</span>
+  <span>DEVIATION</span><span>${Math.abs(d.nudge.p) + Math.abs(d.nudge.h) < .5 ? "none · following the Course" : `pitch ${f1(d.nudge.p)}° heading ${f1(d.nudge.h)}° (nudged in the Cockpit)`}</span>
+  <span>AUTOPILOT</span><span class="${W.ap.drive ? "g" : "d"}">${W.ap.drive ? "ENGAGED" : "OFF"}</span></div>`; };
+const spd = () => W.glide.on ? `${f1(W.speed)}<small> m/s</small>` : `${f2(W.speed)}<small> m/s</small>`;
+LIVE["d-speedmini"] = () => `<div class="big">${spd()}</div>${bar(W.drive.throttle, "c")}`;
+LIVE["d-speedbig"] = () => `<div class="figure">${spd()}</div><div class="cap">${W.glide.on ? "in a Glide · the jet, not the throttle" : W.bore.core.phase === "toA" || W.bore.core.phase === "toB" ? "coring has the Drive · crawling slowly" : W.nav.quiet ? "Quiet Ship · halted" : `in ${itemName(segAt(W.P))}`}</div>
+  <div style="margin:8px 0">${bar(W.drive.throttle, "c", [], true)}<div class="barrow"><span>THROTTLE ${pct(W.drive.throttle)}</span><span>set</span></div></div>`;
+LIVE["d-steermini"] = () => bar(W.drive.effort, "c") + `<div class="barrow"><span>${pct(W.drive.effort)}</span></div>`;
+LIVE["d-steerbig"] = () => `<div class="figure">${pct(W.drive.effort)}</div><div class="cap">more effort turns faster and grinds the Head harder on the tunnel wall</div><div style="margin-top:8px">${bar(W.drive.effort, "c", [], true)}</div>`;
+LIVE["d-depthmini"] = () => `<div class="big">${f0(W.depth)}<small> m</small> <span class="d">${W.speed > 0 && W.drive.nose.p < -1 ? "▼" : W.drive.nose.p > 1 && W.speed > 0 ? "▲" : "·"}</span></div>`;
+LIVE["d-depthbig"] = () => `<div class="figure">${f1(W.depth)}<small> m</small></div><div class="cap">${f2(W.speed * Math.sin(-W.drive.nose.p * DEG) * 60)} m/min down</div>`;
+LIVE["d-glidemini"] = () => { const g = W.glide; return g.on ? `<div class="big">${f0(g.left)}<small> m left</small></div>${bar(g.left / Math.max(1, Math.min(g.plot, g.reach)), "g")}` : `<div class="big">${f0(Math.min(g.plot, g.reach))}<small> m plotted</small></div>${bar(Math.min(g.plot, g.reach) / 500, "c", [{ at: g.reach / 500 }])}`; };
+LIVE["d-glidebig"] = () => { const g = W.glide; return `<div class="figure">${g.on ? f0(g.left) : f0(Math.min(g.plot, g.reach))}<small> m ${g.on ? "left" : "plotted"}</small></div>
+  <div class="cap">${g.on ? `GLIDING · the heat ${pct(g.heat)} of its reach` : `reach ${f0(g.reach)} m · ${g.why ? "last: " + g.why : "ready"}${W.strand.on ? " · NO PLASMA" : ""}`}</div>
+  <div style="margin-top:8px">${bar(g.on ? g.left / Math.max(1, Math.min(g.plot, g.reach)) : Math.min(g.plot, g.reach) / 500, g.on ? "g" : "c", g.on ? [] : [{ at: g.reach / 500 }], true)}</div>`; };
+const HIST = { speed: [], depth: [] };
+function histDraw(ctx, w, h, arr, col, lo, hi){ graticule(ctx, w, h, 10, 4, false); if (arr.length < 2) return; const mn = lo != null ? lo : Math.min(...arr), mx = hi != null ? hi : Math.max(...arr) + 1e-6; line(ctx, arr.map((v, i) => [w * i / (arr.length - 1), h - 6 - (v - mn) / (mx - mn || 1) * (h - 12)]), col, 1.5); }
+DRAW["d-speedhist"] = (ctx, w, h) => histDraw(ctx, w, h, HIST.speed, T.wobble, 0, Math.max(.7, ...HIST.speed));
+DRAW["d-depthhist"] = (ctx, w, h) => histDraw(ctx, w, h, HIST.depth.map(x => -x), T.wobble);
+// variant B: the Elite console, the instruments themselves are the strips
+function driveConsole(){
+  return `<div style="display:grid;grid-template-columns:70px 1fr 70px;gap:8px;align-items:stretch">
+    <div class="strip solo" data-strip="speed" style="margin:0;min-height:190px"><div class="body" style="height:100%;justify-content:flex-end;align-items:center"><div class="cvwrap" style="height:150px;width:28px"><canvas data-draw="d-vthrottle"></canvas></div>${livediv("d-vspd", "d")}</div></div>
+    <div class="strip solo" data-strip="course" style="margin:0;min-height:190px"><div class="body" style="align-items:center"><div class="cvwrap" style="height:170px;width:170px;border-radius:50%"><canvas data-draw="d-compass"></canvas></div></div></div>
+    <div class="strip solo" data-strip="depth" style="margin:0;min-height:190px"><div class="body" style="height:100%;justify-content:flex-end;align-items:center"><div class="cvwrap" style="height:150px;width:28px"><canvas data-draw="d-vdepth"></canvas></div>${livediv("d-vdep", "d")}</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+    <div class="strip solo" data-strip="steer" style="margin:0"><div class="body"><div class="cvwrap" style="height:30px"><canvas data-draw="d-hsteer"></canvas></div></div></div>
+    <div class="strip solo" data-strip="glide" style="margin:0"><div class="body"><div class="cvwrap" style="height:30px"><canvas data-draw="d-hglide"></canvas></div></div></div>
+  </div>`;
+}
+LIVE["d-vspd"] = () => `<div style="font-size:10px;text-align:center">${f2(W.speed)}<br>m/s</div>`;
+LIVE["d-vdep"] = () => `<div style="font-size:10px;text-align:center">${f0(W.depth)}<br>m</div>`;
+function vbar(ctx, w, h, frac, col, mark){ ctx.fillStyle = rgba(col, .75); const y = h * (1 - clamp(frac, 0, 1)); ctx.fillRect(3, y, w - 6, h - y); if (mark != null){ ctx.fillStyle = T.counter; ctx.fillRect(0, h * (1 - mark) - 1, w, 2); } for (let i = 1; i < 10; i++){ ctx.fillStyle = T.grid; ctx.fillRect(0, h * i / 10, w, 1); } }
+DRAW["d-vthrottle"] = (ctx, w, h) => vbar(ctx, w, h, W.speed / (W.glide.on ? 16 : .7), W.glide.on ? T.band : T.wobble, W.glide.on ? null : W.drive.throttle);
+DRAW["d-vdepth"] = (ctx, w, h) => { vbar(ctx, w, h, 1 - W.depth / 1000, T.wobble); };
+DRAW["d-hsteer"] = (ctx, w, h) => { ctx.fillStyle = rgba(T.counter, .7); ctx.fillRect(0, 6, w * W.drive.effort, h - 12); for (let i = 1; i < 10; i++){ ctx.fillStyle = T.grid; ctx.fillRect(w * i / 10, 0, 1, h); } };
+DRAW["d-hglide"] = (ctx, w, h) => { const g = W.glide, f = g.on ? g.left / Math.max(1, Math.min(g.plot, g.reach)) : Math.min(g.plot, g.reach) / 500; ctx.fillStyle = rgba(g.on ? T.band : T.counter, .7); ctx.fillRect(0, 6, w * f, h - 12); if (!g.on){ ctx.fillStyle = T.amber; ctx.fillRect(w * g.reach / 500 - 1, 0, 2, h); } };
+
+// ---------- Navigation: PLOT and PROSPECT ----------
+const NAV = {
+  id: "nav", name: "Navigation", tabs: [ { id: "plot", n: "PLOT" }, { id: "prospect", n: "PROSPECT" } ],
+  variants: [ { id: "a", n: "Forward scope" }, { id: "b", n: "Plan and section" } ],
+  lamps: () => [["XDCR HOT", W.xd.heat >= XD_MARK], ["QUIET SHIP", W.nav.quiet]],
+  strips(tab, v){
+    if (tab === "prospect") return [
+      { id: "sweep", title: "SWEEP", left: () => `<div class="names"><div class="ch">SWEEP<span class="tag">SEL</span></div>${livediv("n-sweepmini", "d")}</div><div class="cvwrap mini"><canvas data-draw="n-sweep"></canvas></div>`,
+        right: () => `<div class="ptitle"><b>The Sweep</b><span>a spiral, the forward hemisphere</span></div>${cv("n-sweep", 260)}${livediv("n-sweepbig", "cap")}
+          <div class="controls">${btn("v", "SWEEP / CUT SHORT", "hot")}${pair("RANGE", "g", "t", "shorter", "longer")}</div>` },
+      { id: "targets", title: "TARGETS", left: () => `<div class="names"><div class="ch">TARGETS<span class="tag">SEL</span></div>${livediv("n-tcount", "d")}</div><div class="body">${livediv("n-tlistmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Targets</b><span>from the Orders</span></div>${livediv("n-tlist")}<div class="controls">${btn("y", "NEXT TARGET")}</div>` },
+      { id: "target", title: "TARGET", left: () => `<div class="names"><div class="ch">TARGET<span class="tag">SEL</span></div>${livediv("n-tname", "d")}</div><div class="cvwrap mini"><canvas data-draw="n-tzoom"></canvas></div>`,
+        right: () => `<div class="ptitle"><b>${livediv("n-tname")}</b><span>zoomed</span></div>${cv("n-tzoom", 280)}${livediv("n-tbig", "cap")}<div class="controls">${btn("y", "NEXT TARGET")}${btn("v", "SWEEP", "hot")}</div>` },
+    ];
+    return [
+      { id: "scope", title: "SCOPE", left: () => `<div class="names"><div class="ch">SCOPE<span class="tag">SEL</span></div><div class="d">ahead</div>${livediv("n-coursemini", "c")}</div><div class="cvwrap mini2" style="height:84px;display:block"><canvas data-draw="n-scope"></canvas></div>`,
+        right: () => v === "b"
+          ? `<div class="ptitle"><b>Plan and section</b><span>click to plot the Course</span></div>${cv("n-section", 150, "clickable")}<div style="height:6px"></div>${cv("n-plan", 150, "clickable")}${navCourseControls()}`
+          : `<div class="ptitle"><b>Forward scope</b><span>click to plot the Course</span></div>${cv("n-scope-big", 300, "clickable")}${navCourseControls()}` },
+      { id: "map", title: "MAP", left: () => `<div class="names"><div class="ch">MAP<span class="tag">SEL</span></div><div class="d">moving</div></div><div class="cvwrap mini"><canvas data-draw="n-map"></canvas></div>`,
+        right: () => `<div class="ptitle"><b>Moving map</b><span>north up</span></div>${cv("n-map-big", 300)}<div class="controls">${btn("c", "ZOOM")}</div>` },
+      { id: "beam", title: "BEAM", left: () => `<div class="names"><div class="ch">BEAM<span class="tag">SEL</span></div>${livediv("n-beammini", "d")}</div><div class="body">${livediv("xdbar")}</div>`,
+        right: () => `<div class="ptitle"><b>The Beam</b><span>aimed on its own</span></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${cv("n-aim", 200)}${cv("n-cone", 200)}</div>
+          ${livediv("n-beambig", "cap")}<div style="margin-top:6px">${livediv("xdbar")}</div>${livediv("xdlast", "cap")}
+          <div class="controls">${btn("p", "PULSE", "hot")}${btn("o", "AUTO PULSE")}${btn("q", "QUIET SHIP")}${pair("WIDTH", "b", "n", "wider", "narrower")}${pair("AIM ↔", "f", "h", "left", "right")}${pair("AIM ↕", "k", "i")}${btn("r", "DEAD AHEAD")}</div>` },
+      { id: "glide", title: "GLIDE PLOT", left: () => `<div class="names"><div class="ch">GLIDE PLOT<span class="tag">SEL</span></div>${livediv("n-glidemini", "d")}</div><div class="body">${livediv("n-glidebar")}</div>`,
+        right: () => `<div class="ptitle"><b>Glide plot</b><span>on the map</span></div>${cv("n-map-glide", 280)}${livediv("n-glidebig", "cap")}
+          <div class="controls">${pair("LENGTH", "-", "=", "−50", "+50")}${btn("m", "ALL THE SCAN SHOWS")}</div>` },
+    ];
+  },
+  keys(tab){
+    const n = W.nav, d = W.drive, plot = () => apOff("nav");
+    const base = { u: null };
+    if (tab === "prospect") return {
+      v: () => { const s = n.sweep; if (s.on) s.on = false; else { s.on = true; s.s = 0; s.pts = []; } },
+      g: () => { if (!n.sweep.on) n.sweep.range = Math.max(100, n.sweep.range - 100); },
+      t: () => { if (!n.sweep.on) n.sweep.range = Math.min(300, n.sweep.range + 100); },
+      y: () => { n.tsel = (n.tsel + 1) % n.targets.length; },
+      e: () => { W.ap.nav = !W.ap.nav; },
+    };
+    return {
+      1: () => { plot(); d.course.p = -30; }, 2: () => { plot(); d.course.p = 0; }, 3: () => { plot(); d.course.p = 30; },
+      z: () => { plot(); d.course.p = clamp(d.course.p - 15, -90, 90); }, x: () => { plot(); d.course.p = clamp(d.course.p + 15, -90, 90); },
+      j: () => { plot(); d.course.h = wrap180(d.course.h - 15); }, l: () => { plot(); d.course.h = wrap180(d.course.h + 15); },
+      p: () => { pulse("nav"); }, q: () => { n.quiet = !n.quiet; },
+      b: () => { n.beam.w = Math.max(0, n.beam.w - 1); }, n: () => { n.beam.w = Math.min(2, n.beam.w + 1); },
+      o: () => { n.beam.auto = !n.beam.auto; },
+      f: () => { n.beam.ax = Math.max(-90, n.beam.ax - 15); }, h: () => { n.beam.ax = Math.min(90, n.beam.ax + 15); },
+      k: () => { n.beam.ay = Math.max(-90, n.beam.ay - 15); }, i: () => { n.beam.ay = Math.min(90, n.beam.ay + 15); },
+      r: () => { n.beam.ax = 0; n.beam.ay = 0; },
+      "-": () => { W.glide.plot = Math.max(0, W.glide.plot - 50); }, "=": () => { W.glide.plot = Math.min(W.glide.reach, W.nav.scanShows, W.glide.plot + 50); },
+      m: () => { W.glide.plot = Math.min(W.glide.reach, W.nav.scanShows); },
+      c: () => { n.mapZoom = n.mapZoom >= 4 ? 1 : n.mapZoom * 2; },
+      e: () => { W.ap.nav = !W.ap.nav; },
+    };
+  },
+  can: { p: () => !W.xd.locked },
+  why: { p: () => "TRANSDUCER LOCKED OUT · COOLING" },
+};
+function navCourseControls(){ return `<div class="controls"><div class="grp"><span class="lbl">PITCH</span><button data-k="1">DIVE<kbd>1</kbd></button><button data-k="2">LEVEL<kbd>2</kbd></button><button data-k="3">CLIMB<kbd>3</kbd></button></div>${pair("PITCH", "z", "x")}${pair("HEADING", "j", "l", "left", "right")}${btn("p", "PULSE", "hot")}${btn("q", "QUIET SHIP")}</div>${livediv("n-coursebig", "cap")}`; }
+LIVE["n-coursemini"] = () => `${f0(W.drive.course.p)}° · ${f0((W.drive.course.h + 360) % 360)}°`;
+LIVE["n-coursebig"] = () => `Course pitch ${f0(W.drive.course.p)}° heading ${f0((W.drive.course.h + 360) % 360)}° · nose ${f0(W.drive.nose.p)}° / ${f0((W.drive.nose.h + 360) % 360)}° · next Boundary ${f0(boundaryDown())} m below${W.nav.quiet ? " · QUIET SHIP" : ""}`;
+LIVE["n-beammini"] = () => { const b = W.nav.beam; return `${WIDTHS[b.w].n} · ${b.ax}° / ${b.ay}°<br>${b.auto ? "auto" : "by hand"}`; };
+LIVE["n-beambig"] = () => { const b = W.nav.beam; return `width ${WIDTHS[b.w].n} (${WIDTHS[b.w].deg}°, reaches ${WIDTHS[b.w].reach} m) · aim ${b.ax}° across, ${b.ay}° up · ${b.auto ? "pulses by itself as the vessel covers ground" : "pulses by hand"} · ${navBeamCovers() ? "<span class='g'>covers the crossing</span>" : "<span class='am'>misses the crossing</span>"}`; };
+LIVE["n-glidemini"] = () => `${f0(W.glide.plot)} m · reach ${f0(W.glide.reach)}`;
+LIVE["n-glidebar"] = () => bar(W.glide.plot / 500, "c", [{ at: W.glide.reach / 500 }, { at: W.nav.scanShows / 500, c: "c" }]);
+LIVE["n-glidebig"] = () => `plotted ${f0(W.glide.plot)} m along the Course · reach ${f0(W.glide.reach)} m (heat) · the scan shows ${W.nav.scanShows} m${W.glide.on ? " · GLIDING" : ""}`;
+LIVE["n-sweepmini"] = () => { const s = W.nav.sweep; return `${s.range} m · ${s.on ? "running " + pct(s.s) : s.s >= 1 ? "done" : "ready"}`; };
+LIVE["n-sweepbig"] = () => { const s = W.nav.sweep; return `range ${s.range} m · ${s.on ? `winding out · ${pct(s.s)}` : "ready"} · sees thickest ahead, nothing behind`; };
+LIVE["n-tcount"] = () => `${W.nav.targets.length} from the Orders`;
+LIVE["n-tname"] = () => W.nav.targets[W.nav.tsel].name;
+const tInfo = tg => { const dx = tg.E - W.E, dy = tg.N - W.N, dist = Math.hypot(dx, dy, W.depth - tg.z), brg = (Math.atan2(dx, dy) / DEG + 360) % 360; return { dist, brg }; };
+LIVE["n-tlistmini"] = () => W.nav.targets.map((tg, i) => `<div class="${i === W.nav.tsel ? "c" : ""}">${tg.name} · ${f0(tInfo(tg).dist)} m</div>`).join("");
+LIVE["n-tlist"] = () => `<div class="kv">${W.nav.targets.map((tg, i) => { const t = tInfo(tg); return `<span class="${i === W.nav.tsel ? "c" : ""}">${tg.name}</span><span class="${i === W.nav.tsel ? "c" : ""}">${f0(t.dist)} m · bearing ${f0(t.brg)}° · depth ${tg.z} m · fuzz ±${f0(tg.r)} m · ${tg.echoes.length} echoes</span>`; }).join("")}</div>`;
+LIVE["n-tbig"] = () => { const tg = W.nav.targets[W.nav.tsel]; return `the Orders' fuzzy place, ±${f0(tg.r)} m, narrowing as the Sweep's echoes come in (${tg.echoes.length})`; };
+// the forward scope: azimuth and elevation from the nose, ±70°
+function scope(ctx, w, h, big){
+  graticule(ctx, w, h, 8, 6); const d = W.drive, sx = w / 140, sy = h / 100, cx = w / 2, cy = h / 2;
+  const P = (az, el) => [cx + wrap180(az - d.nose.h) * sx, cy - (el - d.nose.p) * sy];
+  // the returns
+  W.nav.pts.forEach(p => { const [x, y] = P(p.az, p.el), a = 1 - (W.t - p.born) / 40; ctx.fillStyle = rgba(p.r < 60 ? T.amber : T.wobble, .65 * a); ctx.fillRect(x - 1.5, y - 1.5, 3, 3); });
+  // the Beam's footprint
+  const b = W.nav.beam, wd = WIDTHS[b.w], [bx, by] = P(d.nose.h + b.ax, d.nose.p + b.ay);
+  ctx.strokeStyle = rgba(T.dim, .8); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.ellipse(bx, by, wd.deg / 2 * sx, wd.deg / 2 * sy, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  // the projected path: from the nose toward the Course
+  const [qx, qy] = P(d.course.h + d.nudge.h, d.course.p + d.nudge.p);
+  line(ctx, [[cx, cy], [qx, qy]], rgba(T.wobble, .6), 1.2, [4, 3]);
+  // the nose
+  ctx.strokeStyle = T.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - 10, cy); ctx.lineTo(cx - 3, cy); ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + 10, cy); ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + 8); ctx.stroke();
+  // the Course
+  const [kx, ky] = P(d.course.h, d.course.p);
+  ctx.strokeStyle = T.counter; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(kx, ky, big ? 8 : 5, 0, TAU); ctx.moveTo(kx - (big ? 14 : 8), ky); ctx.lineTo(kx - (big ? 8 : 5), ky); ctx.moveTo(kx + (big ? 8 : 5), ky); ctx.lineTo(kx + (big ? 14 : 8), ky); ctx.stroke();
+  if (big){ text(ctx, "COURSE", kx + 16, ky - 6, T.counter); text(ctx, "±70° from the nose · returns: white far, amber near", 6, h - 6); }
+}
+DRAW["n-scope"] = (ctx, w, h) => scope(ctx, w, h, false);
+DRAW["n-scope-big"] = (ctx, w, h) => scope(ctx, w, h, true);
+CLICK["n-scope-big"] = (x, y, w, h) => { const d = W.drive; apOff("nav"); d.course.h = wrap180(d.nose.h + (x - w/2) / (w / 140)); d.course.p = clamp(snap(d.nose.p - (y - h/2) / (h / 100), 1), -90, 90); d.course.h = snap(d.course.h, 1); };
+// variant B: the section (distance ahead and depth) and the plan (north up)
+DRAW["n-section"] = (ctx, w, h) => {
+  graticule(ctx, w, h, 10, 4, false); const sc = w / 220, ox = 20, oy = h * .3, X = x => ox + x * sc, Y = y => oy - y * sc, d = W.drive;
+  const bp = []; for (let x = 0; x <= 220; x += 2) bp.push([X(x), Y(boundaryY(x))]); line(ctx, bp, rgba(T.wobble, .5), 1.2);
+  W.nav.pts.forEach(p => { const a = 1 - (W.t - p.born) / 40; ctx.fillStyle = rgba(T.wobble, .6 * a); ctx.fillRect(X(p.x) - 1, Y(p.y) - 1, 2, 2); });
+  line(ctx, pathPts().map(p => [X(p[0]), Y(p[1])]), rgba(T.wobble, .7), 1.2, [4, 3]);
+  const cp = d.course.p * DEG; line(ctx, [[X(0), Y(0)], [X(0) + Math.cos(cp) * 200 * sc, Y(0) - Math.sin(cp) * 200 * sc]], T.counter, 1.8);
+  dot(ctx, X(0), Y(0), 4, T.ink); text(ctx, "SECTION · click sets the pitch", 6, 12); text(ctx, `${f0(d.course.p)}°`, X(0) + Math.cos(cp) * 120 * sc, Y(0) - Math.sin(cp) * 120 * sc - 6, T.counter);
+};
+CLICK["n-section"] = (x, y, w, h) => { const sc = w / 220; apOff("nav"); W.drive.course.p = clamp(snap(Math.atan2(h * .3 - y, Math.max(1, x - 20)) / DEG, 1), -90, 90); };
+DRAW["n-plan"] = (ctx, w, h) => {
+  graticule(ctx, w, h, 10, 4, false); const sc = h / 260, cx = w / 2, cy = h / 2, d = W.drive, X = e => cx + (e - W.E) * sc, Y = n => cy - (n - W.N) * sc;
+  line(ctx, W.nav.trail.map(p => [X(p[0]), Y(p[1])]), rgba(T.dim, .8), 1.2);
+  W.nav.targets.forEach(tg => { ctx.strokeStyle = rgba(T.counter, .5); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(X(tg.E), Y(tg.N), tg.r * sc, 0, TAU); ctx.stroke(); ctx.setLineDash([]); text(ctx, tg.name, X(tg.E) + 4, Y(tg.N), T.dim); });
+  const ch = d.course.h * DEG; line(ctx, [[cx, cy], [cx + Math.sin(ch) * 200 * sc, cy - Math.cos(ch) * 200 * sc]], T.counter, 1.8);
+  dot(ctx, cx, cy, 4, T.ink); text(ctx, "PLAN · north up · click sets the heading", 6, 12); text(ctx, "N", w - 12, 12);
+};
+CLICK["n-plan"] = (x, y, w, h) => { apOff("nav"); W.drive.course.h = snap(wrap180(Math.atan2(x - w/2, h/2 - y) / DEG), 1); };
+// the moving map, north up
+function map(ctx, w, h, opts){
+  graticule(ctx, w, h, 8, 6, false); const z = W.nav.mapZoom * (opts.big ? 1 : .6), sc = h / 300 * z, cx = w / 2, cy = h / 2, d = W.drive;
+  const X = e => cx + (e - W.E) * sc, Y = n => cy - (n - W.N) * sc;
+  line(ctx, W.nav.trail.map(p => [X(p[0]), Y(p[1])]), rgba(T.dim, .9), 1.5);
+  W.nav.targets.forEach((tg, i) => { ctx.strokeStyle = rgba(T.counter, i === W.nav.tsel ? .8 : .45); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(X(tg.E), Y(tg.N), tg.r * sc, 0, TAU); ctx.stroke(); ctx.setLineDash([]); if (opts.big) text(ctx, tg.name, X(tg.E) + 4, Y(tg.N) - 4, T.dim); });
+  const ch = d.course.h * DEG, ux = Math.sin(ch), uy = -Math.cos(ch);
+  line(ctx, [[cx, cy], [cx + ux * 400 * sc, cy + uy * 400 * sc]], rgba(T.counter, .5), 1, [5, 4]);
+  if (opts.glide){
+    const g = W.glide, L = Math.min(g.plot, g.reach) * Math.cos(d.course.p * DEG);
+    ctx.strokeStyle = rgba(T.amber, .5); ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.arc(cx, cy, g.reach * Math.cos(d.course.p * DEG) * sc, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = rgba(T.counter, .35); ctx.beginPath(); ctx.arc(cx, cy, W.nav.scanShows * Math.cos(d.course.p * DEG) * sc, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    line(ctx, [[cx, cy], [cx + ux * L * sc, cy + uy * L * sc]], T.counter, 3);
+    dot(ctx, cx + ux * L * sc, cy + uy * L * sc, 4, T.counter);
+    text(ctx, `GLIDE ${f0(g.plot)} m`, cx + ux * L * sc + 8, cy + uy * L * sc, T.counter); text(ctx, "amber: reach · cyan ring: what the scan shows", 6, h - 6);
+  }
+  const nh = d.nose.h * DEG; ctx.fillStyle = T.ink; ctx.beginPath(); ctx.moveTo(cx + Math.sin(nh) * 8, cy - Math.cos(nh) * 8); ctx.lineTo(cx + Math.sin(nh + 2.5) * 6, cy - Math.cos(nh + 2.5) * 6); ctx.lineTo(cx + Math.sin(nh - 2.5) * 6, cy - Math.cos(nh - 2.5) * 6); ctx.fill();
+  if (opts.big){ text(ctx, "N", w - 12, 14); text(ctx, `${f0(100 / z)} m`, 6, 14); ctx.fillStyle = T.dim; ctx.fillRect(6, 18, 100 * sc / (1), 1); }
+}
+DRAW["n-map"] = (ctx, w, h) => map(ctx, w, h, {});
+DRAW["n-map-big"] = (ctx, w, h) => map(ctx, w, h, { big: true });
+DRAW["n-map-glide"] = (ctx, w, h) => map(ctx, w, h, { big: true, glide: true });
+DRAW["n-aim"] = (ctx, w, h) => {   // the aim, looking ahead: the cone's footprint on a ±90° disc
+  const R = Math.min(w, h) / 2 - 8, cx = w / 2, cy = h / 2, b = W.nav.beam, wd = WIDTHS[b.w];
+  ctx.strokeStyle = T.grid; for (let i = 1; i <= 3; i++){ ctx.beginPath(); ctx.arc(cx, cy, R * i / 3, 0, TAU); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  const x = cx + b.ax / 90 * R, y = cy - b.ay / 90 * R; ctx.fillStyle = rgba(T.counter, .18); ctx.beginPath(); ctx.arc(x, y, wd.deg / 2 / 90 * R, 0, TAU); ctx.fill(); ctx.strokeStyle = T.counter; ctx.lineWidth = 1.5; ctx.stroke();
+  const s = spotShot(); if (s.c){ ctx.strokeStyle = T.amber; ctx.beginPath(); ctx.arc(cx, cy - s.aim / 90 * R, 4, 0, TAU); ctx.stroke(); }
+  text(ctx, "AIM · from dead ahead", 6, 12); text(ctx, "amber ○ the crossing", 6, h - 6);
+};
+DRAW["n-cone"] = (ctx, w, h) => { drawSection(ctx, w, h, { labels: false, zoom: 1.2 }); text(ctx, "SECTION", 6, 12); };
+DRAW["n-sweep"] = (ctx, w, h) => {
+  const R = Math.min(w, h) / 2 - 6, cx = w / 2, cy = h / 2, s = W.nav.sweep, th0 = WIDTHS[W.nav.beam.w].deg / 2;
+  ctx.strokeStyle = T.grid; [30, 60, 90].forEach(a => { ctx.beginPath(); ctx.arc(cx, cy, R * a / 90, 0, TAU); ctx.stroke(); });
+  ctx.strokeStyle = rgba(T.dim, .6); ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(cx, cy, R * th0 / 90, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  const pts = []; for (let k = 0; k <= s.s * 600; k++){ const q = k / 600, th = th0 + (90 - th0) * q, ph = q * 6 * TAU; pts.push([cx + Math.cos(ph) * R * th / 90, cy + Math.sin(ph) * R * th / 90]); }
+  if (pts.length > 1) line(ctx, pts, rgba(T.counter, .7), 1.2);
+  s.pts.forEach(p => { ctx.fillStyle = rgba(T.wobble, .6); ctx.fillRect(cx + Math.cos(p.ph) * R * p.th / 90 - 1, cy + Math.sin(p.ph) * R * p.th / 90 - 1, 2, 2); });
+  if (s.on && pts.length) dot(ctx, pts[pts.length - 1][0], pts[pts.length - 1][1], 3, T.counter);
+};
+DRAW["n-tzoom"] = (ctx, w, h) => {
+  graticule(ctx, w, h, 8, 6, false); const tg = W.nav.targets[W.nav.tsel], sc = Math.min(w, h) / 2 / (tg.r * 1.4), cx = w / 2, cy = h / 2;
+  const X = e => cx + (e - tg.E) * sc, Y = n => cy - (n - tg.N) * sc;
+  ctx.fillStyle = rgba(T.counter, .08); ctx.beginPath(); ctx.arc(cx, cy, tg.r * sc, 0, TAU); ctx.fill(); ctx.strokeStyle = rgba(T.counter, .6); ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
+  tg.echoes.forEach(p => { ctx.fillStyle = rgba(T.wobble, .8); ctx.fillRect(X(p[0]) - 1.5, Y(p[1]) - 1.5, 3, 3); });
+  if (h > 100) text(ctx, `±${f0(tg.r)} m`, 6, 12);
+};
+
+// ---------- Thermal ----------
+const THERMAL = {
+  id: "thermal", name: "Thermal",
+  variants: [ { id: "a", n: "Split bar" }, { id: "b", n: "Heat flow" } ],
+  lamps: () => [["HULL HOT", W.heat.hull > 520], ["WEAR", W.heat.wear > .5], ["SELF-DESTRUCT", W.sd.running, "r"]],
+  strips(tab, v){
+    return [
+      { id: "hull", title: "HULL", left: () => `<div class="names"><div class="ch">HULL<span class="tag">SEL</span></div><div class="d">temp · trend · wear</div></div><div class="body">${livediv("t-hullmini")}</div>`,
+        right: () => `<div class="ptitle"><b>The hull</b><span>temperature, trend, wear</span></div>${livediv("t-hullbig")}${cv("t-hullhist", 130)}` },
+      { id: "split", title: "SPLIT", left: () => `<div class="names"><div class="ch">SPLIT<span class="tag">SEL</span></div><div class="d">where the heat goes</div></div><div class="body">${v === "b" ? `<div class="cvwrap" style="height:56px"><canvas data-draw="t-sankey-mini"></canvas></div>` : livediv("t-splitmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Heat split</b><span>outward or into the Column</span></div>${v === "b" ? cv("t-sankey", 230) : livediv("t-splitbig")}${livediv("t-splitcost")}
+          <div class="controls">${pair("SPLIT", "c", "v", "out", "in")}${btn("e", "AUTOPILOT")}</div>` },
+      { id: "gheat", title: "GLIDE HEAT", when: () => W.glide.on, left: () => `<div class="names"><div class="ch">GLIDE HEAT<span class="tag">SEL</span></div><div class="d">toward its reach</div></div><div class="body">${livediv("t-gmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Glide heat</b><span>the melt sheath's heat toward the Glide's reach</span></div>${livediv("t-gbig")}<div class="controls">${pair("SPLIT", "c", "v", "out", "in")}</div>` },
+      { id: "strand", title: "STRANDING", when: () => W.strand.on || W.strand.sealed, left: () => `<div class="names"><div class="ch">STRANDING<span class="tag">SEL</span></div><div class="d">${W.strand.on ? "the clock" : "sealed in"}</div></div><div class="body">${livediv("t-smini")}</div>`,
+        right: () => `<div class="ptitle"><b>Stranding</b><span>the clock and cooling</span></div>${livediv("t-sbig")}<div class="controls">${W.strand.on ? pair("COOLING", "c", "v") : ""}</div>` },
+      storeStrip(),
+    ];
+  },
+  leftFoot: () => `<div class="guard"><div class="gsw" id="gsw"><div class="base"><div class="toggle" id="gtoggle" title="Hold three seconds"><div class="ringp" id="gring"></div></div></div><div class="cover" id="gcover" title="Lift the cover"></div></div>
+    <div class="gtext">${livediv("t-sdtext")}<div class="d">lift the cover, then hold the switch three seconds · shortcut: hold <kbd>K</kbd></div></div></div>`,
+  keys(){
+    const sp = dir => { apOff("thermal"); if (W.strand.on){ W.strand.cooling = clamp(snap(W.strand.cooling + dir * .1, .1), 0, 1); } else W.heat.split = clamp(snap(W.heat.split + dir * .1, .1), 0, 1); };
+    return { c: () => sp(-1), v: () => sp(1), e: () => { W.ap.thermal = !W.ap.thermal; }, k: () => { if (W.sd.running) cancelSelfDestruct(); else { W.sd.open = true; W.sd.key = true; } } };
+  },
+};
+LIVE["t-hullmini"] = () => { const h = W.heat; return `<div class="big ${h.hull > 520 ? "am" : ""}">${f0(h.hull)}<small> °C ${h.trend > 2 ? "▲" : h.trend < -2 ? "▼" : "·"}</small></div>${bar(h.wear, h.wear > .5 ? "am" : "", [])}`; };
+LIVE["t-hullbig"] = () => { const h = W.heat; return `<div class="readout"><div><div class="figure ${h.hull > 520 ? "am" : ""}">${f0(h.hull)}<small> °C</small></div><div class="cap">${h.trend > 0 ? "+" : ""}${f0(h.trend)} °C/min · fails at 900 °C · creeps above 450 °C</div></div>
+  <div style="flex:1;min-width:160px"><div class="barrow"><span>WEAR (creep)</span><span>${pct(h.wear)}</span></div>${bar(h.wear, h.wear > .5 ? "am" : "", [], true)}</div></div>`; };
+LIVE["t-splitmini"] = () => `${bar(W.heat.split, "c", [], false)}<div class="barrow"><span>OUT ${pct(1 - W.heat.split)}</span><span>COLUMN ${pct(W.heat.split)}</span></div>`;
+LIVE["t-splitbig"] = () => { const s = W.heat.split; return `<div style="display:grid;grid-template-columns:${(1 - s) * 100 + 1}fr ${s * 100 + 1}fr;height:46px;border:1px solid var(--grid-strong);border-radius:3px;overflow:hidden">
+  <div style="background:${rgba(T.wobble, .25)};display:flex;align-items:center;padding-left:8px;font-size:11px">OUTWARD ${pct(1 - s)}</div><div style="background:${rgba(T.counter, .35)};display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:11px">COLUMN ${pct(s)}</div></div>`; };
+LIVE["t-splitcost"] = () => { const s = W.heat.split; return `<div class="readout"><div><div class="figure ${s > .5 ? "am" : ""}">−${pct(s * .6)}</div><div class="cap">survey value lost to the cooked Column</div></div><div><div class="figure">${f0(240 + 420 * (1 - s) * (.4 + W.drive.throttle * .6))}<small> °C</small></div><div class="cap">the hull settles toward</div></div></div>`; };
+LIVE["t-gmini"] = () => bar(W.glide.heat, W.glide.heat > .8 ? "am" : "g", [{ at: 1 }]) + `<div class="barrow"><span>${pct(W.glide.heat)}</span><span>${f0(W.glide.left)} m left</span></div>`;
+LIVE["t-gbig"] = () => { const g = W.glide; return `<div class="figure ${g.heat > .8 ? "am" : ""}">${pct(g.heat)}</div><div class="cap">of the heat the Glide can bear · at 100% it ends by itself · ${f0(g.left)} m of plot left · more split into the Column, slower climb</div><div style="margin-top:8px">${bar(g.heat, g.heat > .8 ? "am" : "g", [{ at: 1 }], true)}</div>`; };
+LIVE["t-smini"] = () => W.strand.on ? `<div class="big ${strandingClock() < rescueEta() ? "r" : "am"}">${mmss(strandingClock())}</div>` : `<div class="d">if stranded now: ${mmss(strandingClock())}</div>`;
+LIVE["t-sbig"] = () => { const st = W.strand, sc = strandingClock(), re = rescueEta(); return `<div class="readout"><div><div class="figure ${st.on && sc < re ? "r" : ""}">${mmss(sc)}</div><div class="cap">until the hull fails${st.on ? "" : " (if the plasma were lost now)"}</div></div>
+  <div><div class="figure d">${st.on ? mmss(re) : "—"}</div><div class="cap">rescue (Comms has it)</div></div></div>
+  <div style="margin-top:10px"><div class="barrow"><span>COOLING ON THE STORE</span><span>${pct(st.cooling)} · ${f1(draws().thermal)} kW</span></div>${bar(st.cooling, "c", [], true)}</div>
+  <div class="cap">${st.store <= 0 ? "<span class='r'>STORE EMPTY · PUMPS STOPPED</span>" : "harder cooling slows the clock and empties the store sooner"}</div>`; };
+LIVE["t-sdtext"] = () => { const sd = W.sd; if (sd.running) return `<span class="r">SELF-DESTRUCT · HULL FAILS IN ${mmss((900 - W.heat.hull) / 8)}</span><br><span class="d">flip the switch back or press K to cancel</span>`;
+  if (sd.hold > 0) return `<span class="r">HOLDING ${f1(sd.hold)} / 3 s</span>`; return sd.open ? `<span class="am">COVER UP · SELF-DESTRUCT</span>` : `<span class="d">SELF-DESTRUCT · covered</span>`; };
+const HHIST = [];
+DRAW["t-hullhist"] = (ctx, w, h) => { histDraw(ctx, w, h, HHIST, T.wobble, 200, 920); const y = h - 6 - (450 - 200) / 720 * (h - 12), y2 = h - 6 - (900 - 200) / 720 * (h - 12); line(ctx, [[0, y], [w, y]], rgba(T.amber, .5), 1, [3, 3]); line(ctx, [[0, y2], [w, y2]], rgba(T.red, .6), 1, [3, 3]); text(ctx, "creep 450", 4, y - 3, T.amber); text(ctx, "fail 900", 4, y2 + 11, T.red); };
+// variant B: the heat as a flow, Head into hull and outward or into the Column
+function sankey(ctx, w, h, big){
+  const s = W.heat.split, gap = big ? 22 : 6, H = h - (big ? 40 : 8) - gap, x0 = big ? 70 : 6, x1 = w * .55, x2 = w - (big ? 8 : 4), top = big ? 22 : 4;
+  const band = (ya0, ya1, yb0, yb1, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x0, ya0); ctx.bezierCurveTo(x1, ya0, x1, yb0, x2, yb0); ctx.lineTo(x2, yb1); ctx.bezierCurveTo(x1, yb1, x1, ya1, x0, ya1); ctx.fill(); };
+  const out = (1 - s) * H, inn = s * H;
+  band(top, top + out, top, top + out, rgba(T.wobble, .28));
+  band(top + out, top + H, top + out + gap, top + H + gap, rgba(T.counter, .38));
+  ctx.fillStyle = rgba(T.amber, .7); ctx.fillRect(x0 - 6, top, 6, H);
+  if (big){
+    text(ctx, "HEAD", 6, top + H / 2, T.ink, 11); text(ctx, "heat", 6, top + H / 2 + 12, T.dim);
+    text(ctx, `OUTWARD ${pct(1 - s)} · through the hull to the rock`, x2 - 4, top + 14, T.ink, 11, "right");
+    text(ctx, `INTO THE COLUMN ${pct(s)} · cooks the record`, x2 - 4, top + H + gap - 6, T.counter, 11, "right");
+    // the Column's cost drips off the flow
+    for (let i = 0; i < Math.round(s * 12); i++){ const x = x1 + (i * 37 + W.t * 30) % (x2 - x1 - 10); ctx.fillStyle = rgba(T.amber, .7); ctx.fillRect(x, top + H + gap + 4 + ((i * 7) % 8), 2, 2); }
+    text(ctx, "survey value lost ↓", x2 - 4, h - 4, T.amber, 10, "right");
+  }
+}
+DRAW["t-sankey"] = (ctx, w, h) => sankey(ctx, w, h, true);
+DRAW["t-sankey-mini"] = (ctx, w, h) => sankey(ctx, w, h, false);
+
+// ---------- Comms (new) ----------
+const COMMS = {
+  id: "comms", name: "Comms",
+  variants: [ { id: "a", n: "Speed test" }, { id: "b", n: "Packet ribbon" } ],
+  lamps: () => [["SEALING", !W.strand.sealed && sealIn() < 80], ["SOUND", W.strand.sealed], ["LINK OFF", !W.comms.on]],
+  strips(tab, v){
+    return [
+      { id: "tx", title: "TRANSMISSION", left: () => `<div class="names"><div class="ch">TRANSMISSION<span class="tag">SEL</span></div>${livediv("c-txname", "d")}</div><div class="body">${v === "b" ? `<div class="cvwrap" style="height:26px"><canvas data-draw="c-ribbon-mini"></canvas></div>` : ""}${livediv("c-txmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Transmission</b><span>a record pays only once all of it has gone</span></div>${v === "b" ? cv("c-ribbon", 150) : cv("c-gauge", 200)}${livediv("c-txbig")}
+          <div class="controls">${btn("b", "LINK STOP / START")}${btn("e", "AUTOPILOT")}</div>` },
+      { id: "queue", title: "QUEUE", left: () => `<div class="names"><div class="ch">QUEUE<span class="tag">SEL</span></div>${livediv("c-qcount", "d")}</div><div class="body">${livediv("c-qmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Queue</b><span>drag to reorder · the top goes first</span></div><ul class="queue" id="queue">${W.comms.queue.map((q, i) => `<li draggable="true" data-q="${q.id}" class="${i === 0 ? "first" : ""} ${W.comms.sel === q.id ? "sel" : ""}"><span class="grip">⋮⋮</span><span>${q.name}</span><span class="d">${live("q:" + q.id)}</span></li>`).join("")}</ul>
+          <div class="controls">${pair("MOVE", "y", "h", "up", "down")}</div><div class="cap">click a record to select it for the keys · ${W.comms.sent.length} sent and paid</div>` },
+      { id: "link", title: "LINK", left: () => `<div class="names"><div class="ch">LINK<span class="tag">SEL</span></div>${livediv("c-linkmode")}</div><div class="body">${livediv("c-linkmini")}</div>`,
+        right: () => `<div class="ptitle"><b>The link</b><span>its mode follows the tunnel · never chosen</span></div>${cv("c-tunnel", 150)}${livediv("c-linkbig")}<div class="controls">${btn("b", "LINK STOP / START")}</div>` },
+      { id: "msgs", title: "MESSAGES", left: () => `<div class="names"><div class="ch">MESSAGES<span class="tag">SEL</span></div>${livediv("c-unread")}</div><div class="body">${livediv("c-msgmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Surface control</b><span>the Checklist stays on Tab</span></div>${livediv("c-msgs")}<div class="controls">${btn("n", "MARK READ")}</div>` },
+      { id: "rescue", title: "RESCUE", when: () => W.strand.on, left: () => `<div class="names"><div class="ch">RESCUE<span class="tag">SEL</span></div><div class="d">coming</div></div><div class="body">${livediv("c-rmini")}</div>`,
+        right: () => `<div class="ptitle"><b>Rescue</b><span>down the open tunnel, through the sealed length</span></div>${livediv("c-rbig")}` },
+      storeStrip(),
+    ];
+  },
+  keys(){
+    const C = W.comms, mv = dir => { const i = C.queue.findIndex(q => q.id === C.sel); if (i < 0) return flashRefuse("SELECT A RECORD IN THE QUEUE"); const j = clamp(i + dir, 0, C.queue.length - 1); const [q] = C.queue.splice(i, 1); C.queue.splice(j, 0, q); apOff("comms"); };
+    return { b: () => { apOff("comms"); C.on = !C.on; }, y: () => mv(-1), h: () => mv(1), n: () => { const m = C.msgs.find(m => !m.read); if (m) m.read = true; }, e: () => { W.ap.comms = !W.ap.comms; } };
+  },
+  mkey: () => W.comms.queue.map(q => q.id).join(",") + "|" + W.comms.sel,
+};
+const sealIn = () => W.sealAt - (W.P - L_BORE);
+LIVE["c-txname"] = () => W.comms.queue[0] ? W.comms.queue[0].name : "nothing waiting";
+LIVE["c-txmini"] = () => { const q = W.comms.queue[0]; if (!q) return `<span class="d">queue empty</span>`; return `${bar(q.sent / q.size, "", [{ at: 1, c: "c" }])}<div class="barrow"><span>${f1(q.sent)} / ${q.size} MB</span><span>${f2(linkRate())} MB/s</span></div>`; };
+LIVE["c-txbig"] = () => { const C = W.comms, q = C.queue[0], paid = C.paid && W.t - C.paid.at < 4 ? `<div class="g" style="margin-top:6px">PAID · ${C.paid.name}</div>` : "";
+  if (!q) return `<div class="cap">nothing waiting</div>${paid}`;
+  return `<div class="readout"><div><div class="figure">${pct(q.sent / q.size)}</div><div class="cap">${f1(q.sent)} of ${q.size} MB · pays at 100%</div></div><div><div class="figure">${f2(linkRate())}<small> MB/s</small></div><div class="cap">${C.on ? (W.strand.sealed ? "by sound through the rock" : "by light up the open tunnel") : "LINK STOPPED"} · ${mmss((q.size - q.sent) / Math.max(1e-6, linkRate()))} to go</div></div></div>${paid}`; };
+LIVE["c-qcount"] = () => `${W.comms.queue.length} waiting`;
+LIVE["c-qmini"] = () => W.comms.queue.slice(0, 3).map((q, i) => `<div class="${i ? "d" : ""}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i + 1}. ${q.name}</div>`).join("") || `<span class="d">empty</span>`;
+LIVE.q = id => { const q = W.comms.queue.find(q => q.id === id); return q ? `${f1(q.sent)}/${q.size} MB` : ""; };
+LIVE["c-linkmode"] = () => W.strand.sealed ? `<span class="am">SOUND</span>` : `<span class="w">LIGHT</span>`;
+LIVE["c-linkmini"] = () => W.strand.sealed ? `<div class="big am">${f2(linkRate())}<small> MB/s</small></div>` : `<div class="big ${sealIn() < 80 ? "am" : ""}">${f0(sealIn())}<small> m to the seal</small></div>`;
+LIVE["c-linkbig"] = () => { const sl = W.strand.sealed; return `<div class="readout"><div><div class="figure ${sl ? "am" : ""}">${sl ? "SOUND" : "LIGHT"}</div><div class="cap">${sl ? "through the sealed rock" : "up the open tunnel"}</div></div><div><div class="figure">${f2(linkRate())}<small> MB/s</small></div><div class="cap">${W.comms.on ? "" : "STOPPED · "}rate</div></div>
+  <div><div class="figure ${!sl && sealIn() < 80 ? "am" : ""}">${sl ? "—" : f0(sealIn())}<small>${sl ? "" : " m"}</small></div><div class="cap">${sl ? "sealed" : `until the tunnel seals (dense rock at the Tail) · about ${mmss(sealIn() / Math.max(.01, W.speed))}`}</div></div></div>
+  ${!sl && sealIn() < 80 ? `<div class="am" style="margin-top:6px">THE TUNNEL SEALS SOON · THE LINK DROPS TO SOUND · SEND WHAT MATTERS FIRST</div>` : ""}`; };
+LIVE["c-unread"] = () => { const n = W.comms.msgs.filter(m => !m.read).length; return n ? `<span class="c">${n} new</span>` : `<span class="d">none new</span>`; };
+LIVE["c-msgmini"] = () => { const m = W.comms.msgs[W.comms.msgs.length - 1]; return m ? `<div class="d" style="font-size:11px;max-height:42px;overflow:hidden">${m.text}</div>` : ""; };
+LIVE["c-msgs"] = () => `<div class="msgs">${W.comms.msgs.slice().reverse().map(m => `<div class="msg ${m.read ? "" : "unread"}"><div class="when">${m.from} · T${m.at < W.t ? "−" : "+"}${mmss(Math.abs(W.t - m.at))}</div>${m.text}</div>`).join("")}</div>`;
+LIVE["c-rmini"] = () => `${bar(W.strand.rescue, "g")}<div class="barrow"><span>${pct(W.strand.rescue)}</span><span>${mmss(rescueEta())} · hull ${mmss(strandingClock())}</span></div>`;
+LIVE["c-rbig"] = () => { const re = rescueEta(), sc = strandingClock(); return `<div class="readout"><div><div class="figure">${mmss(re)}</div><div class="cap">until the rescuers break through</div></div><div><div class="figure ${sc < re ? "r" : ""}">${mmss(sc)}</div><div class="cap">the stranding clock (Thermal's)</div></div></div>
+  <div style="margin-top:10px">${bar(W.strand.rescue, "g", [{ at: clamp(W.strand.rescue + sc * W.strand.rescueRate, 0, 1), c: "c" }], true)}<div class="barrow"><span>RESCUE ${pct(W.strand.rescue)}</span><span>cyan: where it is when the hull fails</span></div></div>
+  <div class="cap">${sc < re ? "<span class='r'>THE CLOCK RUNS OUT FIRST</span>" : "<span class='g'>the rescue wins at this cooling</span>"} · the last transmission still goes up on the store</div>`; };
+DRAW["c-gauge"] = (ctx, w, h, t) => {   // speed-test style: the rate on a dial, the record's progress round it
+  const q = W.comms.queue[0], R = Math.min(w / 2 - 16, h - 30), cx = w / 2, cy = h - 16, a0 = Math.PI * 1.1, a1 = Math.PI * 1.9, ang = f => a0 + (a1 - a0) * f;
+  const max = W.strand.sealed ? .05 : 1.5, rate = linkRate() * (1 + .05 * Math.sin(t * 7) * (linkRate() > 0));
+  ctx.lineWidth = 12; ctx.strokeStyle = T.grid; ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.stroke();
+  ctx.strokeStyle = rgba(T.counter, .8); ctx.beginPath(); ctx.arc(cx, cy, R, a0, ang(clamp(rate / max, 0, 1))); ctx.stroke();
+  if (q){ ctx.lineWidth = 4; ctx.strokeStyle = T.wobble; ctx.beginPath(); ctx.arc(cx, cy, R - 14, a0, ang(q.sent / q.size)); ctx.stroke(); }
+  ctx.lineWidth = 1; ctx.textAlign = "center"; text(ctx, f2(rate), cx, cy - R * .35, T.wobble, 26, "center"); text(ctx, "MB/s", cx, cy - R * .35 + 16, T.dim, 10, "center");
+  text(ctx, "0", cx + Math.cos(a0) * (R + 12), cy + Math.sin(a0) * (R + 12) + 4, T.dim, 10, "center"); text(ctx, String(max), cx + Math.cos(a1) * (R + 12), cy + Math.sin(a1) * (R + 12) + 4, T.dim, 10, "center");
+};
+function ribbon(ctx, w, h, big){   // the record as packets, each lit as it goes; it pays at the last
+  const q = W.comms.queue[0]; if (!q){ text(ctx, "QUEUE EMPTY", w / 2, h / 2 + 4, T.dim, 11, "center"); return; }
+  const n = big ? Math.min(240, Math.ceil(q.size / .2)) : 48, cols = big ? 40 : 48, rows = Math.ceil(n / cols), cw = w / cols, rh = Math.min(big ? 16 : h - 4, (h - (big ? 20 : 4)) / rows), sent = q.sent / q.size * n;
+  for (let i = 0; i < n; i++){ const c = i % cols, r = Math.floor(i / cols), x = c * cw + 1, y = 2 + r * rh;
+    ctx.fillStyle = i < Math.floor(sent) ? rgba(T.wobble, .8) : i < sent ? rgba(T.counter, .9) : T.grid; ctx.fillRect(x, y, cw - 2, rh - 2); }
+  const lc = (n - 1) % cols, lr = Math.floor((n - 1) / cols); ctx.strokeStyle = T.band; ctx.lineWidth = 1.5; ctx.strokeRect(lc * cw, 1 + lr * rh, cw, rh);
+  if (big) text(ctx, "the last packet (green) is the one that pays", w - 4, h - 4, T.dim, 10, "right");
+}
+DRAW["c-ribbon"] = (ctx, w, h) => ribbon(ctx, w, h, true);
+DRAW["c-ribbon-mini"] = (ctx, w, h) => ribbon(ctx, w, h, false);
+DRAW["c-tunnel"] = (ctx, w, h, t) => {   // the tunnel behind, open (glass) or sealed, the light or the sound up it
+  const sl = W.strand.sealed, x0 = 20, x1 = w - 40, y = h / 2;
+  ctx.fillStyle = rgba(T.wobble, .05); ctx.fillRect(0, 0, w, h);
+  text(ctx, "SURFACE", x0, 14); text(ctx, "VESSEL", x1 - 10, 14);
+  const sealFrac = sl ? .82 : clamp(1 - sealIn() / 400, .5, .98);
+  ctx.fillStyle = rgba(T.counter, .1); ctx.fillRect(x0, y - 10, (x1 - x0) * (sl ? .82 : 1), 20);
+  if (sl){ ctx.fillStyle = rgba(T.dim, .5); ctx.fillRect(x0 + (x1 - x0) * .82, y - 10, (x1 - x0) * .18, 20); text(ctx, "SEALED", x0 + (x1 - x0) * .86, y + 26, T.amber); }
+  else { ctx.strokeStyle = T.amber; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x0 + (x1 - x0) * sealFrac, y - 16); ctx.lineTo(x0 + (x1 - x0) * sealFrac, y + 16); ctx.stroke(); ctx.setLineDash([]); text(ctx, `dense rock · ${f0(sealIn())} m`, x0 + (x1 - x0) * sealFrac, y + 28, T.amber, 10, "center"); }
+  if (W.comms.on && linkRate() > 0){
+    if (!sl){ for (let i = 0; i < 6; i++){ const f = ((t * .5 + i / 6) % 1); ctx.fillStyle = rgba(T.counter, .9); ctx.fillRect(x1 - f * (x1 - x0), y - 1, 10, 2); } }
+    else { for (let i = 0; i < 4; i++){ const f = ((t * .12 + i / 4) % 1); ctx.strokeStyle = rgba(T.amber, .6 * (1 - f)); ctx.beginPath(); ctx.arc(x1, y, f * (x1 - x0), Math.PI * .9, Math.PI * 1.1); ctx.stroke(); } }
+  }
+  ctx.fillStyle = T.ink; ctx.fillRect(x1, y - 12, 12, 24);
+};
+
+// ---------- the Bore Station (now the Column's) ----------
+const BORE = {
+  id: "bore", name: "Bore Station", place: "arm",
+  variants: [ { id: "a", n: "Whole Bore" }, { id: "b", n: "Ride along" } ],
+  lamps: () => [["NEAR THE TAIL", W.bore.reticle != null && xOf(W.bore.reticle) > L_BORE - 5], ["CORING", W.bore.core.phase !== "idle"]],
+  strips(tab, v){
+    const nf = W.bore.nf;
+    return [
+      { id: "column", title: "COLUMN", left: () => `<div class="names"><div class="ch">COLUMN<span class="tag">SEL</span></div><div class="d">Head → Tail</div></div><div class="cvwrap" style="height:56px"><canvas data-draw="b-col-mini"></canvas></div>`,
+        right: () => `<div class="ptitle"><b>The Column</b><span>${livediv("b-mode")}</span></div>
+          ${v === "b" ? cv("b-col-over", 40, "clickable") + '<div style="height:6px"></div>' + cv("b-col-zoom", 170, "clickable") : cv("b-col", 200, "clickable")}
+          ${livediv("b-colcap", "cap")}
+          <div class="controls"><div class="grp"><span class="lbl">CLICK</span><button data-mode="aim">AIM</button><button data-mode="A">MARK A</button><button data-mode="B">MARK B</button></div>${pair("RETICLE", "j", "l", "Head", "Tail")}${btn("z", "A AT RETICLE")}${btn("x", "B AT RETICLE")}</div>` },
+      { id: "assay", title: "ASSAY", left: () => `<div class="names"><div class="ch">ASSAY<span class="tag">SEL</span></div>${livediv("b-assayname", "d")}</div><div class="body"><div class="cvwrap" style="height:34px"><canvas data-draw="b-spec-mini"></canvas></div>${livediv("b-assaymini")}</div>`,
+        right: () => `<div class="ptitle"><b>Assay</b><span>the laser's element lines, building</span></div>${cv("b-spec", 200)}${livediv("b-assaybig")}<div class="controls">${pair("RETICLE", "j", "l", "Head", "Tail")}</div>` },
+      { id: "plan", title: "CORE PLAN", nf, left: () => `<div class="names"><div class="ch">CORE PLAN<span class="tag">SEL</span></div>${nf ? `<div class="d">NOT FITTED</div>` : livediv("b-planmini0", "d")}</div><div class="body">${nf ? "" : livediv("b-planmini")}</div>`,
+        right: () => nf ? `<div class="ptitle"><b>Core plan</b></div><div class="nfbox">NOT FITTED</div>` : `<div class="ptitle"><b>Core plan</b><span>A, B, the chamber, start</span></div>${livediv("b-planbig")}
+          <div class="cap" style="margin-top:8px">ALLOCATE A CHAMBER</div><div class="controls">${W.bore.ch.map((c, i) => `<button data-k="${i + 1}">${i + 1}${c.sealed ? " ▣" : ""}<kbd>${i + 1}</kbd></button>`).join("")}</div>
+          <div class="controls">${btn("z", "A AT RETICLE")}${btn("x", "B AT RETICLE")}${btn("g", "START CORING", "hot")}</div><div class="cap">the Drive's own keys cancel it · no coring in a Glide</div>` },
+      { id: "chambers", title: "CHAMBERS", nf, left: () => `<div class="names"><div class="ch">CHAMBERS<span class="tag">SEL</span></div>${nf ? `<div class="d">NOT FITTED</div>` : livediv("b-chcount", "d")}</div><div class="body">${nf ? "" : `<div class="cvwrap" style="height:52px"><canvas data-draw="b-rev-mini"></canvas></div>`}</div>`,
+        right: () => nf ? `<div class="ptitle"><b>Chambers</b></div><div class="nfbox">NOT FITTED</div>` : `<div class="ptitle"><b>Chambers</b><span>the revolver at the Tail · ▣ sealed sleeve</span></div>
+          <div style="display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:start"><div class="cvwrap" style="height:150px"><canvas data-draw="b-rev" data-click="b-rev"></canvas></div>${livediv("b-chlist")}</div>
+          <div class="controls"><button data-k="delete" id="clearbtn"><span id="cleartxt">CLEAR</span><kbd>Del</kbd></button></div><div class="cap">CLEAR is two clicks: the first arms and names what is lost, the second within 3 s ejects it</div>` },
+    ];
+  },
+  keys(tab){
+    const B = W.bore, sel = SEL["bore_"];
+    const k = {
+      j: () => { if (B.reticle == null) B.reticle = uOf(L_BORE / 2); else B.reticle += .5; },
+      l: () => { if (B.reticle == null) B.reticle = uOf(L_BORE / 2); else B.reticle -= .5; },
+      z: () => { if (B.reticle != null) setMark("A", B.reticle); else flashRefuse("PLACE THE RETICLE FIRST"); },
+      x: () => { if (B.reticle != null) setMark("B", B.reticle); else flashRefuse("PLACE THE RETICLE FIRST"); },
+      g: startCoring, e: () => { W.ap.bore = !W.ap.bore; },
+      delete: () => clearChamber(B.csel),
+    };
+    for (let i = 0; i < 6; i++) k[i + 1] = () => { if (B.nf) return flashRefuse("NOT FITTED"); if (SEL.bore_ === "chambers") B.csel = i; else { if (B.ch[i].c) return flashRefuse(`${coreName(i)} · CLEAR IT FIRST`); B.alloc = i; } };
+    return k;
+  },
+  can: { g: () => canCore() === true, delete: () => !W.bore.nf && !!W.bore.ch[W.bore.csel].c },
+  why: { g: () => canCore(), delete: () => `CORE ${W.bore.csel + 1} IS EMPTY` },
+  mkey: () => W.bore.mode,
+};
+LIVE["b-mode"] = () => `click: ${W.bore.mode === "aim" ? "places the reticle" : "sets mark " + W.bore.mode}`;
+LIVE["b-colcap"] = () => { const B = W.bore, c = B.core;
+  return `${B.reticle != null ? `reticle on <span class="w">${itemName(itemAt(B.reticle))}</span> at ${f1(xOf(B.reticle))} m · reaches the Tail in ${mmss((L_BORE - xOf(B.reticle)) / Math.max(1e-3, W.speed))}` : B.lost ? `<span class="am">${B.lost} LEFT AT THE TAIL</span> · click to aim` : "click on the Column to aim"}
+   · bracket ${f0(CORE_MAX)} m: a third of the Column inside${c.phase !== "idle" ? ` · <span class="c">CORING · ${c.phase}</span>` : c.why ? ` · ${c.why}` : ""}${W.glide.on ? " · <span class='am'>IN A GLIDE: NO COLUMN</span>" : ""}`; };
+LIVE["b-assayname"] = () => W.bore.reticle == null ? "no spot" : (known(itemAt(W.bore.reticle).id) ? itemName(itemAt(W.bore.reticle)) : "reading…");
+LIVE["b-assaymini"] = () => { const B = W.bore; if (B.reticle == null) return `<span class="d">aim on the COLUMN</span>`; const it = itemAt(B.reticle), c = B.conf[it.id] || 0; return `${bar(c, c >= .8 ? "g" : "c", [{ at: .8 }])}<div class="barrow"><span>${pct(c)}</span><span>${mmss((L_BORE - xOf(B.reticle)) / Math.max(1e-3, W.speed))} to the Tail</span></div>`; };
+LIVE["b-assaybig"] = () => { const B = W.bore; if (B.reticle == null) return `<div class="cap">no spot: place the reticle on the COLUMN close-up</div>`;
+  const it = itemAt(B.reticle), c = B.conf[it.id] || 0, comp = itemComp(it), top = Object.entries(comp).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  return `<div class="readout"><div><div class="figure">${c >= .8 ? itemName(it) : pct(c)}</div><div class="cap">${c >= .8 ? "identified · the assay goes up the link (pays the least)" : "sure · longer on the spot, surer"}</div></div>
+    <div><div class="figure ${(L_BORE - xOf(B.reticle)) / Math.max(1e-3, W.speed) < 15 ? "am" : ""}">${mmss((L_BORE - xOf(B.reticle)) / Math.max(1e-3, W.speed))}</div><div class="cap">before it reaches the Tail</div></div></div>
+    <div class="kv">${top.map(([e, x]) => `<span>${e}</span><span>${c > .3 ? pct(x * clamp((c - .3) / .5, 0, 1) + (1 - clamp((c - .3) / .5, 0, 1)) * .15) : "…"}</span>`).join("")}</div>`; };
+LIVE["b-planmini0"] = () => { const B = W.bore; return B.core.phase !== "idle" ? `<span class="c">${B.core.phase}</span>` : B.alloc != null ? `→ CORE ${B.alloc + 1}` : "no chamber"; };
+LIVE["b-planmini"] = () => { const B = W.bore; const len = B.A != null && B.B != null ? Math.abs(B.A - B.B) : 0; return `<div>A ${B.A != null ? f1(xOf(B.A)) : "—"} · B ${B.B != null ? f1(xOf(B.B)) : "—"} · ${f1(len)} m</div>${bar(len / CORE_MAX, "c")}`; };
+LIVE["b-planbig"] = () => { const B = W.bore, c = B.core, len = B.A != null && B.B != null ? Math.abs(B.A - B.B) : 0, ch = B.alloc != null ? B.ch[B.alloc] : null, can = canCore();
+  const ph = { toA: "crawling the first mark to the blade", cutA: "CUT", toB: "crawling on to the second mark", cutB: "CUT", turn: "the revolver turns it into its chamber" }[c.phase];
+  return `<div class="kv"><span>MARK A</span><span class="c">${B.A != null ? `${f1(xOf(B.A))} m from the Head · ${itemName(segAt(B.A))}` : "—"}</span>
+    <span>MARK B</span><span class="c">${B.B != null ? `${f1(xOf(B.B))} m from the Head · ${itemName(segAt(B.B))}` : "—"}</span>
+    <span>LENGTH</span><span>${f1(len)} m of at most ${f0(CORE_MAX)} m</span>
+    <span>CHAMBER</span><span>${ch ? `CORE ${B.alloc + 1} · ${ch.sealed ? "SEALED SLEEVE · keeps it as born" : "OPEN · it decays by its rock"}` : "—"}</span>
+    <span>STATE</span><span class="${c.phase !== "idle" ? "c" : can === true ? "g" : "am"}">${c.phase !== "idle" ? ph.toUpperCase() : can === true ? "READY" : can}${c.phase === "idle" && c.why ? " · " + c.why : ""}</span></div>`; };
+LIVE["b-chcount"] = () => `${W.bore.ch.filter(c => c.c).length} of 6 full · 2 sealed`;
+LIVE["b-chlist"] = () => { const B = W.bore; return `<div class="cham">${B.ch.map((c, i) => `<button data-csel="${i}" class="${i === B.csel ? "selc" : ""} ${c.c ? "full" : ""}">${c.sealed ? "▣ " : ""}CORE ${i + 1}${i === B.alloc ? " · <span class='c'>ALLOC</span>" : ""}<br><span class="${c.c ? "w" : "d"}">${c.c ? coreName(i).split(" · ")[1] : "EMPTY"}</span><br><span class="d">${c.c ? `${f1(c.c.len)} m · ${c.sealed ? "sealed" : "intact " + pct(c.c.intact)}` : c.sealed ? "sealed sleeve" : "open"}</span></button>`).join("")}</div>`; };
+function clearDom(){
+  const b = document.getElementById("clearbtn"); if (!b) return; const B = W.bore, armed = B.clear && B.clear.i === B.csel, left = armed ? Math.max(0, (B.clear.until - W.t) / W.rate) : 0;
+  const t = armed ? `CLEAR ${B.clear.name}? CLICK AGAIN · ${f1(left)} s` : `CLEAR CORE ${B.csel + 1}`;
+  const sp = document.getElementById("cleartxt"); if (sp.textContent !== t) sp.textContent = t; b.classList.toggle("armed", !!armed);
+}
+// the Column in the Bore: Head at left, Tail at right
+function drawColumn(ctx, w, h, x0, x1, opts){   // shows Bore metres x0..x1
+  const pad = 14, sc = (w - pad * 2) / (x1 - x0), X = x => pad + (x - x0) * sc, top = opts.mini ? 6 : 26, bot = h - (opts.mini ? 6 : 26), B = W.bore;
+  ctx.fillStyle = T.glass; ctx.fillRect(0, 0, w, h);
+  if (W.glide.on){ const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, rgba(T.amber, .6)); g.addColorStop(1, rgba(T.red, .3)); ctx.fillStyle = g; ctx.fillRect(X(Math.max(0, x0)), top, X(Math.min(L_BORE, x1)) - X(Math.max(0, x0)), bot - top); text(ctx, "MELT · NO COLUMN IN A GLIDE", w / 2, (top + bot) / 2 + 4, T.ink, 11, "center"); return; }
+  // rock, the picture's own colours
+  W.segs.forEach(s => { const a = clamp(xOf(s.u1), x0, x1), b = clamp(xOf(s.u0), x0, x1); if (b <= a) return; ctx.fillStyle = ROCKS[s.rock].col; ctx.globalAlpha = .55; ctx.fillRect(X(a), top, X(b) - X(a), bot - top); ctx.globalAlpha = 1;
+    if (!opts.mini && X(b) - X(a) > 50){ text(ctx, known(s.id) ? (ROCKS[s.rock].label || s.rock) : "?", (X(a) + X(b)) / 2, bot - 4, rgba(T.wobble, .8), 9, "center"); } });
+  W.feats.forEach(f => { const a = xOf(f.u1), b = xOf(f.u0); if (b < x0 || a > x1) return; ctx.fillStyle = FEATS[f.name].col; ctx.fillRect(X(a), top, Math.max(2, X(b) - X(a)), bot - top); });
+  // the third-of-the-Column bracket: from A toward the Head, or at the reticle as a guide
+  const ba = B.A != null ? B.A : B.reticle;
+  if (ba != null && !opts.mini && !B.nf){
+    const a = xOf(ba), dir = B.B != null && B.B < B.A ? 1 : -1, b = a + dir * CORE_MAX;   // toward the Head unless B lies aft
+    const y = top - 8; ctx.strokeStyle = rgba(T.counter, B.A != null ? .9 : .35); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(a), y + 5); ctx.lineTo(X(a), y); ctx.lineTo(X(b), y); ctx.lineTo(X(b), y + 5); ctx.stroke();
+    if (B.A != null) text(ctx, `${f0(CORE_MAX)} m`, (X(a) + X(b)) / 2, y - 3, T.counter, 9, "center");
+  }
+  if (B.A != null && B.B != null && !B.nf){ const a = xOf(B.A), b = xOf(B.B); ctx.fillStyle = rgba(T.counter, .18); ctx.fillRect(X(Math.min(a, b)), top, Math.abs(X(b) - X(a)), bot - top); }
+  [["A", B.A], ["B", B.B]].forEach(([n, u]) => { if (u == null || B.nf) return; const x = X(xOf(u)); ctx.fillStyle = T.counter; ctx.fillRect(x - 1, top, 2, bot - top); if (!opts.mini){ ctx.beginPath(); ctx.moveTo(x, bot); ctx.lineTo(x - 5, bot + 8); ctx.lineTo(x + 5, bot + 8); ctx.fill(); text(ctx, n, x, bot + 19, T.counter, 10, "center"); } });
+  // the blade at the Tail and the Head
+  ctx.fillStyle = T.ink; ctx.fillRect(X(L_BORE) - 1, top - 4, 3, bot - top + 8); ctx.fillRect(X(0) - 1, top - 4, 3, bot - top + 8);
+  if (!opts.mini){ text(ctx, "HEAD", X(0) + 4, 12); text(ctx, "TAIL · BLADE", X(L_BORE) - 4, 12, T.dim, 10, "right"); }
+  // the analysis head on the rail, and the reticle
+  if (B.reticle != null){ const x = X(xOf(B.reticle)), cy = (top + bot) / 2;
+    if (!opts.mini){ ctx.fillStyle = T.faint; ctx.fillRect(X(0), 18, X(L_BORE) - X(0), 2); ctx.fillStyle = T.ink; ctx.fillRect(x - 8, 14, 16, 8); }
+    ctx.strokeStyle = T.counter; ctx.lineWidth = 1.5; const r = opts.mini ? 4 : 9; ctx.beginPath(); ctx.arc(x, cy, r, 0, TAU); ctx.moveTo(x - r - 6, cy); ctx.lineTo(x - r + 2, cy); ctx.moveTo(x + r - 2, cy); ctx.lineTo(x + r + 6, cy); ctx.moveTo(x, cy - r - 6); ctx.lineTo(x, cy - r + 2); ctx.moveTo(x, cy + r - 2); ctx.lineTo(x, cy + r + 6); ctx.stroke();
+    const flick = (W.t * 13) % 1 < .5; if (flick){ ctx.fillStyle = rgba(T.wobble, .9); ctx.beginPath(); ctx.arc(x, cy, 2, 0, TAU); ctx.fill(); } }
+  if (opts.ticks){ for (let m = Math.ceil(x0); m <= x1; m++){ ctx.fillStyle = m % 5 ? T.faint : T.dim; ctx.fillRect(X(m), bot + 1, 1, m % 5 ? 3 : 6); if (m % 5 === 0) text(ctx, m + " m", X(m), bot + 24, T.dim, 9, "center"); } }
+  if (opts.window){ ctx.strokeStyle = T.counter; ctx.lineWidth = 1; ctx.strokeRect(X(opts.window[0]), 1, X(opts.window[1]) - X(opts.window[0]), h - 2); }
+}
+function zoomWin(){ const B = W.bore, c = B.reticle != null ? xOf(B.reticle) : B.A != null ? xOf(B.A) : L_BORE / 2, half = 6; const a = clamp(c - half, -1, L_BORE + 1 - half * 2); return [a, a + half * 2]; }
+DRAW["b-col"] = (ctx, w, h) => drawColumn(ctx, w, h, -1, L_BORE + 1, { ticks: true });
+DRAW["b-col-mini"] = (ctx, w, h) => drawColumn(ctx, w, h, -1, L_BORE + 1, { mini: true });
+DRAW["b-col-over"] = (ctx, w, h) => drawColumn(ctx, w, h, -1, L_BORE + 1, { mini: true, window: zoomWin() });
+DRAW["b-col-zoom"] = (ctx, w, h) => { const [a, b] = zoomWin(); drawColumn(ctx, w, h, a, b, { ticks: true }); };
+function colClick(x, w, x0, x1){ const pad = 14, bx = x0 + (x - pad) / ((w - pad * 2) / (x1 - x0)), B = W.bore; if (W.glide.on) return flashRefuse("NO COLUMN IN A GLIDE"); const u = uOf(clamp(bx, 0, L_BORE));
+  if (B.mode === "aim"){ B.reticle = u; B.lost = null; } else { setMark(B.mode, u); if (B.mode === "A") B.mode = "B"; else B.mode = "aim"; } }
+CLICK["b-col"] = (x, y, w) => colClick(x, w, -1, L_BORE + 1);
+CLICK["b-col-over"] = (x, y, w) => { const B = W.bore, m = B.mode; B.mode = "aim"; colClick(x, w, -1, L_BORE + 1); B.mode = m; };
+CLICK["b-col-zoom"] = (x, y, w) => { const [a, b] = zoomWin(); colClick(x, w, a, b); };
+function spectrum(ctx, w, h, big){
+  const B = W.bore; graticule(ctx, w, h, 14, 4, false); const lo = 240, hi = 800, X = nm => (nm - lo) / (hi - lo) * w, base = h - (big ? 18 : 2);
+  if (B.reticle == null){ if (big) text(ctx, "NO SPOT", w / 2, h / 2, T.dim, 11, "center"); return; }
+  const it = itemAt(B.reticle), comp = itemComp(it), c = B.conf[it.id] || 0, pts = [];
+  for (let i = 0; i <= w; i += 1){ const nm = lo + i / w * (hi - lo); let v = 0;
+    for (const e in LINES){ const k = (comp[e] || 0) * c; LINES[e].forEach(l => { v += k * Math.exp(-((nm - l) ** 2) / 6); }); }
+    v += (1 - c) * .25 * Math.abs(Math.sin(nm * 1.7 + W.t * 9) * Math.sin(nm * .31 - W.t * 4));
+    pts.push([i, base - v * (base - 8)]); }
+  line(ctx, pts, T.wobble, 1.2);
+  if (big){ for (const e in LINES){ if ((comp[e] || 0) * c > .08) LINES[e].forEach(l => text(ctx, e, X(l), 12, T.counter, 9, "center")); } text(ctx, "240 nm", 2, h - 4); text(ctx, "800 nm", w - 2, h - 4, T.dim, 10, "right"); }
+}
+DRAW["b-spec"] = (ctx, w, h) => spectrum(ctx, w, h, true);
+DRAW["b-spec-mini"] = (ctx, w, h) => spectrum(ctx, w, h, false);
+function revolver(ctx, w, h, big){
+  const B = W.bore, cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 4, r = R * .26, turn = B.core.phase === "turn" ? (B.core.t / 2.2) : 0;
+  ctx.strokeStyle = T["grid-strong"]; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke(); ctx.fillStyle = T.ink; ctx.beginPath(); ctx.arc(cx, cy, R * .18, 0, TAU); ctx.globalAlpha = .3; ctx.fill(); ctx.globalAlpha = 1;
+  B.ch.forEach((c, i) => { const a = -Math.PI / 2 + i / 6 * TAU + turn * TAU / 6, x = cx + Math.cos(a) * R * .62, y = cy + Math.sin(a) * R * .62;
+    ctx.fillStyle = c.c ? ROCKS[c.c.rock].col : T.glass; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.lineWidth = c.sealed ? 3 : 1.2; ctx.strokeStyle = (big && i === B.csel) || i === B.alloc && !big ? T.counter : c.sealed ? T.ink : T.dim; ctx.stroke();
+    if (big){ text(ctx, String(i + 1), x, y + 4, c.c ? T.bg : T.dim, 11, "center"); if (B.clear && B.clear.i === i){ ctx.strokeStyle = T.red; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, TAU); ctx.stroke(); } } });
+}
+DRAW["b-rev"] = (ctx, w, h) => revolver(ctx, w, h, true);
+DRAW["b-rev-mini"] = (ctx, w, h) => revolver(ctx, w, h, false);
+CLICK["b-rev"] = (x, y, w, h) => { const a = Math.atan2(y - h / 2, x - w / 2) + Math.PI / 2, i = ((Math.round(a / (TAU / 6)) % 6) + 6) % 6; W.bore.csel = i; };
+
+// =====================================================================================
+// the frame: Station switcher, tabs, strips, close-ups, keys
+// =====================================================================================
+const STATIONS = [REACTOR, DRIVE, NAV, THERMAL, COMMS, BORE];
+const SEL = {};           // selected strip, per Station and tab
+const VAR = {};           // chosen variant, per Station
+let cur = DRIVE, tab = null, mountKey = "";
+function stripsNow(){ return cur.strips(tab, VAR[cur.id]).filter(s => !s.when || s.when()); }
+function selKey(){ return cur.id + "_" + (tab || ""); }
+function selected(){ const ss = stripsNow(); let id = SEL[selKey()]; if (!ss.find(s => s.id === id)) id = SEL[selKey()] = ss[0].id; return ss.find(s => s.id === id); }
+function headerHTML(){
+  return `<div class="hdr"><span class="nm">${cur.name}</span>${livediv("hdr-ap")}<div class="lamps">${livediv("hdr-lamps")}</div></div>`;
+}
+LIVE["hdr-ap"] = () => { const on = W.ap[cur.id], fl = W.apFlash[cur.id]; return `<span class="ap ${on ? "on" : fl ? "flash" : ""}">${on ? "AUTOPILOT" : "AUTOPILOT OFF"}</span>`; };
+LIVE["hdr-lamps"] = () => `<div class="lamps">${cur.lamps().map(([n, lit, r]) => `<span class="lamp ${lit ? "lit" : ""} ${lit && r ? "red" : ""}">${n}</span>`).join("")}</div>`;
+function computeKey(){ return [cur.id, tab, VAR[cur.id], stripsNow().map(s => s.id).join(","), selected().id, W.bore.nf, W.glide.on, W.strand.on, cur.mkey ? cur.mkey() : ""].join("|"); }
+function mount(fold){
+  ctxSt = cur.id;
+  const L = document.getElementById("left"), R = document.getElementById("right"), v = VAR[cur.id], ss = stripsNow(), sel = selected();
+  const ring = document.getElementById("ring");
+  ring.className = "ring" + (cur.place === "arm" ? " arm" : ""); ring.textContent = cur.place === "arm" ? "Arm carriage · facing the Column · two screens fold out on the right, the analysis head rides the rail over the glass" : `Habitat ring · ${cur.name} Station`;
+  document.getElementById("tabs").innerHTML = cur.tabs ? cur.tabs.map(t => `<button data-tab="${t.id}" class="${t.id === tab ? "on" : ""}">${t.n}${t.id === tab ? "" : "<kbd>U</kbd>"}</button>`).join("") : "";
+  let left;
+  if (cur.id === "drive" && v === "b") left = driveConsole();
+  else left = ss.map(s => `<div class="strip ${s.solo ? "solo" : ""} ${s.nf ? "nf" : ""}" data-strip="${s.id}" tabindex="0" role="button" aria-label="Select ${s.title || s.id}">${s.left(v)}</div>`).join("");
+  if (cur.id === "drive" && v === "b") left += "";
+  L.innerHTML = headerHTML() + left + (cur.leftFoot ? cur.leftFoot(tab) : "") + `<div class="refuse" data-live="refuse"></div>`;
+  R.innerHTML = sel.right(v) + `<div class="refuse" data-live="refuse"></div>`;
+  L.querySelectorAll("[data-strip]").forEach(e => e.classList.toggle("sel", e.dataset.strip === sel.id));
+  R.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("hot", b.dataset.mode === W.bore.mode));
+  if (fold){ [L, R].forEach(p => { p.classList.remove("fold"); void p.offsetWidth; p.classList.add("fold"); }); }
+  if (cur.id === "thermal") wireGuard();
+  if (cur.id === "comms") wireQueue();
+  mountKey = computeKey();
+  // the switcher pill
+  document.getElementById("sname").textContent = cur.name;
+  document.getElementById("vars").innerHTML = cur.variants.map(x => `<button data-var="${x.id}" class="${x.id === v ? "on" : ""}">${x.id.toUpperCase()} ${x.n}</button>`).join("");
+  history.replaceState(null, "", "#" + cur.id + "-" + v + (tab ? "-" + tab : ""));
+  refresh(); drawAll(0);
+}
+let liveCache = new WeakMap();
+function refresh(){
+  ctxSt = cur.id;
+  document.querySelectorAll("[data-live]").forEach(el => {
+    const name = el.dataset.live; let html;
+    if (name === "refuse") html = performance.now() - refuseAt < 2500 ? refuseMsg : "";
+    else { const [b, arg] = name.split(":"); const fn = LIVE[b]; html = fn ? fn(arg) : ""; }
+    if (liveCache.get(el) !== html){ el.innerHTML = html; liveCache.set(el, html); }
+  });
+  const can = cur.can || {};
+  document.querySelectorAll("#station [data-k]").forEach(b => { const f = can[b.dataset.k]; b.disabled = f ? !f() : false; });
+  // toggles shown lit
+  const on = { e: W.ap[cur.id], q: cur.id === "nav" && W.nav.quiet, o: cur.id === "nav" && W.nav.beam.auto, b: cur.id === "comms" && W.comms.on };
+  document.querySelectorAll("#station [data-k]").forEach(b => { if (b.dataset.k in on) b.classList.toggle("on", !!on[b.dataset.k]); });
+  if (cur.id === "bore") document.querySelectorAll("[data-k]").forEach(b => { const n = +b.dataset.k; if (n >= 1 && n <= 6 && SEL.bore_ === "plan"){ b.classList.toggle("hot", W.bore.alloc === n - 1); if (W.bore.ch[n - 1].c) b.disabled = true; } });
+  if (cur.id === "thermal") guardDom();
+  if (cur.id === "bore") clearDom();
+  document.getElementById("veil").classList.toggle("on", W.drive.cockpit || !!W.dead);
+  document.querySelector("#veil div").innerHTML = W.dead ? `<b>${W.dead}</b><br><br>reset from the debug panel` : `<b>IN THE COCKPIT</b><br><br>flying by hand is the Cockpit's, unchanged by this spec<br><br>press F (or click) to get out`;
+  renderDebug();
+}
+function drawAll(t){
+  document.querySelectorAll("canvas[data-draw]").forEach(c => { const f = DRAW[c.dataset.draw]; if (!f || !c.clientWidth) return; const { ctx, w, h } = fit(c); ctx.clearRect(0, 0, w, h); f(ctx, w, h, t); });
+}
+function selectStrip(id){ SEL[selKey()] = id; if (cur.onSelect) cur.onSelect(id); }
+function goStation(i){ cur = STATIONS[(i + STATIONS.length) % STATIONS.length]; tab = cur.tabs ? (cur === NAV ? W.nav.tab : (tab && cur.tabs.find(t => t.id === tab) ? tab : cur.tabs[0].id)) : null; if (cur === REACTOR) tab = REACTOR._tab || "dial"; mount(true); }
+function setTab(id){ tab = id; if (cur === NAV) W.nav.tab = id; if (cur === REACTOR) REACTOR._tab = id; mount(false); }
+function nextTab(){ if (!cur.tabs) return; const i = cur.tabs.findIndex(t => t.id === tab); setTab(cur.tabs[(i + 1) % cur.tabs.length].id); }
+function setVar(id){ VAR[cur.id] = id; mount(true); }
+
+// the guarded switch: lift the cover, then hold three seconds
+function wireGuard(){
+  const cover = document.getElementById("gcover"), tog = document.getElementById("gtoggle"), sd = W.sd;
+  cover.addEventListener("click", () => { sd.open = !sd.open; if (!sd.open){ sd.holding = false; } guardDom(); });
+  tog.addEventListener("pointerdown", e => { if (!sd.open) return; if (sd.running){ cancelSelfDestruct(); return; } try { tog.setPointerCapture(e.pointerId); } catch (_) {} sd.holding = true; e.preventDefault(); });
+  const up = () => { sd.holding = false; }; tog.addEventListener("pointerup", up); tog.addEventListener("pointercancel", up); tog.addEventListener("lostpointercapture", up);
+}
+function guardDom(){
+  const g = document.getElementById("gsw"); if (!g) return; const sd = W.sd;
+  g.classList.toggle("open", sd.open || sd.running); g.classList.toggle("run", sd.running);
+  const ring = document.getElementById("gring"); const f = clamp(sd.hold / 3, 0, 1);
+  ring.style.borderColor = sd.hold > 0 ? T.red : "transparent"; ring.style.opacity = .3 + f * .7;
+  document.getElementById("gtoggle").style.transform = sd.running ? "translateY(10px)" : `translateY(${f * 8}px)`;
+}
+// the queue: reordered by dragging
+function wireQueue(){
+  const ul = document.getElementById("queue"); if (!ul) return; let dragId = null;
+  ul.querySelectorAll("li").forEach(li => {
+    li.addEventListener("click", () => { W.comms.sel = li.dataset.q; mount(false); });
+    li.addEventListener("dragstart", e => { dragId = li.dataset.q; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", dragId); } catch (_) {} });
+    li.addEventListener("dragover", e => { e.preventDefault(); ul.querySelectorAll("li").forEach(x => x.classList.toggle("over", x === li)); });
+    li.addEventListener("dragleave", () => li.classList.remove("over"));
+    li.addEventListener("drop", e => { e.preventDefault(); const Q = W.comms.queue, from = Q.findIndex(q => q.id === dragId), to = Q.findIndex(q => q.id === li.dataset.q); if (from >= 0 && to >= 0 && from !== to){ const [q] = Q.splice(from, 1); Q.splice(to, 0, q); apOff("comms"); } dragId = null; mount(false); });
+    li.addEventListener("dragend", () => ul.querySelectorAll("li").forEach(x => x.classList.remove("over")));
+  });
+}
+
+// =====================================================================================
+// the crude debug panel
+// =====================================================================================
+const DEBUG = [
+  ["World", [["reset", () => { newWorld(); }], ["time ×1", () => W.rate = 1, () => W.rate === 1], ["×4", () => W.rate = 4, () => W.rate === 4], ["×16", () => W.rate = 16, () => W.rate === 16]]],
+  ["Course", [["on the Course", () => { const d = W.drive; d.course = { p: d.nose.p, h: d.nose.h }; d.nudge = { p: 0, h: 0 }; }], ["a little off (ahead)", () => { W.drive.course.h = wrap180(W.drive.nose.h + 20); W.drive.course.p = W.drive.nose.p - 12; }],
+     ["way off (ahead)", () => { W.drive.course.h = wrap180(W.drive.nose.h - 70); }], ["behind", () => { W.drive.course.h = wrap180(W.drive.nose.h + 150); W.drive.course.p = 10; }], ["nudged off in the Cockpit", () => { W.drive.nudge = { p: 8, h: -12 }; }]]],
+  ["Glide", [["start a Glide", () => { if (W.glide.plot <= 0) W.glide.plot = 300; startGlide(); }], ["drop out", () => endGlide("DROPPED OUT"), null], ["Glide heat 90%", () => { if (W.glide.on) W.glide.heat = .9; }]]],
+  ["Reactor", [["new rock ahead", () => newRockAhead(false)], ["Boundary in 10 s", () => { W.rx.bAt = W.t + 10; }], ["transducer hot", () => { W.xd.heat = .85; }], ["transducer locked out", () => { W.xd.heat = 1; W.xd.locked = true; }], ["transducer cool", () => { W.xd.heat = 0; W.xd.locked = false; }]]],
+  ["Thermal", [["hull hot (600 °C)", () => { W.heat.hull = 600; }], ["wear +20%", () => { W.heat.wear = Math.min(.95, W.heat.wear + .2); }]]],
+  ["Link / tunnel", [["dense rock 60 m ahead of the Tail", () => { W.sealAt = W.P - L_BORE + 60; W.strand.sealed = false; }], ["tunnel sealed", () => { W.strand.sealed = true; }], ["tunnel open", () => { W.strand.sealed = false; W.sealAt = W.P + 400; }], ["message from surface control", () => pushMsg(pick(["Your Column record is good. Prioritise the hydrate lens if you see it.", "Target 2 has moved up the Orders: survey it if you can.", "We have you on the seismometers. Steady as she goes."]))]]],
+  ["Stranding", [["strand now (sealed in)", strandNow], ["relight", () => { W.strand.store = Math.max(W.strand.store, 300); relight(); }], ["store low (200 kWh)", () => { W.strand.store = 200; }], ["store empty", () => { W.strand.store = 0; }], ["refill the store", () => { W.strand.store = W.strand.cap; }], ["rescue 80%", () => { W.strand.rescue = .8; }]]],
+  ["Bore Station", [["aim at the next feature", () => { const f = W.feats.find(f => xOf(f.u0) > 2 && xOf(f.u0) < L_BORE - 4); if (f){ W.bore.reticle = (f.u0 + f.u1) / 2; } else flashRefuse("no feature in the Bore"); }],
+     ["mark a plan A–B", () => { const B = W.bore; B.reticle = uOf(14); setMark("A", uOf(14)); setMark("B", uOf(7)); }], ["fill the chambers", () => { W.bore.ch.forEach((c, i) => { if (!c.c && i !== W.bore.alloc) c.c = { rock: pick(["SANDSTONE","GRANITE","HYDRATE","BASALT"]), seg: "x" + i, len: 3 + rnd() * 6, intact: 1, born: W.t }; }); }],
+     ["Drive key pressed (cancels coring)", () => cancelCoring("THE DRIVE'S OWN KEY")], ["show as NOT FITTED (the game before coring)", () => { W.bore.nf = !W.bore.nf; }, () => W.bore.nf]]],
+];
+function buildDebug(){
+  const rows = document.getElementById("dbgrows");
+  rows.innerHTML = DEBUG.map((r, i) => `<div class="row"><b>${r[0]}</b>${r[1].map((b, j) => `<button data-dbg="${i}.${j}">${b[0]}</button>`).join("")}</div>`).join("") + `<pre id="dbg"></pre>`;
+  rows.addEventListener("click", e => { const b = e.target.closest("[data-dbg]"); if (!b) return; const [i, j] = b.dataset.dbg.split(".").map(Number); DEBUG[i][1][j][1](); mount(false); });
+}
+function renderDebug(){
+  DEBUG.forEach((r, i) => r[1].forEach((b, j) => { if (b[2]){ const el = document.querySelector(`[data-dbg="${i}.${j}"]`); if (el) el.classList.toggle("on", !!b[2]()); } }));
+  const d = W.drive, R = W.rx;
+  document.getElementById("dbg").textContent =
+`t ${f1(W.t)} s ×${W.rate}   travelled ${f1(W.P)} m   speed ${f2(W.speed)} m/s   depth ${f1(W.depth)} m   rock at the Head ${segAt(W.P).rock}
+nose p ${f1(d.nose.p)} h ${f1(d.nose.h)}   Course p ${f1(d.course.p)} h ${f1(d.course.h)}   nudge ${f1(d.nudge.p)}/${f1(d.nudge.h)}   course vec ${JSON.stringify(courseVec(), (k, v) => typeof v === "number" ? +v.toFixed(2) : v)}
+Reactor: true f ${f2(R.truth.f)} a ${f2(R.truth.a)}  sure ${pct(R.sure)}  odds ${pct(odds())}  Boundary in ${f0(bLeft())} s (${f0(boundaryDown())} m below)  crossing ${crossing() ? f0(crossing().r) + " m" : "none"}
+transducer ${pct(W.xd.heat)}${W.xd.locked ? " LOCKED" : ""}  clarity ×${f2(clarity())}   hull ${f0(W.heat.hull)} °C wear ${pct(W.heat.wear)} split→Column ${pct(W.heat.split)}
+tunnel seals at u ${f0(W.sealAt)} (${f0(sealIn())} m to go)${W.strand.sealed ? " SEALED" : ""}   stranded ${W.strand.on}  store ${f0(W.strand.store)} kWh  clock ${mmss(strandingClock())}  rescue ${pct(W.strand.rescue)}
+Bore: reticle ${W.bore.reticle != null ? f1(xOf(W.bore.reticle)) + " m" : "—"}  A ${W.bore.A != null ? f1(xOf(W.bore.A)) : "—"} B ${W.bore.B != null ? f1(xOf(W.bore.B)) : "—"}  coring ${W.bore.core.phase}  chambers ${W.bore.ch.map((c, i) => c.c ? i + 1 : "·").join("")}`;
+}
+
+// =====================================================================================
+// input
+// =====================================================================================
+const station = document.getElementById("station");
+function runKey(k){ const map = cur.keys(tab); const f = map[k]; if (!f) return false; if (cur.can && cur.can[k] && !cur.can[k]()) { flashRefuse(cur.why && cur.why[k] ? cur.why[k]() : "NOT NOW"); refresh(); return true; } f(); refresh(); if (computeKey() !== mountKey) mount(false); return true; }
+station.addEventListener("click", e => {
+  const t = e.target;
+  const tb = t.closest("[data-tab]"); if (tb){ setTab(tb.dataset.tab); return; }
+  const b = t.closest("[data-k]"); if (b && !b.disabled){ runKey(b.dataset.k); return; }
+  const md = t.closest("[data-mode]"); if (md){ W.bore.mode = md.dataset.mode; mount(false); return; }
+  const cs = t.closest("[data-csel]"); if (cs){ W.bore.csel = +cs.dataset.csel; refresh(); return; }
+  const s = t.closest("[data-strip]"); if (s){ selectStrip(s.dataset.strip); mount(false); return; }
+});
+station.addEventListener("keydown", e => { const s = e.target.closest("[data-strip]"); if (s && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); selectStrip(s.dataset.strip); mount(false); } });
+station.addEventListener("pointerdown", e => {
+  const c = e.target.closest("canvas[data-click]"); if (!c) return; const r = c.getBoundingClientRect(); const f = CLICK[c.dataset.click]; if (f){ f(e.clientX - r.left, e.clientY - r.top, r.width, r.height); refresh(); }
+});
+document.getElementById("veil").addEventListener("click", () => { if (!W.dead){ W.drive.cockpit = false; refresh(); } });
+document.querySelector(".switcher").addEventListener("click", e => {
+  if (e.target.closest("#prev")) goStation(STATIONS.indexOf(cur) - 1);
+  else if (e.target.closest("#next")) goStation(STATIONS.indexOf(cur) + 1);
+  const v = e.target.closest("[data-var]"); if (v) setVar(v.dataset.var);
+});
+document.addEventListener("keydown", e => {
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
+  if (k === "arrowleft"){ goStation(STATIONS.indexOf(cur) - 1); e.preventDefault(); return; }
+  if (k === "arrowright"){ goStation(STATIONS.indexOf(cur) + 1); e.preventDefault(); return; }
+  if (k === "arrowup" || k === "arrowdown"){ const ss = stripsNow(), i = ss.indexOf(selected()); selectStrip(ss[(i + (k === "arrowup" ? -1 : 1) + ss.length) % ss.length].id); mount(false); e.preventDefault(); return; }
+  if (k === "\\"){ const vs = cur.variants, i = vs.findIndex(x => x.id === VAR[cur.id]); setVar(vs[(i + 1) % vs.length].id); e.preventDefault(); return; }
+  if (k === "u" && cur.tabs){ nextTab(); e.preventDefault(); return; }
+  if (k === "escape" && W.drive.cockpit){ W.drive.cockpit = false; refresh(); return; }
+  if (e.repeat && k === "k") { e.preventDefault(); return; }
+  if (W.drive.cockpit && k !== "f") return;
+  if (k === "backspace" && cur === BORE){ if (runKey("delete")) e.preventDefault(); return; }
+  if (runKey(k)) e.preventDefault();
+});
+document.addEventListener("keyup", e => { if (e.key.toLowerCase() === "k"){ W.sd.key = false; if (!W.sd.running) W.sd.hold = 0; } });
+window.addEventListener("blur", () => { W.sd.key = false; W.sd.holding = false; });
+
+// =====================================================================================
+// start
+// =====================================================================================
+newWorld();
+STATIONS.forEach(s => VAR[s.id] = "a");
+buildDebug();
+function fromHash(){
+  const [sid, v, tb] = (location.hash || "#drive-a").slice(1).toLowerCase().split("-");
+  const s = STATIONS.find(x => x.id === sid) || DRIVE; cur = s; if (v && s.variants.find(x => x.id === v)) VAR[s.id] = v;
+  tab = s.tabs ? (tb && s.tabs.find(t => t.id === tb) ? tb : s.tabs[0].id) : null; if (s === NAV) W.nav.tab = tab; if (s === REACTOR) REACTOR._tab = tab;
+}
+fromHash();
+mount(true);
+let last = performance.now() / 1000, clock = 10, tickAt = 0, histAt = 0;
+function frame(){
+  const n = performance.now() / 1000, dt = Math.min(.1, n - last); last = n;
+  const sdt = dt * W.rate; const sub = Math.ceil(sdt / .05); for (let i = 0; i < sub; i++) step(sdt / sub);
+  clock += REDUCED.matches ? 0 : dt;
+  if (n - histAt > .5){ histAt = n; HIST.speed.push(W.speed); HIST.depth.push(W.depth); HHIST.push(W.heat.hull); [HIST.speed, HIST.depth, HHIST].forEach(a => { if (a.length > 240) a.shift(); }); }
+  if (n - tickAt > .1){ tickAt = n; if (computeKey() !== mountKey) mount(false); else refresh(); }
+  drawAll(clock);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.addEventListener("hashchange", () => { fromHash(); mount(true); });
+</script>
