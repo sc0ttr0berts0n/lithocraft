@@ -81,3 +81,10 @@ Finding numbers are the write-up's.
   A drop out the crew chooses is a planned stop, safe though not plotted; one forced at the heat limit costs no more than what the heat itself has done to the ship (round 4).
 - **Past what the scan shows, the only cost for now is an unsure guess**: the crew pulses and tunes STANDBY at idle before the Shift; hazards in a Glide stay parked.
 - **The Cockpit sits at the front window**, facing the Head: the crew drives with the plasma ring and the Column funnelling through the tokamak into the Bore in view, its glow flickering with the Residual.
+
+
+## The Reactor's panels, picked (29 November 2026)
+
+- **The Reactor's panels follow the prototype's variant A, Two lanes** (#183): the developer, "I like prototype A a lot."
+  On the left, ACTIVE and STANDBY as stacked lanes, STANDBY's guess drawn as many faint candidate Wobbles under its Counter-wave; on the right, a fan of the Residuals the rock could give against the Band, with the odds as a figure.
+  The scope (B) and the frequency-amplitude plane (C) were passed over; the prototype is kept on the branch `prototype/reactor-panels`, its geometry and feel to carry over, its code not.
