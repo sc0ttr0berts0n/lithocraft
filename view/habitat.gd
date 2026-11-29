@@ -145,6 +145,12 @@ var _drive: GimballedStation
 var _bore_station: GimballedStation
 ## A ring on the Bore glass that rides along with the feature being observed.
 var _feature_ring: MeshInstance3D
+## The Bore Station's analysis head on the Arm's rail, and its laser spot on
+## the Column: the Assay of the feature locked on to (#193).
+var _analysis_head := AnalysisHead.new()
+## Where along the Bore (z) the feature locked on to is this frame, or NAN
+## (_locked_on_z(), worked out once a frame in _ride_the_arm()).
+var _locked_z := NAN
 ## The strip that draws the Column in the Bore.
 var _column_strip: ColumnStrip
 ## The Column tube's material, and the melt a Glide leaves in its place.
@@ -249,12 +255,20 @@ func _ready() -> void:
 	arm_view.arm = _arm
 	arm_view.rail_radius = BORE_RADIUS + RAIL_GAP
 	add_child(arm_view)
+	_analysis_head.rail_radius = BORE_RADIUS + RAIL_GAP
+	_analysis_head.column_radius = COLUMN_RADIUS
+	add_child(_analysis_head)
 
 
 ## The dive's simulation, for a tool that drives the dive as the view does,
 ## by commands (tools/screenshot).
 func simulation() -> DiveSimulation:
 	return _sim
+
+
+## The Bore Station's analysis head and its laser spot (#193).
+func analysis_head() -> AnalysisHead:
+	return _analysis_head
 
 
 ## The strip that draws the Column in the Bore, wrapped round its tube.
@@ -404,7 +418,8 @@ func _ride_the_arm(up: Vector3) -> void:
 	if along != 0 and _arm.is_holding():
 		_sim.set_observed_feature(-1)
 	_arm.ride(round_way, along, up, _crew.view().basis)
-	_arm.follow(_locked_on_z())
+	_locked_z = _locked_on_z()
+	_arm.follow(_locked_z)
 
 
 ## Where along the Bore (Habitat frame, z) the feature locked on to is, or NAN
@@ -924,6 +939,8 @@ func _physics_process(delta: float) -> void:
 	_arm.set_seat(_cockpit.pose())
 	_ride_the_arm(up)
 	_arm.step(delta, _crew.eye(), _station_poses())
+	_analysis_head.step(delta, _sim.assay(), _locked_z,
+			_column_strip.features_face * TAU, _arm.rail_z())
 	if _arm.is_holding():
 		# Riding, the look is the crew's own, on the Column.
 		var settle := 0.0 if _arm.arrived() or _arm.riding() else 1.0 - exp(-delta * LOOK_SETTLE_RATE)
