@@ -57,6 +57,11 @@ const TUNNEL_GLASS := Tunnel.GLASS
 const TUNNEL_ROUGH := Tunnel.ROUGH
 const TUNNEL_SEALED := Tunnel.SEALED
 
+## The link's mode (link_mode()): light up the open tunnel, or sound through
+## the rock once it is sealed. The tunnel's physics, never the crew's choice.
+const LINK_LIGHT := Tunnel.LINK_LIGHT
+const LINK_SOUND := Tunnel.LINK_SOUND
+
 ## Earth's surface gravity, m/s^2.
 const _GRAVITY := 9.81
 
@@ -93,8 +98,11 @@ const STATION_DRIVE := &"drive"
 const STATION_THERMAL := &"thermal"
 const STATION_NAVIGATION := &"navigation"
 const STATION_BORE := &"bore"
+## The link to the surface (#191): the transmission, which record goes first,
+## the link stopped or started, its mode and surface control's messages.
+const STATION_COMMS := &"comms"
 const STATIONS: Array[StringName] = [STATION_REACTOR, STATION_DRIVE, STATION_THERMAL,
-		STATION_NAVIGATION, STATION_BORE]
+		STATION_NAVIGATION, STATION_BORE, STATION_COMMS]
 ## Share of the heat split Thermal's autopilot moves into the Column per
 ## second while the hull warns: its steadying rule, slow on purpose so a
 ## sudden heat outruns it. Tuned for play (ADR 0001).
@@ -506,22 +514,22 @@ func halt_drive() -> void:
 	_power = 0.0
 
 
-## Bore Station: which waiting survey data goes up the link first, one of the
+## Comms: which waiting survey data goes up the link first, one of the
 ## UPLOAD_* priorities. Anything else is ignored. A transmission set aside
 ## part-way up keeps what it has sent.
 func set_upload_priority(priority: StringName) -> void:
 	if SurveyLink.is_priority(priority):
-		_disengage_on_command(STATION_BORE)
+		_disengage_on_command(STATION_COMMS)
 		_link.set_priority(priority)
 
 
-## Bore Station: whether the link sends the survey aboard up to the surface.
+## Comms: whether the link sends the survey aboard up to the surface.
 ## On at the start of a dive. Stopping it cuts the link: the transmission in
 ## flight is lost, paid nothing, and goes again from its start. While stranded
 ## the link runs on the emergency store, so stopping it keeps the store for a
 ## relight.
 func set_uploading(on: bool) -> void:
-	_disengage_on_command(STATION_BORE)
+	_disengage_on_command(STATION_COMMS)
 	_link.set_uploading(on)
 
 
@@ -668,14 +676,14 @@ func set_attended(station: StringName, attended: bool) -> void:
 ## Reactor tunes ACTIVE's Counter-wave toward the Wobble, slowly; Thermal
 ## slowly sends heat into the Column while the hull warns; the Drive follows
 ## the Course (ending any override) at slow, safe power, steering gently, and
-## backs its power off to the grip limit while it slips. Navigation's and the
-## Bore Station's have no rule yet. Off, a Station holds its setting and does
+## backs its power off to the grip limit while it slips. Navigation's, the
+## Bore Station's and Comms' have no rule yet. Off, a Station holds its setting and does
 ## nothing more; its calls still come. Any crew command at a Station that
 ## changes its setting or acts (a Shift, a relight) disengages its autopilot;
 ## taking a reading (a pulse, observing a feature) does not. Every autopilot starts off each dive.
 ## Disengaging raises &"autopilot_off".
 func set_autopilot(station: StringName, engaged: bool) -> void:
-	if not station in STATIONS or (station != STATION_BORE and _off_the_crew()):
+	if not station in STATIONS or (not station in [STATION_BORE, STATION_COMMS] and _off_the_crew()):
 		return
 	if not engaged:
 		_disengage(station, AUTOPILOT_OFF_BY_SWITCH)
@@ -988,8 +996,8 @@ func _start_self_destruct() -> void:
 
 
 ## True while self-destruct has the Stations: a Station's command returns
-## early on it (the Bore Station's stay the crew's, so the link can still
-## send). The one guard for that rule.
+## early on it (the Bore Station's and Comms' stay the crew's, so the link
+## can still send). The one guard for that rule.
 func _off_the_crew() -> bool:
 	return _self_destructing
 
@@ -1469,7 +1477,8 @@ func call_urgency(station: StringName) -> float:
 ## &"plasma_lost", &"stranded", &"head_at_idle" (Reactor); &"heat_warning",
 ## &"starved" (Thermal); &"starved" (Navigation); &"off_glide_line" (a Glide
 ## off its line, wearing the Head and hull), &"glide_ending" (Drive);
-## &"tunnel_about_to_seal", &"feature_in_column" (Bore). &"" when not calling.
+## &"feature_in_column" (Bore); &"tunnel_about_to_seal" (Comms: the link's
+## mode is about to change from light to sound). &"" when not calling.
 func call_reason(station: StringName) -> StringName:
 	return _calls.reason(station)
 
@@ -3069,6 +3078,13 @@ func transmission_paused() -> bool:
 	return not power_switched_on(PowerBudget.COMMS) and not stranded()
 
 
+## The link's mode now: LINK_LIGHT up the open tunnel, LINK_SOUND through the
+## rock once the melt has sealed it. Shown at Comms, never chosen; Comms'
+## &"tunnel_about_to_seal" call warns before it changes. O(1).
+func link_mode() -> StringName:
+	return _tunnel.link_mode()
+
+
 ## How fast the link could carry, in metres of survey per second, whether or
 ## not it is sending: light up the open tunnel, a trickle of sound through
 ## sealed rock. Surface control's messages come down at this rate.
@@ -3669,7 +3685,7 @@ func _update_calls() -> void:
 			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1], planned_low_power())
 	var tail_to_go := _tunnel.seal_call(_distance, _VESSEL_LENGTH_M)
 	if not is_nan(tail_to_go):
-		StationCalls.offer(calls, STATION_BORE, &"tunnel_about_to_seal", tail_to_go)
+		StationCalls.offer(calls, STATION_COMMS, &"tunnel_about_to_seal", tail_to_go)
 	if _survey.observed() < 0:
 		for feature in _survey.features():
 			if not feature.is_recorded() and _in_column(feature):

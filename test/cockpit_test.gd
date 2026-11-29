@@ -133,7 +133,7 @@ func test_being_in_the_cockpit_attends_the_drive_and_only_the_drive() -> void:
 	var sim: DiveSimulation = habitat.simulation()
 
 	for name in [DiveSimulation.STATION_REACTOR, DiveSimulation.STATION_NAVIGATION,
-			DiveSimulation.STATION_THERMAL, DiveSimulation.STATION_BORE]:
+			DiveSimulation.STATION_THERMAL, DiveSimulation.STATION_BORE, DiveSimulation.STATION_COMMS]:
 		assert_bool(sim.attended(name)).override_failure_message("%s attended" % name).is_false()
 	assert_bool(sim.attended(DiveSimulation.STATION_DRIVE)).is_true()
 

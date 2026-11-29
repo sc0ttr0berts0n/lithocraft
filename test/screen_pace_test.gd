@@ -52,7 +52,7 @@ func test_a_hurry_makes_the_next_frame_due_unwatched() -> void:
 ## A new paced screen is added here, or the test below fails naming it.
 const PACED_AT := {
 	"SurveyPanel": DiveSimulation.STATION_BORE,
-	"TunnelPanel": DiveSimulation.STATION_BORE,
+	"TunnelPanel": DiveSimulation.STATION_COMMS,
 	"ThermalGauge": DiveSimulation.STATION_THERMAL,
 	"PlasmaDisplay": DiveSimulation.STATION_REACTOR,
 	"FlightDisplay": DiveSimulation.STATION_DRIVE,

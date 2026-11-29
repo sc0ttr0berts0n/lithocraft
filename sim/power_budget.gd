@@ -17,6 +17,12 @@
 ## steps it down to priority 1 alone, PowerShed) are switched off: they draw
 ## nothing and ask nothing.
 ##
+## The Drive's steering is served apart from its throttle (#191): the extra
+## heat a turn makes comes only from power the systems after the Drive leave
+## spare, so at full throttle a turn takes its push from the Drive and sheds
+## no one. Normal running at full power is no shortage, and LOW POWER lights
+## only for a real one (Thermal pumping hard, an unsteady plasma).
+##
 ## The Habitat's need is what the systems switched on must have to keep the
 ## crew and the vessel going: each one's ask, but Thermal's base draw alone
 ## (its pumps running, none of the extra for the Column). A Reactor giving
@@ -80,7 +86,8 @@ const _THERMAL_BASE_DRAW := 0.03
 const _THERMAL_COLUMN_DRAW := 0.2
 ## Extra Drive power at full steering, as a share of its setting: the hot side
 ## of the Head runs hotter than the cool side is eased, and that extra goes
-## into heat, not push. Tuned for play.
+## into heat, not push. Served only from power to spare (_serve_drive()).
+## Tuned for play.
 const _STEER_HEAT := 0.5
 
 ## Each system's priority now (1 to LOWEST_PRIORITY).
@@ -98,6 +105,10 @@ var _powered_to := LOWEST_PRIORITY
 var _habitat_need := 0.0
 var _drive_request := 0.0
 var _drive_draw := 0.0
+## What the Drive's throttle asked in the last step, and the extra its
+## steering would make into heat on top.
+var _drive_throttle := 0.0
+var _drive_steer := 0.0
 ## What the Reactor had left for the Drive in the last step, once the systems
 ## were served: the most the Drive could have drawn.
 var _drive_supply := 0.0
@@ -114,7 +125,8 @@ func _init() -> void:
 func share(stability: float, head_activity: float, drive_power: float, steering: float,
 		heat_split: float, powered_to := LOWEST_PRIORITY) -> void:
 	_reactor_output = stability * lerpf(_REACTOR_IDLE_OUTPUT, _REACTOR_FULL_OUTPUT, head_activity)
-	_drive_request = drive_power * head_activity * (1.0 + _STEER_HEAT * steering)
+	_drive_throttle = drive_power * head_activity
+	_drive_steer = _drive_throttle * _STEER_HEAT * steering
 	_serve(_THERMAL_BASE_DRAW + _THERMAL_COLUMN_DRAW * heat_split, powered_to)
 
 
@@ -145,27 +157,32 @@ func _sort() -> void:
 
 
 ## Serves the systems and the Drive their asks in priority order from the
-## Reactor's output, Thermal asking `thermal_ask` and the Drive
-## _drive_request (or, with that NAN, all the systems leave, served last);
-## those past `powered_to` are switched off.
+## Reactor's output, Thermal asking `thermal_ask` and the Drive its throttle
+## and steering (or, with `drive_ask` NAN, all the systems leave, served
+## last); those past `powered_to` are switched off.
+## The Drive's throttle is served at its priority, but its steering's extra
+## heat only from what the systems after it leave (_steer_ask()).
 func _serve(thermal_ask: float, powered_to: int, drive_ask := 0.0) -> void:
 	_powered_to = powered_to
 	_habitat_need = 0.0
 	var jet := is_nan(drive_ask)
+	for system in SYSTEMS:
+		_asks[system] = thermal_ask if system == THERMAL else _NAVIGATION_DRAW if system == NAVIGATION \
+				else _STEADY_DRAWS[system]
 	var left := _reactor_output
 	for system in _order:
 		var on: bool = _priorities[system] <= powered_to
 		if system == DRIVE:
-			_drive_supply = left if on else 0.0
 			if not on:
-				_drive_request = 0.0  # Switched off, it asks nothing.
+				_drive_throttle = 0.0  # Switched off, it asks nothing.
+				_drive_steer = 0.0
 			if not jet:
-				_drive_draw = minf(_drive_request, _drive_supply)
+				_serve_drive(left if on else 0.0, _asks_after_drive())
 				left -= _drive_draw
+			else:
+				_drive_supply = left if on else 0.0
 			continue
-		var ask: float = thermal_ask if system == THERMAL else _NAVIGATION_DRAW if system == NAVIGATION \
-				else _STEADY_DRAWS[system]
-		_asks[system] = ask
+		var ask: float = _asks[system]
 		_draws[system] = minf(ask, left) if on else 0.0
 		left -= _draws[system]
 		if on:
@@ -174,6 +191,32 @@ func _serve(thermal_ask: float, powered_to: int, drive_ask := 0.0) -> void:
 		_drive_supply = left
 		_drive_request = left
 		_drive_draw = left
+
+
+## Serves the Drive from `left`, what the systems before it left, keeping
+## `reserved` for the systems switched on after it: its throttle in full while
+## power lasts (a shortage sheds those after it), its steering's extra heat
+## only from what is spare beyond `reserved`. Real basis: a drive's controller
+## keeps to the headroom on its bus, so a turn eases the Head's cool side
+## harder rather than take the lights' power.
+func _serve_drive(left: float, reserved: float) -> void:
+	var throttle := minf(_drive_throttle, left)
+	var spare := maxf(left - throttle - reserved, 0.0)
+	var steer := minf(_drive_steer, spare)
+	_drive_request = _drive_throttle + steer
+	_drive_draw = throttle + steer
+	# The most it could draw at this throttle, however hard it steered.
+	_drive_supply = maxf(throttle, left - reserved)
+
+
+## What the systems served after the Drive and switched on ask, together.
+func _asks_after_drive() -> float:
+	var after := 0.0
+	for i in range(_order.find(DRIVE) + 1, _order.size()):
+		var system := _order[i]
+		if _priorities[system] <= _powered_to:
+			after += _asks[system]
+	return after
 
 
 ## The Reactor's output with its plasma steady and the Head running.

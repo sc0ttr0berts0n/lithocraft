@@ -246,21 +246,25 @@ func test_a_starved_station_calls() -> void:
 	assert_str(String(sim.call_reason(DiveSimulation.STATION_THERMAL))).is_equal("starved")
 
 
-func test_the_bore_station_calls_before_the_tunnel_seals() -> void:
+func test_comms_calls_before_the_tunnel_seals_and_the_link_turns_from_light_to_sound() -> void:
 	var sim := _one_boundary(30.0, _dense())
 	DiveTestKit.run_until(sim, &"boundary_crossed")
 	DiveTestKit.cancel_wobble(sim)  # The Reactor's crew sees to the new Wobble.
 	sim.advance(0.1)
-	var soon := sim.call_urgency(DiveSimulation.STATION_BORE)
-	assert_str(String(sim.call_reason(DiveSimulation.STATION_BORE))).is_equal("tunnel_about_to_seal")
+	var soon := sim.call_urgency(DiveSimulation.STATION_COMMS)
+	assert_str(String(sim.call_reason(DiveSimulation.STATION_COMMS))).is_equal("tunnel_about_to_seal")
+	# The link's Station warns, not the Column's, and before the mode changes.
+	assert_str(String(sim.call_reason(DiveSimulation.STATION_BORE))).is_not_equal("tunnel_about_to_seal")
 	assert_bool(sim.tunnel_sealed()).is_false()
+	assert_str(String(sim.link_mode())).is_equal(String(DiveSimulation.LINK_LIGHT))
 	while sim.distance() < 30.0 + sim.vessel_length() * 0.8:
 		sim.advance(0.1)
-	assert_float(sim.call_urgency(DiveSimulation.STATION_BORE)).is_greater(soon)
+	assert_float(sim.call_urgency(DiveSimulation.STATION_COMMS)).is_greater(soon)
 
 	DiveTestKit.run_until(sim, &"tunnel_sealed")
 	sim.advance(0.1)
-	assert_float(sim.call_urgency(DiveSimulation.STATION_BORE)).is_equal(0.0)
+	assert_float(sim.call_urgency(DiveSimulation.STATION_COMMS)).is_equal(0.0)
+	assert_str(String(sim.link_mode())).is_equal(String(DiveSimulation.LINK_SOUND))
 
 
 func test_the_bore_station_calls_for_a_feature_in_the_column_until_observed() -> void:

@@ -468,7 +468,7 @@ static func first_dive() -> Scenario:
 		Step.new(&"observe_sandstone", "Observe a feature in the %s" % middle.name, DiveSimulation.STATION_BORE,
 				&"click", observing_in(middle.name)),
 		Step.new(&"upload", "Send everything aboard up the link before the %s seals the tunnel" % bottom.name,
-				DiveSimulation.STATION_BORE, &"link", when(func(sim: DiveSimulation) -> bool:
+				DiveSimulation.STATION_COMMS, &"link", when(func(sim: DiveSimulation) -> bool:
 					return sim.uploading() and not sim.tunnel_sealed() and sim.unsold_survey().is_empty())),
 		_pulse_for_the_boundary(&"pulse_boundary_granite"),
 		Step.new(&"pretune_standby_granite", "Pretune standby for the %s" % bottom.name, DiveSimulation.STATION_REACTOR,
@@ -613,7 +613,7 @@ static func first_dive() -> Scenario:
 ## down across the sandstone's Boundary, start it and hold its line, come out
 ## at idle in the sandstone, tune STANDBY for it and Shift to spin the Head up
 ## into the Crawl. All in porous rock, so the rough tunnel the Glide leaves
-## dims the link, which the Bore Station shows.
+## dims the link, which Comms shows.
 static func glide_drill() -> Scenario:
 	var s := Scenario.new()
 	s.title = "Glide drill"
@@ -847,7 +847,7 @@ static func stranded_in_the_granite() -> Scenario:
 	var still_dark := Phase.new("Still dark", _relight(false))
 	still_dark.steps = [
 		Step.new(&"link", "Send the most valuable survey up the link first, on the store",
-				DiveSimulation.STATION_BORE, &"upload_priority", when(func(sim: DiveSimulation) -> bool:
+				DiveSimulation.STATION_COMMS, &"upload_priority", when(func(sim: DiveSimulation) -> bool:
 					return sim.uploading() and sim.upload_priority() == DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST)),
 		Step.new(&"cool", "Run Thermal's pumps on the store to cool the hull", DiveSimulation.STATION_THERMAL,
 				&"heat_split", when(func(sim: DiveSimulation) -> bool: return sim.stranded() and sim.heat_split() > 0.0)),
