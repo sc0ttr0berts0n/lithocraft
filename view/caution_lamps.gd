@@ -44,9 +44,11 @@ static func of(sim: DiveSimulation, station: StringName) -> Array[Dictionary]:
 		DiveSimulation.STATION_NAVIGATION:
 			return [_low_power(sim, sim.navigation_supplied())]
 		DiveSimulation.STATION_BORE:
+			return [_low_power(sim, sim.power_supplied_to(PowerBudget.BORE))]
+		DiveSimulation.STATION_COMMS:
 			return [_lamp(TUNNEL_SEALING,
-					sim.call_reason(DiveSimulation.STATION_BORE) == &"tunnel_about_to_seal"),
-					_low_power(sim, sim.power_supplied_to(PowerBudget.BORE))]
+					sim.call_reason(DiveSimulation.STATION_COMMS) == &"tunnel_about_to_seal"),
+					_low_power(sim, sim.power_supplied_to(PowerBudget.COMMS))]
 	return []
 
 

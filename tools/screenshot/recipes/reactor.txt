@@ -6,11 +6,13 @@
 # ACTIVE cancels the sand's Wobble: the Residual flat inside the Band, no lamp lit, no scan yet.
 steady in the sand: --look Reactor --time 20 --do "0 set_power 0.5"
 
-# One pulse under way, STANDBY tuned to the guess: GUESS SURE is low, the predicted Residual ripples
-# and its verdict is IN BAND IF THE SCAN IS RIGHT.
+# One pulse under way, STANDBY tuned to the guess (#174): GUESS UNSURE and PULSE TO FIRM THE GUESS, the guess a
+# wide fuzzy trace, the predicted Residual a fan straddling the Band (amber where a line leaves it), PREDICTED
+# about 44% IN, and no BAND named on STANDBY's lane.
 Boundary ahead, poor scan: --scenario "Shift drill" --look Reactor --time 20 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
 
-# Four more pulses under Quiet Ship, then under way again: GUESS SURE is high, the predicted Residual near flat.
+# Four more pulses under Quiet Ship, then under way again (#174): GUESS SURE, the trace narrow, the fan inside the
+# Band, PREDICTED 100% IN, and BAND named on STANDBY's lane.
 Boundary ahead, Quiet Ship scan: --scenario "Shift drill" --look Reactor --time 20 --do "0 set_quiet_ship true" --do "1 pulse" --do "2 pulse" --do "3 pulse" --do "4 pulse" --do "6 set_quiet_ship false" --do "6 tune_frequency 1.27" --do "6 tune_amplitude 0.63"
 
 # The Head crosses near 67 s with STANDBY prepared and no swap made: BOUNDARY CROSSED and the swap's key,
@@ -41,3 +43,7 @@ out at idle: --look Reactor --time 8 --do "1 plot_glide 150" --do "1 start_glide
 on-time span: --scenario "Shift drill" --look Reactor --time 64 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
 # The same with the Head half worn: a narrower green span.
 on-time span, Head half worn: --scenario "Shift drill" --look Reactor --time 64 --do "1 debug_wear_head 0.5" --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+
+# Pulses at a Glide's idle firm the held guess (#174): a Glide of 150 m over by 6 s, four pulses at 9 to 12 s;
+# STANDBY's lane goes from GUESS UNSURE to GUESS SURE, its trace narrowing.
+idle, pulsed until sure: --look Reactor --time 14 --do "1 plot_glide 150" --do "1 start_glide" --do "9 pulse" --do "10 pulse" --do "11 pulse" --do "12 pulse"

@@ -13,8 +13,11 @@ const LENGTH := 9.6
 ## How far along the Bore from the Head end floor the ring of Stations and the
 ## Arm's rail are: working height for a crew member standing on that floor in
 ## a dive, and far enough that no Station's screen or key panel reaches the
-## floor at any pitch. The rest of the height is empty for now.
-const RING_ABOVE_HEAD_FLOOR := 1.3
+## floor at any pitch. The rest of the height is empty for now. Since the
+## seventh place (#191) a Station hangs just below level on the -X side, and
+## its key panel's corner tips toward this floor in a climb before the ring
+## slides, so a little more than the 1.3 m of six places.
+const RING_ABOVE_HEAD_FLOOR := 1.4
 ## The same for the Tail end floor, where the ring slides to when a climb
 ## makes that end the floor. A little more than by the Head end: a Station is
 ## not its own mirror image (its key panel hangs to one side), and with the
@@ -29,9 +32,12 @@ const LAMP_SPACING := 2.4
 ## stand between the Bore and the screen, and far enough in that no corner of
 ## a screen or key panel reaches the wall at any pitch.
 const STATION_HANG := 0.85
-## Six Station positions in order round the ring (see place_angle()); this
-## dive uses five. "" is the empty mount where the Fabricator will go. The
-## Drive sits beside Navigation, since steering and the Course go together.
+## Seven Station positions in order round the ring (see place_angle()); this
+## dive uses six. "" is the empty mount where the Fabricator will go: with
+## seven places one is straight above the Bore in level running, where no
+## screen could face it, so the mount takes it. The Drive sits beside
+## Navigation, since steering and the Course go together; Comms beside the
+## Bore Station, whose survey it sends up (#191).
 ## Each: name, hue (its call light's and its name's on the checklist; never
 ## its screen's, whose colours are StationTheme's), the simulation's name for
 ## it, and its call: tone in hertz and pips per beat, so no two sound alike.
@@ -40,8 +46,9 @@ const STATIONS := [
 	["Drive", Color("ffd24a"), DiveSimulation.STATION_DRIVE, 294.0, 2],
 	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1],
 	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3],
-	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2],
 	["", Color.GRAY, &"", 0.0, 0],
+	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2],
+	["Comms", Color("b48cff"), DiveSimulation.STATION_COMMS, 440.0, 3],
 ]
 ## Each press of the faster key multiplies the time rate by this.
 const TIME_RATE_STEP := 4.0
@@ -61,12 +68,24 @@ const RAIL_GAP := 0.15
 ## Running along the Bore to the crew member, the rail stops this short of an
 ## end cap.
 const RAIL_END_GAP := 0.2
-## The Cockpit, the Drive's seat, at the front window: the seated crew's eyes
-## this far out from the Bore's axis, round it where the Drive hangs, and this
-## far along it from the Head end cap, so the end cap and its window are ahead
-## and nothing of the seat reaches a wall at any roll (cockpit_eye()).
-const COCKPIT_RADIUS := (OUTER_RADIUS + BORE_RADIUS) / 2.0
-const COCKPIT_FROM_HEAD_CAP := 1.0
+## The Cockpit, the Drive's seat, right in front of the front window (the
+## developer's ruling of 29 November 2026): the seated crew's eyes this far out
+## from the Bore's axis, over the middle of the window's ring, and this far
+## along it from the Head end cap, nearer it than the ring of Stations so no
+## Station's screen is in the view ahead; round the Bore at COCKPIT_ANGLE,
+## between the Reactor and the Drive, straight below the Bore when level, so
+## the window's ring and the funnel beyond it rise ahead of the seat
+## (cockpit_eye()). Nothing of the seat reaches a wall at any roll.
+const COCKPIT_RADIUS := 1.6
+const COCKPIT_FROM_HEAD_CAP := 0.9
+const COCKPIT_ANGLE := -PI / 2.0
+## Each end cap's ring of window round the Bore (EndWindow): from this far out
+## from the Bore's axis to this far, wide enough that diving or climbing the
+## crew stand on it; the end cap's lettering is on the metal rim outside it,
+## at LETTERING_RADIUS.
+const WINDOW_INNER := BORE_RADIUS + 0.15
+const WINDOW_OUTER := 2.75
+const LETTERING_RADIUS := 3.05
 ## A roll key pressed where the vessel cannot roll: how long its notice shows.
 const ROLL_NOTICE_S := 4.0
 ## How quickly the look settles onto a Station's screen while carried, per second.
@@ -108,15 +127,18 @@ const NOTICE_S := 8.0
 ## Hull creep as the Thermal screen shows it, percent of the hull a minute,
 ## per unit of hull_creep_rate() (a share of the hull a second).
 const PERCENT_PER_MIN := 100.0 * 60.0
-## Upload priorities in the order the Bore Station's U key cycles them.
+## Upload priorities in the order Comms' U key cycles them.
 const UPLOAD_PRIORITIES: Array[StringName] = [
 	DiveSimulation.UPLOAD_OLDEST_FIRST,
 	DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST,
 	DiveSimulation.UPLOAD_NEWEST_FIRST,
 ]
-## How much larger than in the debug overlay the Bore Station's survey and
-## tunnel panels are drawn on its screen, to be read from the Arm's hold.
+## How much larger than in the debug overlay the Bore Station's survey panel
+## and Comms' tunnel panel are drawn on their screens, to be read from the
+## Arm's hold.
 const BORE_PANEL_ZOOM := 1.7
+## The most of surface control's messages Comms' status lines show, the newest.
+const COMMS_MESSAGES_SHOWN := 3
 ## The status lines each Station's screen usually shows under its instrument:
 ## what its pictures' viewports are sized for (StationScreen.body_size()).
 const NAVIGATION_LINES := 7
@@ -143,13 +165,24 @@ var _struts: Array[MeshInstance3D] = []
 var _reactor: GimballedStation
 var _drive: GimballedStation
 var _bore_station: GimballedStation
+var _comms: GimballedStation
 ## A ring on the Bore glass that rides along with the feature being observed.
 var _feature_ring: MeshInstance3D
+## The Bore Station's analysis head on the Arm's rail, and its laser spot on
+## the Column: the Assay of the feature locked on to (#193).
+var _analysis_head := AnalysisHead.new()
+## Where along the Bore (z) the feature locked on to is this frame, or NAN
+## (_locked_on_z(), worked out once a frame in _ride_the_arm()).
+var _locked_z := NAN
 ## The strip that draws the Column in the Bore.
 var _column_strip: ColumnStrip
 ## The Column tube's material, and the melt a Glide leaves in its place.
 var _column_look: ShaderMaterial
 var _bore_melt := BoreMelt.new()
+## The view through the Head end cap's window (#181), and each end cap's ring
+## of glass, the Head's first.
+var _front_window := FrontWindow.new()
+var _end_windows: Array[EndWindow] = []
 var _thermal: GimballedStation
 ## Thermal Station setting: share of heat sent into the Column.
 var _heat_split := 0.0
@@ -179,13 +212,15 @@ var _outcome_lines: Array = []
 var _shake_m := 0.0
 ## The centre dot: marks what the crew is looking at while the mouse looks.
 var _dot: Panel
+## Navigation's point cloud, which the centre dot hovers (#175).
+var _scan_view: ScanDisplay
 
 @onready var _dive_view: DiveView = %DiveView
 ## The F1 controls, built from the key map.
 var _controls := ControlsPanel.new()
 ## The numpad debug menu (numpad minus); its keys work only while it shows.
 var _debug_menu := DebugPanel.new()
-## The checklist (Tab): the Orders, the next step, surface control's messages.
+## The checklist (Tab): the Orders and the next step.
 var _checklist := ChecklistPanel.new()
 ## The room's lamps and ambient light, dimming to blue as Quiet Ship sheds
 ## them, and the sound of each step of the shed and restore.
@@ -247,12 +282,20 @@ func _ready() -> void:
 	arm_view.arm = _arm
 	arm_view.rail_radius = BORE_RADIUS + RAIL_GAP
 	add_child(arm_view)
+	_analysis_head.rail_radius = BORE_RADIUS + RAIL_GAP
+	_analysis_head.column_radius = COLUMN_RADIUS
+	add_child(_analysis_head)
 
 
 ## The dive's simulation, for a tool that drives the dive as the view does,
 ## by commands (tools/screenshot).
 func simulation() -> DiveSimulation:
 	return _sim
+
+
+## The Bore Station's analysis head and its laser spot (#193).
+func analysis_head() -> AnalysisHead:
+	return _analysis_head
 
 
 ## The strip that draws the Column in the Bore, wrapped round its tube.
@@ -263,6 +306,16 @@ func column_strip() -> ColumnStrip:
 ## The Glide's melt in the Bore, where it has no Column, and its light.
 func bore_melt() -> BoreMelt:
 	return _bore_melt
+
+
+## What the front window shows: the Head's chamber, its plasma and the funnel.
+func front_window() -> FrontWindow:
+	return _front_window
+
+
+## The ring of window in each end cap, the Head's first, then the Tail's.
+func end_windows() -> Array[EndWindow]:
+	return _end_windows
 
 
 ## The room's lights (HabitatLights), dimming to blue as Quiet Ship sheds them.
@@ -308,18 +361,12 @@ static func behind_head_at(z: float) -> float:
 
 
 ## Where the seated crew's eyes are in the Cockpit (Habitat frame): round the
-## Bore where the Drive hangs, COCKPIT_RADIUS out, COCKPIT_FROM_HEAD_CAP from
-## the Head end cap. It stays there however the ring of Stations slides.
+## Bore at COCKPIT_ANGLE, COCKPIT_RADIUS out, COCKPIT_FROM_HEAD_CAP from the
+## Head end cap, right in front of its window. It stays there however the
+## ring of Stations slides.
 static func cockpit_eye() -> Vector3:
-	var a := place_angle(_place_of(DiveSimulation.STATION_DRIVE))
+	var a := COCKPIT_ANGLE
 	return Vector3(cos(a), sin(a), 0) * COCKPIT_RADIUS + Vector3(0, 0, -LENGTH / 2.0 + COCKPIT_FROM_HEAD_CAP)
-
-
-static func _place_of(station: StringName) -> int:
-	for place in STATIONS.size():
-		if STATIONS[place][2] == station:
-			return place
-	return -1
 
 
 ## Seats the crew member in the Cockpit at once, as the Arm holds them once it
@@ -402,7 +449,8 @@ func _ride_the_arm(up: Vector3) -> void:
 	if along != 0 and _arm.is_holding():
 		_sim.set_observed_feature(-1)
 	_arm.ride(round_way, along, up, _crew.view().basis)
-	_arm.follow(_locked_on_z())
+	_locked_z = _locked_on_z()
+	_arm.follow(_locked_z)
 
 
 ## Where along the Bore (Habitat frame, z) the feature locked on to is, or NAN
@@ -798,11 +846,12 @@ func _key_drive_halt(_index: int) -> void:
 	_power_setting = _sim.power()
 
 
+## Comms: which survey goes up the link first.
 func _key_upload_priority(_index: int) -> void:
 	_cycle_upload_priority()
 
 
-## Bore Station: stop or start the link. While stranded it runs on the
+## Comms: stop or start the link. While stranded it runs on the
 ## emergency store, so stopping it keeps the store for a relight.
 func _key_link(_index: int) -> void:
 	_sim.set_uploading(not _sim.uploading())
@@ -866,6 +915,10 @@ func _key_autopilot_bore(_index: int) -> void:
 	_switch_autopilot(DiveSimulation.STATION_BORE)
 
 
+func _key_autopilot_comms(_index: int) -> void:
+	_switch_autopilot(DiveSimulation.STATION_COMMS)
+
+
 func _switch_autopilot(station: StringName) -> void:
 	_sim.set_autopilot(station, not _sim.autopilot(station))
 
@@ -922,6 +975,8 @@ func _physics_process(delta: float) -> void:
 	_arm.set_seat(_cockpit.pose())
 	_ride_the_arm(up)
 	_arm.step(delta, _crew.eye(), _station_poses())
+	_analysis_head.step(delta, _sim.assay(), _locked_z,
+			_column_strip.features_face * TAU, _arm.rail_z())
 	if _arm.is_holding():
 		# Riding, the look is the crew's own, on the Column.
 		var settle := 0.0 if _arm.arrived() or _arm.riding() else 1.0 - exp(-delta * LOOK_SETTLE_RATE)
@@ -935,6 +990,9 @@ func _physics_process(delta: float) -> void:
 	# keep to the wall near the crew, wherever along the Bore they are.
 	_hull_feel.step(delta, felt, _crew.position.z)
 	_bore_melt.step()
+	_front_window.step()
+	for window in _end_windows:
+		window.step()
 	if _sim.surfaced() or _sim.dead():
 		_shake_m = _outcome_screen.step(delta)
 		if _outcome_screen.still() and not _outcome_lines.is_empty():
@@ -950,6 +1008,7 @@ func _physics_process(delta: float) -> void:
 	_show_reactor()
 	_show_drive()
 	_bore_station.show_lines(_bore_reading())
+	_comms.show_lines(comms_reading(_sim))
 	_place_feature_ring()
 	_show_thermal()
 	_show_navigation()
@@ -957,8 +1016,29 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	_dot.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var under := under_dot() if _dot.visible else {}
 	if _dot.visible:
-		_dot.self_modulate = DOT_ON_READING if under_dot().get("reading", -1) >= 0 else DOT_OFF_READING
+		_dot.self_modulate = DOT_ON_READING if under.get("reading", -1) >= 0 else DOT_OFF_READING
+	_hover_scan(under)
+
+
+## The centre dot hovers Navigation's point cloud while it is on it (#175):
+## where it lies on the display, in the display's pixels, so the colour of
+## the rock under it lists the rocks it could be (ScanDisplay.hover());
+## nowhere when the dot is elsewhere or hidden. `under` is under_dot().
+func _hover_scan(under: Dictionary) -> void:
+	if _scan_view == null:
+		return
+	var at := Vector2.INF
+	if not under.is_empty() and under.station == _navigation and _navigation.display_index(under.reading) == 0:
+		var face := _navigation.face()
+		var view := _crew.view()
+		var hit := Pointing.on_face(view.origin, -view.basis.z, face)
+		var rect: Rect2 = face.readings[under.reading]
+		if hit.is_finite() and rect.has_area():
+			at = Vector2((hit.x - rect.position.x) / rect.size.x, (rect.end.y - hit.y) / rect.size.y) \
+					* Vector2(_scan_view.size)
+	_scan_view.hover(at)
 
 
 ## What lies under the centre dot: {} for no Station screen, else
@@ -1240,7 +1320,7 @@ func _on_stranded(event: Dictionary) -> void:
 			KeyMap.label(&"relight"), roundi(_sim.relight_chance() * 100.0),
 			roundi(_sim.relight_store_share() * 100.0)],
 		"%s at Thermal: run the pumps on the store to cool the hull" % KeyMap.label(&"heat_split", 1),
-		"%s at the Bore Station: stop or start the link, which runs on the store" % KeyMap.label(&"link"),
+		"%s at Comms: stop or start the link, which runs on the store" % KeyMap.label(&"link"),
 		_stranded_self_destruct_line(),
 		"%s wait faster" % KeyMap.label(&"time_faster"),
 	], 0.0)
@@ -1461,7 +1541,7 @@ static func _bar(requested: float, drawn: float) -> String:
 	return "[%s%s%s]" % ["#".repeat(got), "-".repeat(asked - got), ".".repeat(maxi(0, 10 - asked))]
 
 
-## Bore Station: which waiting survey data goes up the link first, cycling
+## Comms: which waiting survey data goes up the link first, cycling
 ## through UPLOAD_PRIORITIES.
 func _cycle_upload_priority() -> void:
 	var next := (UPLOAD_PRIORITIES.find(_sim.upload_priority()) + 1) % UPLOAD_PRIORITIES.size()
@@ -1469,28 +1549,51 @@ func _cycle_upload_priority() -> void:
 
 
 ## The Bore Station's instrument: the survey as it is recorded (quality per
-## stretch, story 14) beside the tunnel and the porosity trend the Tail is
-## heading into (story 26), with the link and the upload priority. Two
-## Controls side by side in the body of its screen's frame.
+## stretch, story 14), in the body of its screen's frame.
 func _bore_instrument() -> Control:
-	var row := HBoxContainer.new()
 	var survey := SurveyPanel.new()
 	survey.sim = _sim
 	survey.zoom = BORE_PANEL_ZOOM
+	survey.watched_at = DiveSimulation.STATION_BORE
+	return survey
+
+
+## Comms' instrument until its panels (#198): the tunnel and the porosity
+## trend the Tail is heading into (story 26), the link's mode and rate, the
+## transmission and the upload priority (TunnelPanel), moved off the Bore
+## Station with the link (#191).
+func _comms_instrument() -> Control:
 	var tunnel := TunnelPanel.new()
 	tunnel.sim = _sim
 	tunnel.zoom = BORE_PANEL_ZOOM
-	survey.watched_at = DiveSimulation.STATION_BORE
-	tunnel.watched_at = DiveSimulation.STATION_BORE
-	for panel: Control in [survey, tunnel]:
-		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		row.add_child(panel)
-	return row
+	tunnel.watched_at = DiveSimulation.STATION_COMMS
+	return tunnel
 
 
-## The Bore Station's status lines: what the survey is worth, the tunnel about
-## to seal, and each feature in the Column, the one locked on to marked as the
+## Comms' status lines (#191): the link's mode (the tunnel's physics, never
+## chosen) and the warning before it changes; stranded, the rescue's
+## progress; and surface control's newest messages, with any still coming
+## down the link. Plain reading of the simulation, so a test can read it.
+static func comms_reading(sim: DiveSimulation) -> Array:
+	var lines := []
+	if sim.link_mode() == DiveSimulation.LINK_LIGHT:
+		lines.append(["Link LIGHT up the open tunnel", StationTheme.ENGAGED])
+	else:
+		lines.append(["Link SOUND through the rock: a trickle", StationTheme.CAUTION])
+	lines.append_array(TunnelPanel.seal_warning(sim))
+	if sim.stranded():
+		lines.append(["Rescue cutting down: here in %s" % _duration(sim.rescue_time()), StationTheme.NOW])
+	var messages := sim.surface_messages()
+	for text in messages.slice(maxi(0, messages.size() - COMMS_MESSAGES_SHOWN)):
+		lines.append("Surface: " + text)
+	if sim.messages_on_the_way() > 0:
+		lines.append(["Surface control: a message coming down the link", StationTheme.LEGEND])
+	elif messages.is_empty():
+		lines.append(["Surface control: nothing yet", StationTheme.LEGEND])
+	return lines
+
+
+## The Bore Station's status lines: what the survey is worth, and each feature in the Column, the one locked on to marked as the
 ## crew's choice (out of reach once they are not alongside it) and a recorded
 ## one as done.
 func _bore_reading() -> Array:
@@ -1499,7 +1602,6 @@ func _bore_reading() -> Array:
 	lines.append("Survey value %d" % roundi(_sim.survey_value()))
 	if _sim.gliding() or _sim.column_absent(behind_head_at(_bore_station.position.z)):
 		lines.append(["No Column in the Bore: melted by the Glide", StationTheme.CAUTION])
-	lines.append_array(TunnelPanel.seal_warning(_sim))
 	var observed := _sim.observed_feature()
 	var found_observed := false
 	for feature in in_column:
@@ -1693,7 +1795,8 @@ func _build_room() -> void:
 		strip.basis = Basis(Vector3.BACK, a + PI / 2.0)
 		add_child(strip)
 
-	# End caps: the Head is warm, the Tail cool.
+	# End caps: the Head is warm, the Tail cool; each a ring of window round
+	# the Bore in a metal rim.
 	_add_cap(-LENGTH / 2.0, Color(0.36, 0.22, 0.1), "HEAD", Color("e0964a"))
 	_add_cap(LENGTH / 2.0, Color(0.09, 0.16, 0.24), "TAIL", Color("5aa2e0"))
 
@@ -1730,13 +1833,18 @@ func _build_room() -> void:
 	_bore_melt.sim = _sim
 	add_child(_bore_melt)
 	_bore_melt.attach(_column_look, environment, melt_z, melt_behind)
+	# Through the Head end cap's window: the Head's chamber out to the face.
+	_front_window.sim = _sim
+	add_child(_front_window)
+	_front_window.build(-LENGTH / 2.0, HABITAT_BEHIND_HEAD_M, BORE_RADIUS, COLUMN_RADIUS,
+			OUTER_RADIUS, behind_head_at)
 
 
 ## A Station place's angle round the Bore axis, radians from +X toward +Y.
 ## The places are spaced evenly and turned half a place off straight down,
-## so level no Station hangs straight below or above the Bore, where its
-## screen could not face it: the Reactor and the Drive sit either side of
-## the floor.
+## so level no Station hangs straight below the Bore, where its screen could
+## not face it: the Reactor and the Drive sit either side of the floor. With
+## seven places (#191) the one straight above is the empty mount's.
 static func place_angle(place: int) -> float:
 	return TAU * (place - 0.5) / STATIONS.size() - PI / 2.0
 
@@ -1799,6 +1907,9 @@ func _build_stations() -> void:
 		elif station.station_name == "Bore Station":
 			_bore_station = station
 			_bore_station.screen().set_instrument(_bore_instrument())
+		elif station.station_name == "Comms":
+			_comms = station
+			_comms.screen().set_instrument(_comms_instrument())
 		elif station.station_name == "Thermal":
 			_thermal = station
 			_thermal.screen().set_instrument(_thermal_instrument())
@@ -1840,6 +1951,7 @@ func _scan_display() -> Texture2D:
 	display.size = _navigation_display_px()
 	display.sim = _sim
 	add_child(display)
+	_scan_view = display
 	return display.get_texture()
 
 
@@ -1919,28 +2031,26 @@ func _column_material() -> ShaderMaterial:
 	return material
 
 
+## An end cap at `z`: metal round the Bore and in a rim at the wall, a ring of
+## window (EndWindow) between, and its name on the rim at four places round it.
 func _add_cap(z: float, colour: Color, label: String, ink: Color) -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segments := 64
-	for i in segments:
-		var a0 := TAU * i / segments
-		var a1 := TAU * (i + 1) / segments
-		var i0 := Vector3(cos(a0), sin(a0), 0) * BORE_RADIUS
-		var o0 := Vector3(cos(a0), sin(a0), 0) * OUTER_RADIUS
-		var i1 := Vector3(cos(a1), sin(a1), 0) * BORE_RADIUS
-		var o1 := Vector3(cos(a1), sin(a1), 0) * OUTER_RADIUS
-		for v in [i0, o0, o1, i0, o1, i1]:
-			tool.add_vertex(v)
-	tool.generate_normals()
-	var cap := MeshInstance3D.new()
-	cap.mesh = tool.commit()
 	var material := _surface(colour)
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cap.material_override = material
-	cap.position.z = z
-	add_child(cap)
-	# Words on the cap, readable from inside the room, at four places round it.
+	for edge in [[BORE_RADIUS, WINDOW_INNER - EndWindow.FRAME_M], [WINDOW_OUTER + EndWindow.FRAME_M, OUTER_RADIUS]]:
+		var cap := MeshInstance3D.new()
+		cap.mesh = EndWindow.ring(edge[0], edge[1], 64)
+		cap.material_override = material
+		cap.position.z = z
+		add_child(cap)
+	var window := EndWindow.new()
+	window.sim = _sim
+	window.position.z = z
+	add_child(window)
+	window.build(WINDOW_INNER, WINDOW_OUTER)
+	_end_windows.append(window)
+	# Words on the rim, readable from inside the room, at four places round it,
+	# each upright to one standing nearer the Bore looking out at it. None is
+	# in the Cockpit's view ahead, which is all window.
 	var inward := 1.0 if z < 0.0 else -1.0
 	for i in 4:
 		var a := TAU * i / 4.0
@@ -1948,8 +2058,8 @@ func _add_cap(z: float, colour: Color, label: String, ink: Color) -> void:
 		text.text = label
 		text.modulate = ink
 		text.font_size = 96
-		text.pixel_size = 0.004
-		text.position = Vector3(cos(a), sin(a), 0) * 2.05 + Vector3(0, 0, z + inward * 0.01)
+		text.pixel_size = 0.0035
+		text.position = Vector3(cos(a), sin(a), 0) * LETTERING_RADIUS + Vector3(0, 0, z + inward * 0.01)
 		text.basis = Basis(Vector3.BACK, a - PI / 2.0)
 		if inward < 0.0:
 			text.basis = text.basis * Basis(Vector3.UP, PI)

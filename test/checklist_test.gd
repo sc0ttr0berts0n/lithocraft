@@ -720,6 +720,28 @@ func test_the_survey_goal_is_achieved_once_the_link_has_been_paid() -> void:
 	assert_bool(DiveTestKit.achieved(sim, &"survey_paid")).is_true()
 
 
+func test_started_below_the_survey_goal_waits_for_the_link_to_pay_for_the_survey_aboard() -> void:
+	# #205: started 20 m down, the goal was ticked at 10 s and not at 2 s. On
+	# its deed: the start puts the Column it passed aboard as survey, and the
+	# link pays for it within seconds of the dive's start.
+	var sim := Scenario.first_dive().start()
+	sim.start_below(20.0)
+	sim.advance(0.1)
+	assert_float(sim.unsold_value()).is_greater(0.0)
+	assert_bool(DiveTestKit.achieved(sim, &"survey_paid")).is_false()
+
+	var paid_at := -1.0
+	for i in 600:
+		sim.advance(1.0 / 60.0)
+		var achieved := DiveTestKit.achieved(sim, &"survey_paid")
+		if achieved and paid_at < 0.0:
+			paid_at = sim.dive_time()
+		# Never ahead of the pay.
+		assert_bool(achieved and sim.paid_this_dive() <= 0.0).is_false()
+
+	assert_float(paid_at).is_greater(0.0)
+
+
 func test_a_goal_once_achieved_stays_achieved() -> void:
 	# Granite at the top, sand under it: the goal is met at once, then left.
 	var sim := _first_dive_on(MediumLayout.layered([[0.0, Medium.granite()], [3.0, Medium.sand()]]))

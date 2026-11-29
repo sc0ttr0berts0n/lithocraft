@@ -6,12 +6,14 @@
 ## Beam's cone at its width (faint cyan, out to its reach), a running Sweep's
 ## progress (green: the spiral swept so far and its leading edge), the points
 ## (surface control's survey hollow and fainter than the vessel's own) and
-## the Inferred Boundaries, with the rock beyond each as the scan estimates
-## it (a band hatched for harder rock, stippled for softer) and surface
-## control's names for the rocks it expects; a strip under the views names
+## the Inferred Boundaries, with the rock between them coloured by the scan's
+## estimate of its density (#175, DensityPalette, the palette the moving map
+## shares) and surface control's names for the rocks it expects; the centre
+## dot on a colour (hover()) lists the rocks that density could be, likeliest
+## first at that depth (hover_lines()); a strip under the views names
 ## the Sweep's range and progress over the Beam's width, each on a line of
-## its own (tool_labels()); Navigation's status lines say what lies beyond
-## the Boundary ahead (rock_label()). No word on the display overlaps
+## its own (tool_labels()); Navigation's status lines give the density
+## beyond the Boundary ahead (rock_label()). No word on the display overlaps
 ## another, a scale's mark, the vessel's marker or the aim's (ScanLabels,
 ## label_boxes()).
 ## Aimed off the vessel's axis, the Beam's cone is drawn about its aim, with
@@ -48,7 +50,7 @@
 ## sweep_running(), sweep_range(),
 ## sweep_progress(), sweep_time_left(), sweep_from_angle(),
 ## sweep_reached_angle(), sweep_axis() and sweep_origin() for the Sweep;
-## rock_ahead(), rock_ahead_confidence() and expected_rocks() for the rock;
+## density_ahead(), candidate_rocks() and expected_rocks() for the rock;
 ## head_position(), heading()
 ## and heading_degrees() for the vessel; course_direction() for the Course;
 ## projected_path() for where this turn takes the vessel; target_regions()
@@ -159,31 +161,26 @@ const TARGET_RIM_ALPHA := 0.35
 ## rings of latitude and points round each.
 const TARGET_RINGS := 7
 const TARGET_ROUND := 16
-## The rock beyond each Inferred Boundary, as the scan estimates it against
-## the rock on the Head's side (BoundaryPatch.beyond()): a band this many
-## pixels deep, straight down or up the screen, on the far side of the patch
-## (a fixed depth on the screen, so it reads at every range and scale), hatched with strokes through it
-## where the rock beyond is harder and denser and stippled with dots where it
-## is softer and more porous, as a geological section draws hard rock and
-## sand; more marks the stronger the contrast (ROCK_MARKS, by ROCK_DEGREES),
-## none under ROCK_SAME. Drawn in the points' colours, white as the patch is
-## sure and the legend's grey as it is a guess, so it says nothing the
-## colour language keeps for cautions; a stroke seen end-on (the plan) is a
-## short slant of ROCK_TICK_PX, so it still differs from a dot. Told apart
-## where the screen is seen small (#151): each stroke slants across the band
-## (ROCK_SLANT, a share of its depth), and each mark of stipple is a cluster
-## of ROCK_CLUSTER dots spread through the band, so softer rock has as much
-## weight as harder; both are drawn over the points, which would hide dots.
+## The rock between Inferred Boundaries, coloured by the scan's estimate of
+## its density (#175, DensityPalette): each patch's rock above and below it
+## filled up or down the screen from its outline, halfway to the next patch
+## of its cell (BoundaryPatch.gap_above), or DENSITY_REACH_M with none, never
+## less than ROCK_BAND_PX deep on the screen (so it reads at every range and
+## scale) nor more than DENSITY_MOST_PX. Faint, under the points, as sure as
+## the patch and faded with its age; a side worked out across the surface
+## from the other (not sounded) the fainter by DENSITY_UNSOUNDED. Seen from
+## above (the plan) a patch's face is filled with the rock under it.
 const ROCK_BAND_PX := 16.0
-const ROCK_SAME := 0.05
-const ROCK_DEGREES: Array[float] = [0.15, 0.4]
-const ROCK_MARKS: Array[int] = [3, 5, 7]
-const ROCK_ALPHA := 0.8
-const ROCK_LEAST_ALPHA := 0.3
-const ROCK_TICK_PX := 6.0
-const ROCK_DOT_PX := 3.0
-const ROCK_SLANT := 0.6
-const ROCK_CLUSTER := 3
+const DENSITY_REACH_M := 40.0
+const DENSITY_MOST_PX := 120.0
+const DENSITY_ALPHA := 0.45
+const DENSITY_LEAST_ALPHA := 0.15
+const DENSITY_UNSOUNDED := 0.6
+## The colour the centre dot is on (hover()): outlined this wide, and its
+## card of the rocks it could be written this far from the dot.
+const HOVER_OUTLINE_PX := 2.0
+const HOVER_OFFSET_PX := 10.0
+const HOVER_FONT_SIZE := 14
 ## The plan and section pair, side by side at one scale: the metres the
 ## section shows under the vessel, where the vessel sits across both and down
 ## the section (shares; in the plan it is half way down), and the plan's
@@ -239,6 +236,12 @@ var _frames_to_projection := 0
 var _frames_to_redraw := 0
 ## Each pane's marks the words keep off, as last worked out (_draw_pane()).
 var _marks_kept: Array[Dictionary] = [{}, {}]
+## Where the centre dot is on the display (hover()), its pixels, or INF for
+## nowhere on it; and what lies under it as last worked out (rock_under()),
+## with what it was worked out for.
+var _hover := Vector2.INF
+var _hovered := {}
+var _hovered_for := []
 
 
 func _ready() -> void:
@@ -401,7 +404,38 @@ func over_labels() -> ScanLabels:
 			Vector2(8.0, strip + TOOL_LINE_PX)]
 	for i in texts.size():
 		labels.place(texts[i], [places[i]], colours[i], points)
+	_hover_card(labels)
 	return labels
+
+
+## The card of the rocks the colour under the centre dot could be
+## (hover_lines()), at HOVER_FONT_SIZE, beside the dot within the panes
+## (between the caption and the tools' strip): to its right where it fits,
+## else its left, else pushed in from the edge; below it where it fits, else
+## above, else pushed in. Its first line (the density) and the likeliest rock
+## white, the rest the legend's grey. It must show, so it goes over the scan.
+func _hover_card(labels: ScanLabels) -> void:
+	var lines := hover_lines()
+	if lines.is_empty():
+		return
+	var line_px := HOVER_FONT_SIZE + 3.0
+	var wide := 0.0
+	for line in lines:
+		wide = maxf(wide, labels.width(line, HOVER_FONT_SIZE))
+	var tall := line_px * lines.size()
+	var room := Rect2(2.0, CAPTION_PX + 2.0, size.x - 4.0, size.y - CAPTION_PX - TOOL_STRIP_PX - 4.0)
+	var x := _hover.x + HOVER_OFFSET_PX
+	if x + wide > room.end.x:
+		x = _hover.x - HOVER_OFFSET_PX - wide
+	var y := _hover.y + HOVER_OFFSET_PX
+	if y + tall > room.end.y:
+		y = _hover.y - HOVER_OFFSET_PX - tall
+	var corner := Vector2(clampf(x, room.position.x, maxf(room.end.x - wide, room.position.x)),
+			clampf(y, room.position.y, maxf(room.end.y - tall, room.position.y)))
+	for i in lines.size():
+		var colour := CERTAIN if i < 2 else DOUBTFUL
+		labels.place(lines[i], [corner + Vector2(0.0, line_px * i + HOVER_FONT_SIZE * ScanLabels.CAP_SHARE)],
+				colour, HOVER_FONT_SIZE, true)
 
 
 ## Every word on the display as laid out now, in the display's pixels
@@ -547,6 +581,11 @@ func _draw_pane(canvas: Control, index: int) -> void:
 	var kept: Dictionary = _marks_kept[index]
 	var fresh: bool = kept.is_empty() or kept.revision != _revision_shown or not _same_key(kept.key, key)
 	var drawn := _draw_scan(canvas, place, frame.heading_m, fresh)
+	var hovered := rock_under(_hover)
+	if not hovered.is_empty() and hovered.pane == index:
+		var ring: PackedVector2Array = hovered.polygon.duplicate()
+		ring.append(ring[0])
+		canvas.draw_polyline(ring, CERTAIN, HOVER_OUTLINE_PX)
 	var labels := _pane_labels(index, area, frame, drawn.points, drawn.outlines,
 			{} if fresh else kept.grid)
 	if fresh:
@@ -660,8 +699,8 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVe
 
 
 ## Where the scan's own marks lie in a pane this big, through its `place`:
-## each point it draws, and the edges of each Inferred Boundary and of the
-## band of rock beyond it, a few pixels apart. The pane's words keep off them
+## each point it draws, and the edges of each Inferred Boundary, a few
+## pixels apart. The pane's words keep off them
 ## (ScanLabels.avoid(); #173).
 func scan_marks(place: Callable, area: Vector2) -> PackedVector2Array:
 	return _point_places(place, area) + _boundary_marks(place, area)
@@ -679,17 +718,17 @@ func _point_places(place: Callable, area: Vector2) -> PackedVector2Array:
 	return places
 
 
-## Places along each Inferred Boundary drawn in a pane this big, and along
-## its band of rock beyond, a label's cell or two apart: along the longer of
+## Places along each Inferred Boundary drawn in a pane this big, a label's
+## cell or two apart (the density's colour behind is no mark: a word's
+## backdrop may lie on it): along the longer of
 ## the lines through the middles of its outline's opposite edges, which is
 ## the patch itself where it is seen side-on, as the scope and the section see
 ## a Boundary. `outlines` is each patch's four corners on the screen, as
 ## _draw_scan() has them; empty, they are worked out here.
 func _boundary_marks(place: Callable, area: Vector2, outlines: Array = []) -> PackedVector2Array:
 	var head := sim.head_position()
-	var within := Rect2(Vector2.ZERO, area).grow(ROCK_BAND_PX)
+	var within := Rect2(Vector2.ZERO, area).grow(POINT_PX.y)
 	var marks := PackedVector2Array()
-	var band := _rock_band(place)
 	var spacing := ScanLabels.DATA_CELL_PX * 2.0
 	for p in _patches.size():
 		var patch := _patches[p]
@@ -707,15 +746,9 @@ func _boundary_marks(place: Callable, area: Vector2, outlines: Array = []) -> Pa
 		var to: Vector2 = line[1]
 		if not Rect2(from, Vector2.ZERO).expand(to).intersects(within):
 			continue
-		var shift := band if patch.normal.dot(head - patch.centre) >= 0.0 else -band
-		var banded := rock_marks(patch.beyond(head)) > 0
 		var pieces := clampi(ceili(from.distance_to(to) / spacing), 1, 512)
 		for piece in pieces + 1:
-			var at := from.lerp(to, float(piece) / pieces)
-			marks.append(at)
-			# The band's far edge: no word is short enough to sit between.
-			if banded:
-				marks.append(at + shift)
+			marks.append(from.lerp(to, float(piece) / pieces))
 	return marks
 
 
@@ -723,9 +756,9 @@ func _boundary_marks(place: Callable, area: Vector2, outlines: Array = []) -> Pa
 ## metres, to the pane's pixels): the Inferred Boundaries, the points, the
 ## Course, the projected path and the vessel, in that order, so the vessel
 ## and what the crew has selected are never under the rock; the Beam's cone
-## and the Sweep's progress first, under everything; the rock beyond each
-## Boundary over the points, which would hide its dots, and the Sweep's
-## leading edge over that, so the points never bury it. The vessel's heading
+## and the Sweep's progress first, under everything, then the rock's density
+## colours (_density_areas()) with the one the centre dot is on outlined,
+## and the Sweep's leading edge over the points, so the points never bury it. The vessel's heading
 ## line is `heading_m` long. The words are the pane's own (_pane_labels()).
 ## Gives where it drew the points (`points`, as _point_places()) and each
 ## Boundary's corners (`outlines`), for the words to keep off.
@@ -735,16 +768,20 @@ func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M, collec
 	_draw_beam(canvas, place)
 	_draw_sweep(canvas, place)
 	_draw_targets(canvas, place)
-	var rock_band := _rock_band(place)
 	var outlines: Array[PackedVector2Array] = []
 	var sure: Array[float] = []
 	for patch in _patches:
-		var sureness := patch.confidence * exp(-sim.patch_age(patch) / FADE_S)
 		var corners := PackedVector2Array()
 		for corner in patch.corners():
 			corners.append(place.call(corner - head))
-		outlines.append(corners.duplicate())
-		sure.append(sureness)
+		outlines.append(corners)
+		sure.append(patch.confidence * exp(-sim.patch_age(patch) / FADE_S))
+	for rock in _density_areas(place, canvas.size, outlines):
+		canvas.draw_colored_polygon(rock.polygon, DensityPalette.colour(rock.density,
+				DENSITY_ALPHA * maxf(rock.sureness, DENSITY_LEAST_ALPHA)))
+	for p in _patches.size():
+		var sureness := sure[p]
+		var corners := outlines[p].duplicate()
 		if _face(corners) >= SURFACE_LEAST_FACE_PX:
 			canvas.draw_colored_polygon(corners, StationTheme.faded(SURFACE_COLOUR, SURFACE_MOST_ALPHA * sureness))
 		corners.append(corners[0])
@@ -772,8 +809,6 @@ func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M, collec
 		canvas.draw_rect(Rect2(at - Vector2(side, side) * 0.5, Vector2(side, side)), colour)
 	if not crosses.is_empty():
 		canvas.draw_multiline(crosses, StationTheme.faded(DOUBTFUL, SURVEY_ALPHA), 1.0)
-	for i in _patches.size():
-		_draw_rock_beyond(canvas, _patches[i], outlines[i], sure[i], rock_band)
 	_draw_sweep_edge(canvas, place)
 
 	var vessel: Vector2 = place.call(Vector3.ZERO)
@@ -1276,62 +1311,161 @@ func _dashes(canvas: Control, from: Vector2, to: Vector2, colour: Color) -> void
 				colour, 2.0)
 
 
-# --- The rock beyond a Boundary (#122) ----------------------------------------
-# What sound can know of the rock: harder or softer, denser or more porous,
-# never its name (DiveSimulation.rock_ahead(), BoundaryPatch.contrast). A
-# rock's name is written only as surface control's expectation, marked as
-# one, until the Column has shown it (DiveSimulation.expected_rocks()).
+# --- The rock's density (#175) -------------------------------------------------
+# What sound can know of the rock: how fast it carries sound, so how dense it
+# is, never its name (DiveSimulation.density_at()). The names a density
+# could be are surface knowledge, listed likeliest first where the centre
+# dot is on a colour (DiveSimulation.candidate_rocks()); a rock's own name is
+# written only as surface control's expectation, marked as one, until the
+# Column has shown it (DiveSimulation.expected_rocks()).
 
-## How strong a contrast is, 0 (much the same, or nothing said) to the
-## number of ROCK_DEGREES it passes, plus one.
-static func rock_degree(contrast: float) -> int:
-	if is_nan(contrast) or absf(contrast) < ROCK_SAME:
-		return 0
-	var degree := 1
-	for edge in ROCK_DEGREES:
-		if absf(contrast) >= edge:
-			degree += 1
-	return degree
-
-
-## The words for the rock beyond against the rock before, from its estimated
-## contrast: "MUCH HARDER, DENSER", "A LITTLE SOFTER, MORE POROUS", "MUCH THE
-## SAME"; "" when the scan says nothing of it.
-static func rock_words(contrast: float) -> String:
-	if is_nan(contrast):
-		return ""
-	var degree := rock_degree(contrast)
-	if degree == 0:
-		return "MUCH THE SAME"
-	return "%s%s" % [["A LITTLE ", "", "MUCH "][degree - 1],
-			"HARDER, DENSER" if contrast > 0.0 else "SOFTER, MORE POROUS"]
-
-
-## True when the band beyond a patch is hatched with strokes (harder,
-## denser rock), false when stippled with dots (softer, more porous) or not
-## drawn at all.
-static func rock_hatched(contrast: float) -> bool:
-	return rock_degree(contrast) > 0 and contrast > 0.0
-
-
-## How many marks the band beyond a patch of this contrast has: none for
-## much the same.
-static func rock_marks(contrast: float) -> int:
-	var degree := rock_degree(contrast)
-	return 0 if degree == 0 else ROCK_MARKS[degree - 1]
+## A density in words, the spread after it where there is one: "2.27 g/cm3
+## +-0.04".
+static func density_words(estimate: Vector3) -> String:
+	var spread := "" if is_nan(estimate.y) else " +-%.2f" % estimate.y
+	return "%.2f %s%s" % [estimate.x, DensityPalette.UNIT, spread]
 
 
 ## Navigation's status line for the rock beyond the Inferred Boundary ahead
-## (the Habitat shows it): "Beyond: MUCH HARDER, DENSER  64% sure", or that
-## the scan shows no Boundary ahead, or nothing of the rock beyond it. In the
-## same words as the bands drawn beyond every patch (rock_words()).
+## (the Habitat shows it), its density as the scan estimates it
+## (DiveSimulation.density_ahead()): "Density beyond: 2.72 g/cm3 +-0.05  64%
+## sure", the figure of the colour the display draws there; or that the scan
+## shows no Boundary ahead, or nothing of the rock beyond it.
 static func rock_label(of: DiveSimulation) -> String:
-	var contrast := of.rock_ahead()
-	if of.rock_ahead_confidence() <= 0.0:
-		return "Beyond: no Boundary ahead in the scan"
-	if is_nan(contrast):
-		return "Beyond the Boundary ahead: the scan cannot say"
-	return "Beyond: %s  %d%% sure" % [rock_words(contrast), roundi(of.rock_ahead_confidence() * 100.0)]
+	var ahead := of.density_ahead()
+	if is_nan(ahead.x):
+		if of.rock_ahead_confidence() <= 0.0:
+			return "Density beyond: no Boundary ahead in the scan"
+		return "Density beyond the Boundary ahead: the scan cannot say"
+	return "Density beyond: %s  %d%% sure" % [density_words(ahead), roundi(ahead.z * 100.0)]
+
+
+## Puts the centre dot at `at` on the display, its pixels (Vector2.INF for
+## nowhere on it): the colour under it is outlined and the rocks its density
+## could be listed beside it (hover_lines()).
+func hover(at: Vector2) -> void:
+	_hover = at
+
+
+## Where the centre dot is on the display (hover()), INF for nowhere.
+func hovered_at() -> Vector2:
+	return _hover
+
+
+## The rock coloured under `at` on the display (its pixels): {} for none,
+## else {pane, polygon (in the pane's pixels), density, spread (g/cm3),
+## depth (metres), candidates (DiveSimulation.candidate_rocks(), likeliest
+## first)}. Worked out again only when the place, the scan or where it lies
+## on the pane changes.
+func rock_under(at: Vector2) -> Dictionary:
+	if not at.is_finite() or sim == null:
+		return {}
+	_lay_out_panes()
+	for index in _panes.size():
+		var pane := _panes[index]
+		if not pane.visible or not Rect2(pane.position, pane.size).has_point(at):
+			continue
+		var frame := _frame(index, pane.size)
+		var key := _marks_key(frame.place, pane.size)
+		if _hovered_for.size() == 3 and _hovered_for[0] == at and _hovered_for[1] == _revision_shown \
+				and _same_key(_hovered_for[2], key):
+			return _hovered
+		_hovered_for = [at, _revision_shown, key]
+		_hovered = {}
+		var local := at - pane.position
+		var areas := _density_areas(frame.place, pane.size)
+		for i in range(areas.size() - 1, -1, -1):
+			var rock: Dictionary = areas[i]
+			if Geometry2D.is_point_in_polygon(local, rock.polygon):
+				_hovered = {pane = index, polygon = rock.polygon, density = rock.density,
+						spread = rock.spread, depth = rock.depth,
+						candidates = sim.candidate_rocks(rock.density, rock.spread, rock.depth)}
+				break
+		return _hovered
+	return {}
+
+
+## The card the centre dot on a colour shows (hover()): its density, as sure
+## as the scan is, and the depth it lies at, then each rock it could be with
+## the chance it is, likeliest first ("SANDSTONE 71%"); empty off the colours.
+func hover_lines() -> PackedStringArray:
+	var lines := PackedStringArray()
+	var rock := rock_under(_hover)
+	if rock.is_empty():
+		return lines
+	lines.append("%s at %d m" % [density_words(Vector3(rock.density, rock.spread, 0.0)), roundi(rock.depth)])
+	for candidate: Dictionary in rock.candidates:
+		lines.append("%s %d%%" % [String(candidate.name).to_upper(), roundi(candidate.share * 100.0)])
+	return lines
+
+
+## The rock between Inferred Boundaries in a pane this big through its
+## `place`, as the scan estimates its density (#175): for each side of each
+## patch with an estimate (BoundaryPatch.density_on()), {polygon (the pane's
+## pixels), density, spread (g/cm3), depth (metres, the middle of the rock
+## it covers), sureness (the patch's, faded with age, fainter for a side not
+## sounded)}, in drawing order. Each fills from the patch's outline up or down
+## the screen as far as the rock reaches (DENSITY_REACH_M, or halfway to the
+## next patch); seen from above, the face over the rock under it. Those wholly
+## off the pane are left out. `outlines` is each patch's corners on the pane,
+## as _draw_scan() has them; empty, they are worked out here.
+func _density_areas(place: Callable, area: Vector2, outlines: Array = []) -> Array[Dictionary]:
+	var head := sim.head_position()
+	var origin: Vector2 = place.call(Vector3.ZERO)
+	var up: Vector2 = (place.call(Vector3.UP * 10.0) as Vector2) - origin
+	var per_metre := up.length() / 10.0
+	var within := Rect2(Vector2.ZERO, area)
+	var areas: Array[Dictionary] = []
+	for p in _patches.size():
+		var patch := _patches[p]
+		var corners := PackedVector2Array()
+		if p < outlines.size():
+			corners = outlines[p]
+		else:
+			for corner in patch.corners():
+				corners.append(place.call(corner - head))
+		var sureness := patch.confidence * exp(-sim.patch_age(patch) / FADE_S)
+		for above: bool in [true, false]:
+			var estimate := patch.density_on(above)
+			if is_nan(estimate.x):
+				continue
+			var gap := patch.gap_above if above else patch.gap_below
+			var metres := DENSITY_REACH_M if is_inf(gap) else gap * 0.5
+			var polygon := _density_polygon(corners, up, per_metre * metres, above)
+			if polygon.size() < 3:
+				continue
+			var box := Rect2(polygon[0], Vector2.ZERO)
+			for corner in polygon:
+				box = box.expand(corner)
+			if not box.intersects(within):
+				continue
+			var sounded := patch.sounded_above if above else patch.sounded_below
+			areas.append({polygon = polygon, density = estimate.x, spread = estimate.y,
+					depth = -patch.centre.y + (-1.0 if above else 1.0) * metres * 0.5,
+					sureness = sureness * (1.0 if sounded else DENSITY_UNSOUNDED)})
+	return areas
+
+
+## The polygon a patch's rock on one side (`above` or below) fills on the
+## screen: its outline (`corners`) and the outline moved `reach_px` up the
+## screen's way up (`up`, a place 10 m up less the Head's), or down, at
+## least ROCK_BAND_PX and at most DENSITY_MOST_PX; seen from straight above,
+## where up has no length, the face itself for the rock below and nothing for
+## the rock above. Empty when there is nothing to fill.
+static func _density_polygon(corners: PackedVector2Array, up: Vector2, reach_px: float,
+		above: bool) -> PackedVector2Array:
+	if up.length() < 1.0:
+		if above or _face(corners) < SURFACE_LEAST_FACE_PX:
+			return PackedVector2Array()
+		return corners
+	var reach := up.normalized() * clampf(reach_px, ROCK_BAND_PX, DENSITY_MOST_PX) * (1.0 if above else -1.0)
+	var both := corners.duplicate()
+	for corner in corners:
+		both.append(corner + reach)
+	var hull := Geometry2D.convex_hull(both)
+	if hull.size() > 1 and hull[0] == hull[hull.size() - 1]:
+		hull.remove_at(hull.size() - 1)
+	return hull if hull.size() >= 3 else PackedVector2Array()
 
 
 ## Surface control's name for a rock it expects (one of
@@ -1346,55 +1480,11 @@ static func expected_label(expected: Dictionary, short := false) -> String:
 	return rock + ("?" if short else " EXPECTED")
 
 
-## The band beyond a patch on the screen: ROCK_BAND_PX the way straight down
-## goes through `place`, or nothing in the plan, which looks straight down.
+## Which way straight down goes on the screen through `place`, ROCK_BAND_PX
+## long, or nothing in the plan, which looks straight down.
 static func _rock_band(place: Callable) -> Vector2:
 	var down := (place.call(Vector3.DOWN * 10.0) as Vector2) - (place.call(Vector3.ZERO) as Vector2)
 	return Vector2.ZERO if down.length() < 1.0 else down.normalized() * ROCK_BAND_PX
-
-
-## The band of rock beyond one patch, on the side away from the Head: strokes
-## through it for harder rock, dots in it for softer (rock_hatched()), as
-## many as rock_marks(), spread along the patch's two diagonals (`corners`,
-## its four corners on the screen), as sure as the patch (`sureness`, faded
-## with age). `band` is rock_band() for this view.
-func _draw_rock_beyond(canvas: Control, patch: BoundaryPatch, corners: PackedVector2Array,
-		sureness: float, band: Vector2) -> void:
-	var head := sim.head_position()
-	var beyond := patch.beyond(head)
-	var marks := rock_marks(beyond)
-	if marks == 0:
-		return
-	var within := Rect2(Vector2.ZERO, canvas.size).grow(ROCK_BAND_PX + ROCK_TICK_PX)
-	if not (within.has_point(corners[0]) or within.has_point(corners[2])):
-		return
-	var shift := band if patch.normal.dot(head - patch.centre) >= 0.0 else -band
-	var end_on := shift.length() < ROCK_TICK_PX
-	var colour := DOUBTFUL.lerp(CERTAIN, sureness)
-	colour.a = ROCK_ALPHA * maxf(sureness, ROCK_LEAST_ALPHA)
-	var hatched := rock_hatched(beyond)
-	# Across the band: strokes slant this way, a cluster's dots spread both.
-	var across := Vector2(ROCK_DOT_PX, ROCK_DOT_PX) if end_on else shift.orthogonal().normalized() * ROCK_DOT_PX
-	var lines := PackedVector2Array()
-	for i in marks:
-		var along := (i + 0.5) / marks
-		var at: Vector2 = corners[0].lerp(corners[2], along) if i % 2 == 0 else corners[1].lerp(corners[3], along)
-		if hatched:
-			lines.append(at)
-			lines.append(at + (Vector2(ROCK_TICK_PX, -ROCK_TICK_PX) * 0.7 if end_on
-					else shift + across.normalized() * shift.length() * ROCK_SLANT))
-			continue
-		# A cluster of dots a mark, spread through the band and either side,
-		# so the stipple carries as much weight as a stroke and stays open where
-		# patches lie side by side.
-		for d in ROCK_CLUSTER:
-			# Staggered mark by mark, so the dots never line up into rows.
-			var share := (d + (0.25 if i % 2 == 0 else 0.75)) / ROCK_CLUSTER
-			var side := across * (1.0 if (i + d) % 2 == 0 else -1.0)
-			var dot := at + (Vector2(ROCK_TICK_PX * share, 0.0) + side * 0.5 if end_on else shift * share + side)
-			lines.append(dot)
-			lines.append(dot + Vector2(ROCK_DOT_PX, 0.0))
-	canvas.draw_multiline(lines, colour, 1.5 if hatched else ROCK_DOT_PX)
 
 
 ## Surface control's names for the rocks it expects, each at the right of

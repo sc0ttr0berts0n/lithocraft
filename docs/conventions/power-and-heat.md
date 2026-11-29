@@ -31,3 +31,6 @@ With the Head dark, `Heat.soak()` replaces `step()`: the hull settles toward `so
 longer reads as INF), so the clock and the death it predicts agree; change the soak or creep rule and the clock follows.
 New heat and hull behaviour goes here.
 The Thermal Station's setting (`_heat_split`) and its autopilot's rule stay on `DiveSimulation`, which hands the split in; while stranded the split is how hard the pumps run on the store (set to 0 at the stranding, since the pumps stop with the Head; Thermal's autopilot does not raise it).
+
+**The Drive's steering share** (#191): `PowerBudget._serve_drive()` serves the Drive's throttle at priority 2, but its steering's extra only from power the switched-on systems after it leave spare, so turning at full throttle no longer lights LOW POWER.
+`drive_supply()` is the most the Drive could draw at its throttle however hard it steered.

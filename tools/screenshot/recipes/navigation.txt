@@ -91,12 +91,11 @@ gliding, range left: --look Navigation --time 3 --do "1 plot_glide 300" --do "1 
 # Over at 150 m by 6 s: no bar; the Glide line back to "none plotted, scan shows ... m".
 out at idle: --look Navigation --time 8 --do "1 plot_glide 150" --do "1 start_glide"
 
-# The rock beyond a Boundary (#122). In every view the band on the far side of each Inferred Boundary from the
-# Head is hatched with strokes where the scan puts the rock beyond harder and denser, stippled with dots where
-# softer and more porous, white as the patch is sure and grey as it is a guess (end-on in the plan: short slants
-# against dots); the caption's row says it for the Boundary ahead, "BEYOND THE BOUNDARY AHEAD  MUCH HARDER,
-# DENSER  71% sure". Harder: the First dive 60 m above the sandstone, two pulses, halted at Quiet Ship (sure) or
-# under way at full power (unsure: greyer, less sure, as far off the truth as the guess). Softer: climbing in the
+# The rock between Boundaries by density (#175, once #122's hatched bands). In every view the rock either side
+# of each Inferred Boundary is filled in the density palette's colour for the density the scan estimates there,
+# halfway to the next Boundary or 40 m with none, fainter as the patch is unsure; the sixth status line says it
+# for the Boundary ahead, "Density beyond: 2.30 g/cm3 +-0.07  92% sure". Denser: the First dive 60 m above the sandstone, two pulses, halted at Quiet Ship (sure) or
+# under way at full power (unsure: fainter, less sure, as far off the truth as the guess). Less dense: climbing in the
 # sandstone toward the sand (debug_skip to the climb), two pulses. Surface control's names: in the rock under
 # each Boundary straight below the Head, "GRANITE EXPECTED NEAR 610 m" in grey; "SANDSTONE" in white once the
 # Column has shown it. The plan shows no names, having no depth.
@@ -125,7 +124,7 @@ world-up 3D, target before prospecting: --scenario "Prospecting drill" --look Na
 world-up 3D, target after prospecting: --scenario "Prospecting drill" --look Navigation --time 9 --do "0 debug_next_scan_view" --do "0 debug_next_scan_view" --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse"
 # A target's region beside the rock bands (#151): the Prospecting drill after prospecting, as above, seen in the
 # section, where the drill's one Boundary in reach (the granite's top, some 54 m behind the vessel and known only from
-# the survey) has its band beyond it, the faint grey stipple of softer rock, near the top of the pane, with GRANITE
+# the survey) has its rock beyond it filled faintly in the density palette, near the top of the pane, with GRANITE
 # under it, and the target's cyan region and TARGET A below; no word over another, the band or the vessel's marker.
 # No Scenario puts a scanned Boundary nearer a target than this.
 section, target beside the rock bands: --scenario "Prospecting drill" --look Navigation --time 9 --do "0 debug_next_scan_view" --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse"
@@ -146,3 +145,8 @@ beam strip, aimed narrow with countdown: --look Navigation --time 5 --do "0 set_
 # The Glide's heat reach (#172): a 300 m plot, well short of the heat reach; the Glide line shows the heat
 # reach and the scan's extent, and the scan view draws the reach as a cap line.
 Glide plotted short of its heat reach: --look Navigation --time 3 --do "1 plot_glide 300"
+
+# The density palette (#175) on the moving map: its key, a strip top right, and the sandstone filled below
+# the Boundary 70 m down, two pulses at Quiet Ship. (The hover card on the point cloud needs a captured mouse,
+# which the tool does not do.)
+moving map, density key and sandstone fill: --look Navigation --time 26 --do "0 start_below 70" --do "0 set_quiet_ship true" --do "20 pulse" --do "24 pulse"

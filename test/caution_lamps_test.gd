@@ -85,3 +85,36 @@ func test_the_reactors_hot_lamp_lights_only_while_the_hot_hulls_narrower_band_te
 	sim.set_power(0.0)
 	DiveTestKit.run(sim, 900.0)
 	assert_array(_lit(sim, DiveSimulation.STATION_REACTOR)).is_empty()
+
+
+# --- Comms (#191) and normal running ------------------------------------------
+
+func test_comms_lights_tunnel_sealing_before_the_seal_and_the_bore_station_has_no_such_lamp() -> void:
+	# Test values only: porous rock over rock dense enough to seal the tunnel.
+	var porous := Medium.new(&"porous", 1.0, 3.0, 0.3, 300.0, 1.0, {&"quartz": 1.0}, 0.5)
+	var dense := Medium.new(&"dense", 4.0, 3.0, 0.01, 300.0, 1.0, {&"feldspar": 1.0}, 0.5)
+	var sim := DiveSimulation.new(MediumLayout.layered([[0.0, porous], [30.0, dense]]))
+	sim.set_power(0.5)
+	assert_array(_labels(sim, DiveSimulation.STATION_BORE)).not_contains([CautionLamps.TUNNEL_SEALING])
+	assert_array(_labels(sim, DiveSimulation.STATION_COMMS)).contains([CautionLamps.TUNNEL_SEALING])
+	DiveTestKit.run_until(sim, &"boundary_crossed", 600.0, [], 0.25)
+	sim.advance(0.1)
+
+	assert_bool(sim.tunnel_sealed()).is_false()
+	assert_array(_lit(sim, DiveSimulation.STATION_COMMS)).contains([CautionLamps.TUNNEL_SEALING])
+
+
+func test_normal_running_at_full_power_lights_no_low_power_lamp_anywhere() -> void:
+	# The First dive at full throttle and full steering effort, turning onto a
+	# level Course: ordinary use, no shortage (#191).
+	var sim := Scenario.first_dive().start()
+	sim.set_power(1.0)
+	sim.set_steering_effort(1.0)
+	sim.set_course(90.0, 0.0)
+	for i in 240:
+		sim.advance(0.5)
+		for station in DiveSimulation.STATIONS:
+			for lamp in CautionLamps.of(sim, station):
+				if lamp.label == CautionLamps.LOW_POWER:
+					assert_bool(lamp.lit).override_failure_message(
+							"%s's LOW POWER lit in normal running" % station).is_false()

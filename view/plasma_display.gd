@@ -9,23 +9,28 @@
 ##               Reactor's controls tune, with a cyan bar down its edge), then
 ##               its two waves by name in their own colours with their
 ##               numbers: the WOBBLE (white: what is happening; STANDBY's is
-##               the WOBBLE GUESS, the scan's) and the COUNTER-WAVE (cyan:
-##               what the crew has selected), and the verdict in words.
+##               the WOBBLE GUESS, the scan's, which has no numbers) and the
+##               COUNTER-WAVE (cyan: what the crew has selected), and the
+##               verdict in words.
 ##   the waves   the Wobble and the Counter-wave drawn over one another.
-##               STANDBY's Wobble is the scan's guess, a sum of sines: the
-##               true Wobble a little off, and spurious sines that fade as the
-##               Boundary ahead is better scanned. Over the plot, where the
-##               lane's Wobble comes from and how sure the scan is.
+##               STANDBY's Wobble is the scan's guess, drawn as a fuzzy trace
+##               as wide as its spread: faint Wobbles the guess allows, each
+##               with the spurious sines, narrowing as the Boundary ahead is
+##               better scanned (#174). Over the plot, where the lane's Wobble
+##               comes from and whether the scan is sure of it.
 ##   the sum     the RESIDUAL, the two summed, drawn bold against the BAND, a
 ##               green strip about the middle line: white inside it, amber
 ##               once it reaches outside. Flat when the cancelling is perfect,
 ##               a wave of one size when the amplitude is off, one that swells
 ##               and fades when the frequency is off.
 ##
-## STANDBY's Residual is PREDICTED: its number is the Counter-wave against the
-## guess's true part, and the plus-or-minus beside it is the scan's spurious
-## sines, which stay in the line drawn as a ripple no tuning removes. So a
-## poor scan cannot draw a flat line, and the verdict does not call it safe.
+## STANDBY's Residual is PREDICTED, as odds: the Residuals the Counter-wave
+## would leave of each Wobble drawn, a fan against the Band (amber where one
+## leaves it), and over it the odds that the Residual stays inside
+## (DiveSimulation.standby_odds()). The guess prints no frequency or
+## amplitude, and the lane says BAND only once the guess is sure, so the
+## screen never gives the answer away: tuning is matching the trace and
+## narrowing the fan.
 ##
 ## Under the lanes: the Boundary countdown with its plus-or-minus and a track
 ## the Boundary comes down toward NOW, opening out as it nears, with the span
@@ -84,6 +89,9 @@ const _GAP_PX := 10.0
 ## The share of the plots' width the waves plot takes; the Residual's has
 ## the rest.
 const _WAVES_SHARE := 0.4
+## How strongly each line of STANDBY's spread is drawn: faint, so where they
+## crowd together reads brightest.
+const _FAINT := 0.4
 
 var sim: DiveSimulation
 
@@ -104,7 +112,8 @@ var _pace := ScreenPace.new()
 
 # --- What it reads, as words --------------------------------------------------
 
-## A wave's frequency and amplitude, or a dash for one there is no scan of.
+## A wave's frequency and amplitude, or a dash for one there is no scan of:
+## for a Counter-wave, never for the scan's guess.
 static func wave_text(frequency: float, amplitude: float) -> String:
 	if is_nan(frequency):
 		return "—"
@@ -119,31 +128,28 @@ static func residual_text(residual: float) -> String:
 	return "RESIDUAL %.2f" % residual
 
 
-## STANDBY's predicted Residual over its plot: the Counter-wave against the
-## guess's true part, plus or minus the scan's spurious sines (`spurious`,
-## their amplitudes summed), which the line drawn keeps as a ripple. A dash
-## with no scan (NAN).
-static func predicted_text(residual: float, spurious: float) -> String:
-	if is_nan(residual):
+## STANDBY's predicted Residual over its plot, as the odds (0 to 1) that it
+## stays inside the Band against the rocks the guess allows; a dash with no
+## scan (NAN). It names no Band: the plot beside it shows one.
+static func predicted_text(odds: float) -> String:
+	if is_nan(odds):
 		return "PREDICTED —"
-	if roundi(spurious * 100.0) == 0:
-		return "PREDICTED %.2f" % residual
-	return "PREDICTED %.2f ±%.2f" % [residual, spurious]
+	return "PREDICTED %d%% IN" % roundi(odds * 100.0)
 
 
-## How sure the scan is of its guess of the Wobble ahead (`confidence`, 0 to
-## 1), or that there is no scan (a NAN frequency).
-static func sure_text(frequency: float, confidence: float) -> String:
+## Whether the scan is `sure` of its guess of the Wobble ahead, or that there
+## is no scan (a NAN frequency). Its width on the screen says how sure.
+static func sure_text(frequency: float, sure: bool) -> String:
 	if is_nan(frequency):
 		return "NO SCAN AHEAD"
-	return "GUESS SURE %d%%" % roundi(confidence * 100.0)
+	return "GUESS SURE" if sure else "GUESS UNSURE"
 
 
 ## A lane's verdict as [words, meaning]: whether its Residual at its fullest
 ## is inside the Band. A `predicted` one (STANDBY's) is only as true as the
-## scan: with no scan (NAN) there is none, and while the scan's spurious
-## sines could take it outside the Band it is not called inside.
-static func verdict(residual: float, band: float, spurious: float, predicted: bool) -> Array:
+## scan: with no scan (NAN) there is none, and until the guess is `sure` it
+## names no Band and asks for pulses, the odds over the plot standing alone.
+static func verdict(residual: float, band: float, sure: bool, predicted: bool) -> Array:
 	if not predicted and is_nan(residual):
 		return ["NO WOBBLE ON THE PLASMA", StationTheme.LEGEND]
 	if not predicted:
@@ -151,10 +157,10 @@ static func verdict(residual: float, band: float, spurious: float, predicted: bo
 				else ["RESIDUAL INSIDE THE BAND", StationTheme.NOW]
 	if is_nan(residual):
 		return ["NO SCAN: NO PREDICTION", StationTheme.LEGEND]
+	if not sure:
+		return ["PULSE TO FIRM THE GUESS", StationTheme.LEGEND]
 	if residual > band:
 		return ["PREDICTED OUT OF THE BAND", StationTheme.CAUTION]
-	if residual + spurious > band:
-		return ["IN BAND IF THE SCAN IS RIGHT", StationTheme.NOW]
 	return ["PREDICTED INSIDE THE BAND", StationTheme.NOW]
 
 
@@ -252,9 +258,32 @@ func band_edges(channel: StringName) -> Vector2:
 
 
 ## A channel's Residual as it is drawn, oldest to newest; empty when the
-## simulation has none to give (STANDBY with no scan).
+## simulation has none to give, and on STANDBY, which draws its spread
+## instead (residual_fan()).
 func residual_points(channel: StringName) -> PackedVector2Array:
+	if channel == DiveSimulation.CHANNEL_STANDBY:
+		return PackedVector2Array()
 	return _line(residual_plot(channel), _waves(channel).residual, RESIDUAL_SCALE)
+
+
+## STANDBY's predicted Residuals as they are drawn, one line for each Wobble
+## the guess allows that is drawn (DiveSimulation.waves() `residuals`),
+## oldest to newest; empty on ACTIVE and with no scan.
+func residual_fan(channel: StringName) -> Array[PackedVector2Array]:
+	var fan: Array[PackedVector2Array] = []
+	for values: PackedFloat64Array in _waves(channel).residuals:
+		fan.append(_line(residual_plot(channel), values, RESIDUAL_SCALE))
+	return fan
+
+
+## STANDBY's guess as it is drawn: one line for each Wobble it allows that is
+## drawn, together a trace as wide as its spread; empty on ACTIVE and with no
+## scan.
+func guess_trace(channel: StringName) -> Array[PackedVector2Array]:
+	var lines: Array[PackedVector2Array] = []
+	for values: PackedFloat64Array in _waves(channel).guesses:
+		lines.append(_line(waves_plot(channel), values, WAVE_SCALE))
+	return lines
 
 
 ## The words on a channel's lane that are showing.
@@ -429,27 +458,30 @@ func _write() -> void:
 		var standby := channel == DiveSimulation.CHANNEL_STANDBY
 		var selected := sim.selected_channel() == channel
 		var residual := sim.residual(channel)
-		var spurious := sim.wobble_ahead_spurious() if standby else 0.0
+		var sure := standby and sim.wobble_ahead_sure()
+		var odds := sim.standby_odds() if standby else NAN
 		_mean(writing.name, StationTheme.SELECTED if selected else StationTheme.NOW)
 		writing.tuning.visible = selected
 		_mean(writing.tuning, StationTheme.SELECTED)
 		writing.wobble.text = "WOBBLE GUESS" if standby else "WOBBLE"
-		writing.wobble_numbers.text = wave_text(sim.wobble_ahead_frequency(),
-				sim.wobble_ahead_amplitude()) if standby else ""
+		writing.wobble_numbers.text = ""  # The guess is drawn, never printed.
 		_mean(writing.counter, StationTheme.SELECTED)
 		writing.counter_numbers.text = wave_text(sim.counter_wave_frequency(channel),
 				sim.counter_wave_amplitude(channel))
 		_mean(writing.counter_numbers, StationTheme.SELECTED)
-		var said := verdict(residual, band, spurious, standby)
+		var said := verdict(residual, band, sure, standby)
 		writing.verdict.text = said[0]
 		_mean(writing.verdict, said[1])
 		if standby:
-			writing.source.text = sure_text(sim.wobble_ahead_frequency(), sim.wobble_ahead_confidence())
+			writing.source.text = sure_text(sim.wobble_ahead_frequency(), sure)
 		else:
 			writing.source.text = "ON THE HEAD NOW"
 		_mean(writing.source, StationTheme.LEGEND)
-		writing.residual.text = predicted_text(residual, spurious) if standby else residual_text(residual)
-		_mean(writing.residual, StationTheme.CAUTION if _outside(residual, band) else StationTheme.NOW)
+		writing.residual.text = predicted_text(odds) if standby else residual_text(residual)
+		var doubtful := odds < 0.5 if standby else _outside(residual, band)
+		_mean(writing.residual, StationTheme.CAUTION if doubtful else StationTheme.NOW)
+		# STANDBY names the Band only once its guess is sure.
+		writing.band.visible = sure or not standby
 		_mean(writing.band, StationTheme.ENGAGED)
 
 
@@ -552,7 +584,14 @@ func _draw_lane(index: int) -> void:
 	var traced := _waves(channel)
 	var waves := waves_plot(channel)
 	_draw_plot(waves)
-	_draw_wave(_line(waves, traced.wobble, WAVE_SCALE), StationTheme.NOW_COLOUR, 2.0)
+	var standby := channel == DiveSimulation.CHANNEL_STANDBY
+	var lines := traced.guesses as Array
+	if lines.is_empty():
+		# ACTIVE's Wobble, felt; STANDBY's with no scan, the spurious sines alone.
+		_draw_wave(_line(waves, traced.wobble, WAVE_SCALE), StationTheme.NOW_COLOUR, 2.0)
+	for values: PackedFloat64Array in lines:
+		# The guess, fuzzy: each Wobble it allows, faint, as wide as its spread.
+		_draw_wave(_line(waves, values, WAVE_SCALE), StationTheme.faded(StationTheme.NOW_COLOUR, _FAINT), 2.0)
 	_draw_wave(_line(waves, traced.counter, WAVE_SCALE), StationTheme.SELECTED_COLOUR, 2.0)
 
 	var sum := residual_plot(channel)
@@ -569,6 +608,14 @@ func _draw_lane(index: int) -> void:
 			var widest := value_y(sum, sign * sim.band_widest(), RESIDUAL_SCALE)
 			draw_dashed_line(Vector2(sum.position.x, widest), Vector2(sum.end.x, widest),
 					StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.45), 1.0, 6.0)
+	if standby:
+		# The Residuals the rocks the guess allows would leave: a fan against
+		# the Band, amber for each that leaves it.
+		var fan := traced.residuals as Array
+		for i in fan.size():
+			var colour := StationTheme.NOW_COLOUR if traced.inside[i] else StationTheme.CAUTION_COLOUR
+			_draw_wave(_line(sum, fan[i], RESIDUAL_SCALE), StationTheme.faded(colour, _FAINT), 2.5)
+		return
 	var residual := sim.residual(channel)
 	_draw_wave(_line(sum, traced.residual, RESIDUAL_SCALE), StationTheme.CAUTION_COLOUR if _outside(residual, sim.band())
 			else StationTheme.NOW_COLOUR, 3.5)

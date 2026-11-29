@@ -57,6 +57,11 @@ const TUNNEL_GLASS := Tunnel.GLASS
 const TUNNEL_ROUGH := Tunnel.ROUGH
 const TUNNEL_SEALED := Tunnel.SEALED
 
+## The link's mode (link_mode()): light up the open tunnel, or sound through
+## the rock once it is sealed. The tunnel's physics, never the crew's choice.
+const LINK_LIGHT := Tunnel.LINK_LIGHT
+const LINK_SOUND := Tunnel.LINK_SOUND
+
 ## Earth's surface gravity, m/s^2.
 const _GRAVITY := 9.81
 
@@ -93,8 +98,11 @@ const STATION_DRIVE := &"drive"
 const STATION_THERMAL := &"thermal"
 const STATION_NAVIGATION := &"navigation"
 const STATION_BORE := &"bore"
+## The link to the surface (#191): the transmission, which record goes first,
+## the link stopped or started, its mode and surface control's messages.
+const STATION_COMMS := &"comms"
 const STATIONS: Array[StringName] = [STATION_REACTOR, STATION_DRIVE, STATION_THERMAL,
-		STATION_NAVIGATION, STATION_BORE]
+		STATION_NAVIGATION, STATION_BORE, STATION_COMMS]
 ## Share of the heat split Thermal's autopilot moves into the Column per
 ## second while the hull warns: its steadying rule, slow on purpose so a
 ## sudden heat outruns it. Tuned for play (ADR 0001).
@@ -146,6 +154,14 @@ const GLIDE_IDLE := Glide.IDLE
 ## Fixed seed of each Glide's push, so a dive flown the same is pushed the
 ## same; each Glide of a dive is pushed differently. Not tuned for play.
 const _GLIDE_PUSH_SEED := 53
+## Fixed seed of the way the guess of the rock round the vessel errs as pulses
+## at a Glide's idle firm it (_firm_held_guess()), the same pulse after pulse
+## at one idle. Not tuned for play.
+const _IDLE_GUESS_SEED := 71
+## How many times coarser waves() draws the guess's spread than its own waves:
+## faint lines, ten of them a frame on the Reactor's screen (the cost budget).
+## Not tuned for play.
+const _SPREAD_COARSER := 3
 ## A Glide's line this far off straight up or down (the horizontal part of
 ## its unit direction) has a heading of its own that the push may turn; nearer
 ## vertical the heading stays the line's. Not tuned for play.
@@ -160,6 +176,13 @@ const SWEEP_RANGES: Array[float] = Sweep.RANGES
 ## The pieces start_below() moves the Head in, metres: short enough that no
 ## piece crosses two Boundaries. Not tuned for play.
 const _START_PIECE_M := 1.0
+## The density beyond the Boundary ahead (density_ahead()) is read this many
+## metres past it, clear of the scatter about the surface; and worked out
+## again once the Head has moved this far or turned this many degrees, else
+## kept. Not tuned for play: a metre is well inside what the scan resolves.
+const _DENSITY_PAST_M := 3.0
+const _DENSITY_AHEAD_STEP_M := 1.0
+const _DENSITY_AHEAD_TURN_DEG := 1.0
 ## What a new dive keeps; every other variable starts over as a fresh dive.
 ## The world (the layout), what was paid for, and events not yet taken.
 const _KEPT_BETWEEN_DIVES: Array[StringName] = [&"_layout", &"_events",
@@ -236,6 +259,13 @@ var _plasma: Plasma
 ## Navigation's scan: the point cloud, surface control's survey, the Inferred
 ## Boundaries and the targets' regions (sim/scan.gd).
 var _scan := Scan.new()
+## The density beyond the Boundary ahead as last worked out (density_ahead()),
+## and the scan's revision, the Head's place and its direction it was worked
+## out for.
+var _density_ahead := Vector3(NAN, NAN, 0.0)
+var _density_ahead_revision := -1
+var _density_ahead_from := Vector3.ZERO
+var _density_ahead_facing := Vector3.ZERO
 ## Seconds simulated this dive, stranded time included: what a point's age is
 ## counted from.
 var _dive_time := 0.0
@@ -484,22 +514,22 @@ func halt_drive() -> void:
 	_power = 0.0
 
 
-## Bore Station: which waiting survey data goes up the link first, one of the
+## Comms: which waiting survey data goes up the link first, one of the
 ## UPLOAD_* priorities. Anything else is ignored. A transmission set aside
 ## part-way up keeps what it has sent.
 func set_upload_priority(priority: StringName) -> void:
 	if SurveyLink.is_priority(priority):
-		_disengage_on_command(STATION_BORE)
+		_disengage_on_command(STATION_COMMS)
 		_link.set_priority(priority)
 
 
-## Bore Station: whether the link sends the survey aboard up to the surface.
+## Comms: whether the link sends the survey aboard up to the surface.
 ## On at the start of a dive. Stopping it cuts the link: the transmission in
 ## flight is lost, paid nothing, and goes again from its start. While stranded
 ## the link runs on the emergency store, so stopping it keeps the store for a
 ## relight.
 func set_uploading(on: bool) -> void:
-	_disengage_on_command(STATION_BORE)
+	_disengage_on_command(STATION_COMMS)
 	_link.set_uploading(on)
 
 
@@ -646,14 +676,14 @@ func set_attended(station: StringName, attended: bool) -> void:
 ## Reactor tunes ACTIVE's Counter-wave toward the Wobble, slowly; Thermal
 ## slowly sends heat into the Column while the hull warns; the Drive follows
 ## the Course (ending any override) at slow, safe power, steering gently, and
-## backs its power off to the grip limit while it slips. Navigation's and the
-## Bore Station's have no rule yet. Off, a Station holds its setting and does
+## backs its power off to the grip limit while it slips. Navigation's, the
+## Bore Station's and Comms' have no rule yet. Off, a Station holds its setting and does
 ## nothing more; its calls still come. Any crew command at a Station that
 ## changes its setting or acts (a Shift, a relight) disengages its autopilot;
 ## taking a reading (a pulse, observing a feature) does not. Every autopilot starts off each dive.
 ## Disengaging raises &"autopilot_off".
 func set_autopilot(station: StringName, engaged: bool) -> void:
-	if not station in STATIONS or (station != STATION_BORE and _off_the_crew()):
+	if not station in STATIONS or (not station in [STATION_BORE, STATION_COMMS] and _off_the_crew()):
 		return
 	if not engaged:
 		_disengage(station, AUTOPILOT_OFF_BY_SWITCH)
@@ -966,8 +996,8 @@ func _start_self_destruct() -> void:
 
 
 ## True while self-destruct has the Stations: a Station's command returns
-## early on it (the Bore Station's stay the crew's, so the link can still
-## send). The one guard for that rule.
+## early on it (the Bore Station's and Comms' stay the crew's, so the link
+## can still send). The one guard for that rule.
 func _off_the_crew() -> bool:
 	return _self_destructing
 
@@ -1105,6 +1135,24 @@ func debug_detune() -> StringName:
 	return &""
 
 
+## Debug: the stranded Lithocraft's plasma is relit now, by the relight's own
+## path, whatever its chance: the store pays the pulse and the plasma lights,
+## as a lucky relight's does (it cannot light a Head worn through, whose chance
+## is none). Refused unless stranded, or when the store cannot pay the pulse.
+## Raises &"relight_result".
+func debug_relight() -> StringName:
+	if _debug_dive_over():
+		return &"dive_over"
+	if not stranded():
+		return &"not_stranded"
+	if emergency_store() < relight_cost():
+		return &"store_empty"
+	_try_relight(DebugCommands.SURE_ROLL)
+	if not stranded():
+		_update_calls()
+	return &""
+
+
 ## Debug: the Head jumps along the way it points to just past where its line
 ## meets the next Boundary ahead, as if it had cut there
 ## in no time: the Column it passed is recorded, its features found, the
@@ -1238,6 +1286,7 @@ func _step(dt: float) -> void:
 		_scan.ask_pulse(true)
 	if _scan.take_pending_pulse():
 		_send_pulse()
+		_firm_held_guess()
 		_look_ahead()
 	_listen_to_sweep(dt)
 	_steady_autopilots(dt)
@@ -1341,6 +1390,7 @@ func _glided(place_before: Vector3, travelled: float) -> void:
 	for entry in _layout.features_between(-place_before.y, depth()):
 		_survey.pass_unseen(entry[1])  # Melted with the Column, never seen.
 	_distance += travelled
+	_end_assays_at_tail(_distance)  # The Column already in the Bore still slides out.
 	_survey.begin_at(_distance)  # The survey begins again where the Glide ends.
 	_glide.moved(_distance)
 	_remember_path()
@@ -1445,7 +1495,8 @@ func call_urgency(station: StringName) -> float:
 ## &"plasma_lost", &"stranded", &"head_at_idle" (Reactor); &"heat_warning",
 ## &"starved" (Thermal); &"starved" (Navigation); &"off_glide_line" (a Glide
 ## off its line, wearing the Head and hull), &"glide_ending" (Drive);
-## &"tunnel_about_to_seal", &"feature_in_column" (Bore). &"" when not calling.
+## &"feature_in_column" (Bore); &"tunnel_about_to_seal" (Comms: the link's
+## mode is about to change from light to sound). &"" when not calling.
 func call_reason(station: StringName) -> StringName:
 	return _calls.reason(station)
 
@@ -1903,9 +1954,17 @@ func residual_wave(channel: StringName, seconds: float) -> float:
 ## `steps` + 1 moments evenly from `span_s` seconds ago to now, oldest first,
 ## {wobble, counter, residual}, each a PackedFloat64Array of what
 ## wobble_wave(), counter_wave() and residual_wave() give at that moment
-## (residual all NAN with no scan of the Boundary ahead). The Wobble and the
-## scan's guess are looked up once, so a call costs `steps` moments of a few
-## sines each (and the guess's spurious sines on STANDBY), however long the
+## (residual all NAN with no scan of the Boundary ahead). STANDBY's also
+## gives the guess's spread (#174), each an Array of PackedFloat64Array, one
+## for each of a few of the Wobbles the guess allows (WobbleGuess.drawn()):
+## `guesses`, each that Wobble with the spurious sines, in step with the
+## guess's true component now, so together they draw a trace as wide as the
+## spread; `residuals`, the Residual STANDBY's Counter-wave would leave of
+## each, locked to it as it would be once swapped in; and `inside`, whether
+## each stays inside the Band. Faint lines, so coarser: `steps` / 3 + 1
+## moments over the same span. Empty on ACTIVE, and with no scan. The Wobble
+## and the scan's guess are looked up once, so a call costs `steps` moments of
+## a few sines each (and the guess's sines on STANDBY), however long the
 ## dive.
 func waves(channel: StringName, span_s: float, steps: int) -> Dictionary:
 	var wobble := _felt_wobble()
@@ -1925,7 +1984,46 @@ func waves(channel: StringName, span_s: float, steps: int) -> Dictionary:
 		wobbles[i] = wave
 		counters[i] = counter
 		residuals[i] = NAN if is_nan(against.x) else wave + counter
-	return {wobble = wobbles, counter = counters, residual = residuals}
+	var spread := _spread_waves(guess, span_s, maxi(steps / _SPREAD_COARSER, 1) + 1) if channel == CHANNEL_STANDBY \
+			else {guesses = [], residuals = [], inside = []}
+	return {wobble = wobbles, counter = counters, residual = residuals,
+			guesses = spread.guesses, residuals = spread.residuals, inside = spread.inside}
+
+
+## waves()'s spread of STANDBY's guess, at `count` moments from `span_s`
+## seconds ago to now: {guesses, residuals, inside}.
+func _spread_waves(guess: WobbleGuess, span_s: float, count: int) -> Dictionary:
+	var guesses := []
+	var residuals := []
+	var inside := []
+	var allowed := guess.drawn()
+	if allowed.is_empty():
+		return {guesses = guesses, residuals = residuals, inside = inside}
+	var moments := PackedFloat64Array()
+	var spurious := PackedFloat64Array()
+	moments.resize(count)
+	spurious.resize(count)
+	for i in count:
+		moments[i] = -span_s * (1.0 - float(i) / (count - 1))
+		spurious[i] = guess.spurious_wave(_plasma.clock(moments[i]))
+	# In step with the true component now: each allowed Wobble's phase is the
+	# guess's at this moment, drifting off it into the past.
+	var now := _plasma.clock(0.0) * guess.wobble.x
+	var counter := _plasma.counter_wave(CHANNEL_STANDBY)
+	for wobble in allowed:
+		var traced := PackedFloat64Array()
+		var left := PackedFloat64Array()
+		traced.resize(count)
+		left.resize(count)
+		for i in count:
+			var seconds := moments[i]
+			traced[i] = wobble.y * sin(TAU * (now + wobble.x * seconds)) + spurious[i]
+			left[i] = _plasma.wobble_wave(wobble, seconds) \
+					+ _plasma.counter_wave_against(CHANNEL_STANDBY, wobble, seconds)
+		guesses.append(traced)
+		residuals.append(left)
+		inside.append(Plasma.residual_reach(counter, wobble) <= band())
+	return {guesses = guesses, residuals = residuals, inside = inside}
 
 
 ## wobble_wave(), given the Wobble now and the scan's guess.
@@ -2102,6 +2200,52 @@ func rock_ahead() -> float:
 ## confidence of the Inferred Boundary ahead, 0 with none.
 func rock_ahead_confidence() -> float:
 	return _look.sighting_confidence()
+
+
+## The scan's estimate of the rock's density at `place` (the world frame, as
+## head_position()), #175: Vector3(density g/cm3, spread g/cm3, how sure the
+## Inferred Boundaries it comes from are), from the points alone, never the
+## layout (BoundaryFit.density_at()). Each layer's sound speed is worked out
+## from its echoes' times (the Dix interval velocity), its density from that
+## speed (Gardner's rule); the rock beyond the furthest Boundary heard from
+## the echo's contrast. Denser rock reads denser, and the estimate sharpens
+## (its spread narrows, its error falls) as the pulses are cleaner. NAN in the
+## first two and 0 where the scan shows nothing. Its cost is a pass over the
+## Inferred Boundaries.
+func density_at(place: Vector3) -> Vector3:
+	return BoundaryFit.density_at(_scan.inferred(), place)
+
+
+## The scan's estimate of the density of the rock beyond the Inferred
+## Boundary ahead along the Head's direction, as density_at() gives it a few
+## metres past that Boundary; NAN in the first two and 0 with no Boundary ahead
+## or nothing said of the rock beyond. Worked out again only when the scan
+## changes or the Head has moved a metre or turned, so a screen may ask it
+## every frame.
+func density_ahead() -> Vector3:
+	var head := head_position()
+	if _density_ahead_revision == _scan.revision() \
+			and head.distance_to(_density_ahead_from) < _DENSITY_AHEAD_STEP_M \
+			and _direction.dot(_density_ahead_facing) > cos(deg_to_rad(_DENSITY_AHEAD_TURN_DEG)):
+		return _density_ahead
+	_density_ahead_revision = _scan.revision()
+	_density_ahead_from = head
+	_density_ahead_facing = _direction
+	var patches := _scan.inferred()
+	var ahead := BoundaryFit.ahead(patches, head, _direction)
+	_density_ahead = Vector3(NAN, NAN, 0.0) if is_inf(ahead.x) \
+			else BoundaryFit.density_at(patches, head + _direction * (ahead.x + _DENSITY_PAST_M))
+	return _density_ahead
+
+
+## The rocks a density could be, likeliest first, as surface knowledge of an
+## Earth desert's ground has them (RockCatalogue.likeliest()): for `density`
+## g/cm3, as sure as `spread` g/cm3, at `depth` metres, each {name, share},
+## the share the chance it is that rock. The scan never names a rock; this
+## orders the names a density allows, so the crew can prospect by colour.
+## Empty for no density. A handful of sums: no state.
+func candidate_rocks(density: float, spread: float, depth: float) -> Array[Dictionary]:
+	return RockCatalogue.likeliest(density, spread, depth)
 
 
 ## The Beam's width, one of BEAM_WIDTHS (BEAM_MIDDLE when a dive starts).
@@ -2618,9 +2762,24 @@ func observing_alongside() -> bool:
 	return _survey.alongside(_distance)
 
 
+## The Bore Station's assay of the feature locked on to (#193): how sure its
+## reading is, its element lines so far, whether the spot is firing (the crew
+## alongside) and how long until the feature reaches the Tail. Null with none
+## locked on to. A snapshot. O(1).
+func assay() -> Assay:
+	var id := _survey.observed()
+	if id < 0:
+		return null
+	var feature: ColumnFeature = _survey.features()[id]
+	var to_tail := _VESSEL_LENGTH_M - (_distance - feature.at)
+	var seconds := to_tail / _speed if _speed > 0.0 else INF
+	return Assay.new(feature, _survey.alongside(_distance), maxf(seconds, 0.0))
+
+
 ## What the survey recorded so far is worth, aboard or already up: every
-## completed stretch's SurveyStretch.value(), plus the worth of every feature
-## recorded in full. A feature only part recorded adds nothing. What is
+## completed stretch's SurveyStretch.value(), plus the record of every feature
+## whose assay has ended, by how sure it was. An assay still going adds
+## nothing until it ends. What is
 ## actually paid is paid(), for data that has reached the surface.
 func survey_value() -> float:
 	return _survey.value()
@@ -2628,6 +2787,10 @@ func survey_value() -> float:
 
 ## Events raised since the last call, oldest first, then forgotten. Each is a
 ## Dictionary with a `type` StringName and its own fields:
+##   &"assay_ended" {id, kind, sureness, complete, worth}: the Bore Station's
+##       assay of a feature ended (#193), read in full (`complete`) or with
+##       what was read once it was out through the Tail (or sold at the
+##       surface); its record, worth `worth`, joins the data aboard.
 ##   &"tunnel_sealed" {distance}: the melt has filled the tunnel behind the
 ##       Tail; the link to the surface is now the slow one.
 ##   &"boundary_approaching", &"boundary_crossed",
@@ -2933,6 +3096,13 @@ func transmission_paused() -> bool:
 	return not power_switched_on(PowerBudget.COMMS) and not stranded()
 
 
+## The link's mode now: LINK_LIGHT up the open tunnel, LINK_SOUND through the
+## rock once the melt has sealed it. Shown at Comms, never chosen; Comms'
+## &"tunnel_about_to_seal" call warns before it changes. O(1).
+func link_mode() -> StringName:
+	return _tunnel.link_mode()
+
+
 ## How fast the link could carry, in metres of survey per second, whether or
 ## not it is sending: light up the open tunnel, a trickle of sound through
 ## sealed rock. Surface control's messages come down at this rate.
@@ -3014,6 +3184,35 @@ func wobble_ahead_confidence() -> float:
 ## for STANDBY). They shrink as the confidence rises.
 func wobble_ahead_spurious() -> float:
 	return _look.guess().spurious_reach()
+
+
+## How far either way of the guess's true component (wobble_ahead_frequency())
+## the Wobble ahead may lie, in hertz: the guess's spread, narrowing as the
+## guess grows surer with clean pulses, never below what the scan resolves;
+## the truth lies inside it. NAN with no scan of it.
+func wobble_ahead_spread_frequency() -> float:
+	return _look.guess().spread().x
+
+
+## The guess's spread in amplitude; as wobble_ahead_spread_frequency().
+func wobble_ahead_spread_amplitude() -> float:
+	return _look.guess().spread().y
+
+
+## True once the guess of the Wobble ahead is sure enough to say what
+## STANDBY's Residual will be: a few clean pulses, never one under way. False
+## with no scan of it.
+func wobble_ahead_sure() -> bool:
+	return _look.guess().sure()
+
+
+## The odds, 0 to 1, that STANDBY's Residual stays inside the Band (band())
+## once swapped in, against the rocks the guess of the Wobble ahead allows,
+## each as likely as another (its spread): lower the wider the spread, the
+## further STANDBY is tuned from the guess, and the narrower the Band. Like
+## the predicted Residual it is only as true as the guess; NAN with no scan.
+func standby_odds() -> float:
+	return _look.guess().odds_in_band(_plasma.counter_wave(CHANNEL_STANDBY), band())
 
 
 ## Seconds until the Head reaches the Boundary ahead, the scan's best figure:
@@ -3297,9 +3496,25 @@ func _record_observed_feature(dt: float, travelled: float) -> void:
 	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), _VESSEL_LENGTH_M,
 			_in_column)
 	if feature != null:
-		var record := SurveyStretch.feature_record(feature, _medium_at_distance(feature.at).name)
-		_link.keep(record)
-		_survey.count_record(record, feature)
+		_end_assay(feature)
+	_end_assays_at_tail(_distance + travelled)
+
+
+## Every assay read in part whose feature is now out through the Tail, the
+## Head at `distance`, ends with what was read (#193).
+func _end_assays_at_tail(distance: float) -> void:
+	for ended in _survey.assays_out_through_tail(distance, _VESSEL_LENGTH_M):
+		_end_assay(ended)
+
+
+## A feature's assay ends, read in full or as far as it was: its record joins
+## the data aboard, to pay once it is up the link. Raises &"assay_ended".
+func _end_assay(feature: ColumnFeature) -> void:
+	var record := SurveyStretch.feature_record(feature, _medium_at_distance(feature.at).name)
+	_link.keep(record)
+	_survey.count_record(record, feature)
+	_events.append({type = &"assay_ended", id = feature.id, kind = feature.kind,
+			sureness = record.quality, complete = feature.is_recorded(), worth = record.value()})
 
 
 ## Adds the features the Head cut past in this step, placed along the path
@@ -3407,6 +3622,18 @@ func _look_ahead() -> void:
 	_look.look(inferred, _position, _direction, _distance, _wobble_beyond(boundary), seed)
 
 
+## A pulse just sent at a Glide's idle, where the guess of the rock round the
+## vessel is held: its echoes are of that rock, so they firm the guess
+## (LookAhead.firm()), the more the clearer they are heard over the vessel's
+## own noise, as any pulse's echoes are. The Wobble they carry is the rock's
+## (_wobble()), as _wobble_beyond()'s is: the guess degrades it by its doubt.
+func _firm_held_guess() -> void:
+	if not _look.holding() or not _glide.idle():
+		return
+	var clarity := Echoes.clarity(navigation_supplied(), Echoes.heard_noise(_noise.total(), _pulse_module))
+	_look.firm(_wobble(), clarity, _IDLE_GUESS_SEED + _glide.stretches().size())
+
+
 ## The next Boundary the Head's line meets, as MediumLayout.next_meet() gives
 ## it ([metres, index, Medium before, Medium after]), or [] for none. For what
 ## the echoes carry (_wobble_beyond()) only: nothing the crew reads of where
@@ -3476,7 +3703,7 @@ func _update_calls() -> void:
 			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1], planned_low_power())
 	var tail_to_go := _tunnel.seal_call(_distance, _VESSEL_LENGTH_M)
 	if not is_nan(tail_to_go):
-		StationCalls.offer(calls, STATION_BORE, &"tunnel_about_to_seal", tail_to_go)
+		StationCalls.offer(calls, STATION_COMMS, &"tunnel_about_to_seal", tail_to_go)
 	if _survey.observed() < 0:
 		for feature in _survey.features():
 			if not feature.is_recorded() and _in_column(feature):
@@ -3526,14 +3753,15 @@ func _mismanage() -> void:
 
 ## A relight, asked for while stranded: refused if the store cannot pay its
 ## pulse; otherwise the pulse is spent and the plasma lights or not by its
-## chance. Lit, the stranding is over. Raises &"relight_result".
-func _try_relight() -> void:
+## chance, against `roll` (0 to 1; the relights' own luck when negative).
+## Lit, the stranding is over. Raises &"relight_result".
+func _try_relight(roll := -1.0) -> void:
 	var cost := relight_cost()
 	var chance := relight_chance()
 	var outcome := &"refused"
 	if _stranding.pay(cost):
 		outcome = &"failed"
-		if _plasma.relight(_wobble(), _relight_random.randf()):
+		if _plasma.relight(_wobble(), roll if roll >= 0.0 else _relight_random.randf()):
 			outcome = &"lit"
 			_stranding.relit()
 	_events.append({type = &"relight_result", outcome = outcome, chance = chance,
@@ -3724,6 +3952,8 @@ func _rest_at_surface() -> void:
 ## what it was paid.
 func _sell_aboard() -> float:
 	_keep(_survey.close_part(_distance))
+	for feature in _survey.end_open_assays():
+		_end_assay(feature)  # Home with the Column still in the Bore: sold as read.
 	return _link.sell_aboard()
 
 
@@ -3835,9 +4065,12 @@ func _listen_to_sweep(dt: float) -> void:
 	var reach := minf(_sweep.running_range(), Echoes.reach(Sweep.gain()))
 	for index in _sweep.due(dt):
 		var direction := _sweep.direction(index, heading())
+		var before: ScanPoint = null
 		for echo in _layout.echoes_along(_position, direction, Sweep.gain(), reach):
-			_scan.hear_sweep(echo, _sweep.where_placed(index, echo[0]), navigation_supplied(),
-					Echoes.heard_noise(_noise.total(), _pulse_module), _dive_time)
+			var heard := _scan.hear_sweep(echo, _sweep.where_placed(index, echo[0]), navigation_supplied(),
+					Echoes.heard_noise(_noise.total(), _pulse_module), _dive_time, before)
+			if heard != null:
+				before = heard
 	if _sweep.hand_in_due():
 		_hand_in_sweep()
 	if _sweep.finished():

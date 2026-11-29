@@ -41,6 +41,10 @@ const _SCAN_OUT_M := 15.0
 ## A sighting this close, in metres, when the line stops meeting it was
 ## reached, not turned away from. Tuned (ADR 0001): a few steps' travel.
 const _REACHED_M := 1.0
+## How much of the doubt left in a held guess one pulse heard perfectly
+## clearly takes away (firm()). Tuned for play (ADR 0001): a few clean pulses
+## at a Glide's idle make an unsure guess sure, more noisy ones are needed.
+const _FIRMING := 0.45
 
 ## The Inferred Boundary ahead as the scan has it now.
 var _sighting := Sighting.new()
@@ -120,6 +124,21 @@ func hold(guess: WobbleGuess) -> void:
 	_guess = guess
 	_sighting = Sighting.new()
 	_sighting_at = INF
+
+
+## A pulse heard this clearly (0 to 1: Echoes.clarity() of its echoes over
+## the vessel's own noise) while the guess is held: its echoes are of the rock
+## round the vessel, whose Wobble they carry as `truth`, so the guess is made
+## surer, each pulse taking away a share of the doubt left, the cleaner the
+## more. `guess_seed` fixes which way the firmed guess errs, so pulse after
+## pulse it only sharpens. Does nothing while not holding(), when the patches
+## the pulse returns firm the guess instead (look()).
+## Real basis: stacking repeated shots reinforces the coherent echo.
+func firm(truth: Vector2, clarity: float, guess_seed: int) -> void:
+	if not _holding:
+		return
+	var doubt := (1.0 - _guess.confidence) * (1.0 - _FIRMING * clampf(clarity, 0.0, 1.0))
+	_guess = WobbleGuess.of(truth, 1.0 - doubt, guess_seed)
 
 
 ## True from a crossing felt until settle().

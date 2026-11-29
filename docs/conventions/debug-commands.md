@@ -14,3 +14,6 @@ A new one: a `debug_*` method here with a test, then a key in the debug menu (se
 Crew-facing code and tests of the game never call them.
 A test enforces the tests' half: `test_no_test_of_the_game_calls_a_debug_command` (`test/convention_test.gd`) reads every script under `test/` and fails on a `debug_*` call, or a `DiveSimulation` debug command named in a string (the screenshot tool's `--do`).
 Its allow-lists are `DEBUG_SUITES` (suites that test debug commands themselves) and `DEBUG_CALLS` (the calls other suites make today, by file and command), each entry with its reason; an entry no test uses any more fails too.
+
+`debug_relight()` (#181) relights a stranded Head for certain (`DebugCommands.SURE_ROLL` into `_try_relight(roll)`), refusing `&"not_stranded"` or `&"store_empty"`; it has no menu key, the numpad being full.
+Every refusal a debug command can give has its words in `DebugPanel.REFUSALS`.

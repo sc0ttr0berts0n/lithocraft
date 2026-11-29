@@ -18,7 +18,7 @@
   `sweep_label()`, on the strip's line over the Beam's, names its range and, while it runs, its share done and the time left ("SWEEP 200 m  45%  1:06 left"), else how long it takes and its key.
   The status lines are unchanged: the Sweep lives in the display.
 - The plotted Glide is a broad cyan bar down the Course from the vessel with a bar across its end, the running one green to its end (`ScanDisplay._draw_glide()`, one call in `_draw_scan()`, so every view has it).
-- The rock beyond each Inferred Boundary shows in every view as a band on its far side from the Head, hatched for harder rock and stippled for softer, in the points' colours, and surface control's names for the rocks it expects at the pane's right, marked as a guess until the Column shows them.
+- The rock between Inferred Boundaries is coloured by its density in every view and on the moving map, through `DensityPalette` (#175, `rock-estimate.md`), and surface control's names for the rocks it expects are at the pane's right, marked as a guess until the Column shows them.
   The sixth status line (`ScanDisplay.rock_label()`) says it for the Boundary ahead; how, in `rock-estimate.md`.
 - **The words on the scan display (#151): one layout in all three views.**
   Over the panes, a strip for the caption; under them, a strip (`ScanDisplay.TOOL_STRIP_PX`) with a line for each tool's state, the Sweep's over the Beam's (`tool_labels()`, `over_labels()`), so a tool's label keeps one place and never lies over the scan, a scale or another word; these shrink below the small font only as a narrow display needs (`FONT_SIZE_LEAST`).
@@ -28,7 +28,7 @@
   Only a pane's title ("AHEAD m", PLAN, SECTION, N) and one scope ring number may lie over data, and only where nowhere else is clear: they pass `must = true` to `place()`; a new word that must never vanish does the same, and every other word gives way to the marks.
   `label_boxes()` also returns `over_scan` and `scan`, for tests.
   A new word on the display goes through `ScanLabels.place()` with its candidates, never a bare `draw_string`; `label_boxes()` gives every box, and `scan_display_test.gd` checks them in crowded states, in every view, at the game's size and in a narrow display.
-- **Marks told apart where the screen is seen small (#151):** the vessel's own echoes are filled squares and the survey's open crosses; harder rock beyond a Boundary is slanted strokes and softer clusters of dots, drawn over the points; all in the points' white and grey, so nothing reads as a caution.
+- **Marks told apart where the screen is seen small (#151):** the vessel's own echoes are filled squares and the survey's open crosses; both in the points' white and grey, so nothing reads as a caution; the density palette's colours are the rock's, not the colour language's.
 - Navigation's moving map (`MovingMap`, `view/moving_map.gd`) is a 2D cross-section of the whole dive, redrawn a few times a second: across is ground distance along the unrolled track (`MovingMap.profile()` of `remembered_path()`, the simulation's perfect record of the path), down is depth, at one scale both ways.
   Its Boundaries are the Inferred Boundaries (`inferred_boundaries()`), never the layout: each patch drawn side-on between its corners, placed across by how far ahead of the Head along the heading they lie (`MovingMap.across()`), as sure as its `confidence`.
   The target depth is `target_depth()`, from the Orders (`Scenario.Goal.target_depth`, NAN for a goal with none).

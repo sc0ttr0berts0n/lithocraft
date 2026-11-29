@@ -1,5 +1,6 @@
 # Every Station from the Arm's hold, as ticket #62 named: the whole screen and key list inside the view
-# and legible. One moment of the First dive for all five: 20 s down the sand at half power, one pulse sent.
+# and legible. One moment of the First dive for all six: 20 s down the sand at half power, one pulse sent.
+# The ring has seven places since #191: the empty Fabricator mount overhead, Comms just below level on -X.
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/stations.txt
 # Debug commands: none.
 
@@ -8,27 +9,35 @@ Drive: --look Drive --time 20 --do "0 set_power 0.5" --do "10 pulse"
 Navigation: --look Navigation --time 20 --do "0 set_power 0.5" --do "10 pulse"
 Thermal: --look Thermal --time 20 --do "0 set_power 0.5" --do "10 pulse"
 Bore Station: --look "Bore Station" --time 20 --do "0 set_power 0.5" --do "10 pulse"
+Comms: --look Comms --time 20 --do "0 set_power 0.5" --do "10 pulse"
 
 # The Bore Station in a Glide (#123): "No Column in the Bore: melted by the Glide" in amber under the
-# survey's value, and no features listed. The Tail already leaves the Glide's rough tunnel (#125):
-# the link line reads "1 rough stretch" and under 90%.
+# survey's value, and no features listed. Its screen is the survey panel alone since #191.
 Bore Station, gliding: --look "Bore Station" --time 3 --do "1 plot_glide 300" --do "1 start_glide"
+# Comms in the same Glide: the Tail already leaves the Glide's rough tunnel (#125), so the link line
+# reads "1 rough stretch" and under 90%.
+Comms, gliding: --look Comms --time 3 --do "1 plot_glide 300" --do "1 start_glide"
 
-# The Bore Station after a Glide (#125), the Head at idle, the Tail still in the glided stretch: the
+# Comms after a Glide (#125), the Head at idle, the Tail still in the glided stretch: the
 # tunnel OPEN in green, and the link line "Link 87%, 1 rough stretch  1.74 m/s", slower than the
-# plain Bore Station tile's "fast, glass tunnel  2.00 m/s".
-Bore Station, after a Glide: --look "Bore Station" --time 12 --do "1 plot_glide 150" --do "1 start_glide"
+# plain Comms tile's "fast, glass tunnel  2.00 m/s".
+Comms, after a Glide: --look Comms --time 12 --do "1 plot_glide 150" --do "1 start_glide"
 
 # The transmission (#178), the plain tile's moment: a record going up the link as one transmission,
 # "Sending X of Y m  R m/s  T to go" under the link line.
-Bore Station, a transmission going up: --look "Bore Station" --time 20 --do "0 set_power 0.5" --do "10 pulse"
+Comms, a transmission going up: --look Comms --time 20 --do "0 set_power 0.5" --do "10 pulse"
 # The same with Quiet Ship set at 11 s, mid-transmission (each lasts about 5 s): its shed reaches Comms by
 # 13 s (found headless) and the transmission is held there, drawn cyan ("Held ... loses nothing"), and the link line reads "PAUSED, Quiet Ship" (wave 3: the pause follows the shed).
-Bore Station, the transmission held by Quiet Ship: --look "Bore Station" --time 20 --do "0 set_power 0.5" --do "10 pulse" --do "11 set_quiet_ship true"
-# The tunnel about to seal (#178): at full power from 585 m down the Bore Station calls by about 13 s
-# (found headless); its screen adds, in amber, "TUNNEL SEALS when the Tail leaves this rock" and
+Comms, the transmission held by Quiet Ship: --look Comms --time 20 --do "0 set_power 0.5" --do "10 pulse" --do "11 set_quiet_ship true"
+# The tunnel about to seal (#178): at full power from 585 m down Comms calls by about 13 s (#191: its
+# call, violet light, TUNNEL SEALING lamp; found headless); its screen adds, in amber, "TUNNEL SEALS when the Tail leaves this rock" and
 # "Last chance for a fast transmission".
-Bore Station, the tunnel about to seal: --look "Bore Station" --time 16 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true"
+Comms, the tunnel about to seal: --look Comms --time 16 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true"
+
+# Comms stranded in the granite (#191): the link in sound mode and the rescue's ETA on its status lines.
+Comms, stranded: --scenario "Stranded in the granite" --look Comms --time 5
+# Steering at full power (#191's fix): LOW POWER dark on the Bore Station while the Drive turns hard.
+Bore Station, LOW POWER dark turning at full power: --look "Bore Station" --time 20 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_course 90 0"
 
 # Quiet Ship's shed (#177), set at 20 s at full power: every system down to priority 1, LOW POWER lit blue
 # (planned), not amber, at Navigation.

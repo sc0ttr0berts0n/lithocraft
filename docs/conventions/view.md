@@ -26,7 +26,7 @@
   `StationScreen.instrument_readings()` finds every Control in the body that has one, `face()` adds them and `instrument(index)` gives their names, so a new gauge adds only its `readings()`.
   `pointing_test.gd` seats the crew at each Station of a real Habitat and turns the look (`Habitat.look_onto(point)`) onto a reading inside its instrument.
   Any other kind of reading adds its rectangle to `face()` in face coordinates (metres, x the crew's right, y up); `GimballedStation._on_face()` turns a rectangle in the screen's pixels into them.
-- Station places: `habitat.gd::STATIONS` is the order round the ring, `place_angle()` / `pivot()` where each hangs (half a place off straight down, so level no Station is straight below or above the Bore).
+- Station places: `habitat.gd::STATIONS` is the order round the ring, seven since #191 with the empty Fabricator mount overhead (index 4), `place_angle()` / `pivot()` where each hangs (half a place off straight down, so level no Station is straight below or above the Bore).
   Each gimbal hangs `STATION_HANG` in from the outer wall and settles upright with its screen turned to face the Bore (`GimballedStation.settled_cradle()`): the crew work every Station from the Bore side, looking out at it with the wall behind the screen and the Column behind them.
   Tests read this layout data (`preload("res://view/habitat.gd")`), never a copy of it.
 - The Habitat's shape: `LENGTH` along the Bore (its height in a dive or a climb) is about 1.45 times its width, and the node's origin is the middle of that length, the Head end cap at `-LENGTH / 2`.

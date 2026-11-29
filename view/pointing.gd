@@ -60,6 +60,23 @@ static func under(eyes: Vector3, direction: Vector3, faces: Array[Face], bore_ra
 	return best
 
 
+## Where the look from `eyes` along `direction` meets this screen's plane,
+## in its face coordinates (metres, x right and y up, origin at its
+## middle): what under() found a reading by, so a display can tell where on
+## it the crew points (#175: Navigation's point cloud). INF when the look
+## runs along the plane or away from it.
+static func on_face(eyes: Vector3, direction: Vector3, face: Face) -> Vector2:
+	var normal := face.transform.basis.z.normalized()
+	var facing := direction.dot(normal)
+	if is_zero_approx(facing):
+		return Vector2.INF
+	var along := (face.transform.origin - eyes).dot(normal) / facing
+	if along <= 0.0:
+		return Vector2.INF
+	var local := face.transform.affine_inverse() * (eyes + direction * along)
+	return Vector2(local.x, local.y)
+
+
 ## How far along the look it first enters the Bore (the Habitat's z axis),
 ## or INF if it never does: where it meets the Column, for one that fills the
 ## Bore out to `radius` (the Habitat finds a feature there, #179).

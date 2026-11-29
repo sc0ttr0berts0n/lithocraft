@@ -62,6 +62,94 @@ func test_the_cockpit_sits_by_the_head_end_cap_whatever_the_ring_does() -> void:
 	assert_float(radius).is_less(Habitat.OUTER_RADIUS)
 
 
+func test_the_cockpit_sits_right_in_front_of_the_front_window() -> void:
+	var eye := Habitat.cockpit_eye()
+	var radius := Vector2(eye.x, eye.y).length()
+	var to_cap := eye.z + Habitat.LENGTH / 2.0
+
+	# Over the window's ring, nearer the end cap than the ring of Stations is.
+	assert_float(radius).is_greater(Habitat.WINDOW_INNER)
+	assert_float(radius).is_less(Habitat.WINDOW_OUTER)
+	assert_float(to_cap).is_less(Habitat.ring_z(0.0) + Habitat.LENGTH / 2.0)
+
+
+# --- The seated view (#205) -------------------------------------------------
+
+## The seated camera's half angles across and up its view, radians: the crew's
+## camera's field of view, up and down, on the widest screen the game is
+## played or shot on (16:9).
+const _VIEW_UP := deg_to_rad(40.0)
+const _VIEW_ACROSS := 0.9811  # atan(tan(40 degrees) * 16 / 9)
+
+
+## Where a point (Habitat frame) is in the seated crew's view for this up: in
+## the eyes' own frame (-z ahead), the seat's basis turned by Cockpit.LOOK.
+func _in_eyes(point: Vector3, up: Vector3) -> Vector3:
+	var eyes := Transform3D(Cockpit.settled(up, Basis()) * Basis(Vector3.RIGHT, Cockpit.LOOK),
+			Habitat.cockpit_eye())
+	return eyes.affine_inverse() * point
+
+
+func _seen(in_eyes: Vector3) -> bool:
+	if in_eyes.z >= 0.0:
+		return false
+	var ahead := -in_eyes.z
+	return absf(atan2(in_eyes.y, ahead)) < _VIEW_UP and absf(atan2(in_eyes.x, ahead)) < _VIEW_ACROSS
+
+
+## Level and every dive, the ring of Stations by the Head end cap. (In a climb
+## shallower than the ring's slide to the Tail end, the gimbals lean the
+## screens toward the Head end cap and a corner may reach the view's edge.)
+func test_no_station_screen_is_in_the_seated_view_level_or_diving() -> void:
+	var half_screen := GimballedStation.SCREEN_SIZE / 2.0 + Vector2.ONE * GimballedStation.CASING
+	var keys_edge := -(GimballedStation.SCREEN_SIZE.x / 2.0 + GimballedStation.KEYS_GAP \
+			+ GimballedStation.KEYS_WIDTH + GimballedStation.CASING)
+	for degrees in range(0, 91, 15):
+		var a := deg_to_rad(degrees)
+		var up := Vector3(0, cos(a), sin(a))
+		for place in DiveTestKit.station_places():
+			var pivot := Habitat.pivot(place)
+			var cradle := GimballedStation.settled_cradle(pivot, up, Basis())
+			# Points over the whole screen and its key panel, edges and all.
+			for i in 7:
+				for j in 5:
+					var x := lerpf(keys_edge, half_screen.x, i / 6.0)
+					var y := lerpf(-half_screen.y, half_screen.y, j / 4.0)
+					var point := pivot + cradle * (GimballedStation.SCREEN_CENTRE + Vector3(x, y, 0.0))
+					assert_bool(_seen(_in_eyes(point, up))).override_failure_message(
+							"%s's screen at %s is in the seated view, up %s" % [
+							DiveTestKit.station_name(place), point, up]).is_false()
+
+
+func test_the_flight_display_sits_low_in_front_of_the_eyes_clear_of_the_view_ahead() -> void:
+	var lowest_top := INF
+	for corner in Cockpit.display_corners(16.0 / 9.0):
+		var in_eyes := Basis(Vector3.RIGHT, Cockpit.LOOK).inverse() * corner
+		var below := -atan2(in_eyes.y, -in_eyes.z)
+		# All of it in view, all of it below the middle of the view.
+		assert_float(below).is_less(_VIEW_UP)
+		assert_float(below).is_greater(0.0)
+		lowest_top = minf(lowest_top, below)
+	# Its top edge well clear of the view ahead: at least a sixth of the
+	# view's half height below its middle.
+	assert_float(lowest_top).is_greater(_VIEW_UP / 6.0)
+
+
+func test_any_of_the_end_caps_lettering_in_the_seated_view_reads_the_right_way_round() -> void:
+	var habitat := DiveTestKit.staged_habitat(self)
+	var labels := habitat.find_children("*", "Label3D", true, false)
+	assert_int(labels.size()).is_greater(0)
+	for up in [LEVEL, DIVING, CLIMBING, Vector3(0, 1, 1).normalized(), Vector3(0, 1, -1).normalized()]:
+		var seat := Cockpit.settled(up, Basis())
+		for label: Label3D in labels:
+			if not _seen(_in_eyes(label.position, up)):
+				continue
+			# Readable from its +z side, its x the reader's right, y up.
+			assert_float(label.basis.z.dot(Habitat.cockpit_eye() - label.position)).is_greater(0.0)
+			assert_float(label.basis.x.dot(seat.x)).is_greater(0.0)
+			assert_float(label.basis.y.dot(seat.y)).is_greater(0.0)
+
+
 # --- In a real Habitat ----------------------------------------------------
 
 func _key(code: Key) -> InputEventKey:
@@ -133,7 +221,7 @@ func test_being_in_the_cockpit_attends_the_drive_and_only_the_drive() -> void:
 	var sim: DiveSimulation = habitat.simulation()
 
 	for name in [DiveSimulation.STATION_REACTOR, DiveSimulation.STATION_NAVIGATION,
-			DiveSimulation.STATION_THERMAL, DiveSimulation.STATION_BORE]:
+			DiveSimulation.STATION_THERMAL, DiveSimulation.STATION_BORE, DiveSimulation.STATION_COMMS]:
 		assert_bool(sim.attended(name)).override_failure_message("%s attended" % name).is_false()
 	assert_bool(sim.attended(DiveSimulation.STATION_DRIVE)).is_true()
 

@@ -12,3 +12,5 @@ How the crew observe the Column (#179): no key, a click on a feature from the Ar
   The crew's place defaults to NAN, alongside whatever is locked, so a headless dive keeps observing.
 - **The Bore Station.** `_at(bore_station)` is true while `Arm.riding()`, and `arrived()` false; the look does not settle while riding.
   The Bore Station's H is the Drive halt (`halt_drive()`): the throttle to nothing and the Drive's autopilot off, ignored in a Glide.
+- **The Analysis Head** (#193, `AnalysisHead`, `view/analysis_head.gd`) rides the Arm's rail 0.3 rad round from the features' face, so it never blocks the crew's sight: a red aiming dot (standing in for the infrared laser), a white-violet spark three times a second while the assay fires (as ChemCam), a short-range light, and a lamp cyan while reading and green once whole.
+  The Habitat works `_locked_on_z()` once a frame into `_locked_z`, and steps `AnalysisHead.step()` after `_arm.step()`.

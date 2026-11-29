@@ -2,9 +2,9 @@
 ## sealed, the porosity trend the Tail is heading into, how fast data goes up
 ## and why (glass, a Glide's rough walls, or sound), the transmission going up
 ## (data to send, sent and the rate, as a speed test shows it), what is still
-## aboard and what has been paid. Drawn on the Bore Station's own
-## screen (habitat.gd `_bore_instrument`) and in the debug overlay. The upload
-## priority key cycles the priority at the Bore Station. Its colours are
+## aboard and what has been paid. Drawn on Comms' own screen (habitat.gd
+## `_comms_instrument`, #191) and in the debug overlay. The upload priority
+## key cycles the priority at Comms. Its colours are
 ## StationTheme's: the tunnel open is working (green), sealed or about to be
 ## a caution (amber), the priority the crew's choice (cyan).
 ##
@@ -70,26 +70,50 @@ func _draw() -> void:
 	if sim == null:
 		return
 	var font := get_theme_default_font()
-	var z := zoom
-	var sealed := sim.tunnel_sealed()
-	var wide := size.x - 16.0 * z
-	draw_string(font, Vector2(8.0, 18.0) * z, "TUNNEL %s" % ("SEALED" if sealed else "OPEN"),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(14 * z),
-			StationTheme.CAUTION_COLOUR if sealed else StationTheme.ENGAGED_COLOUR)
-	draw_string(font, Vector2(8.0, 36.0) * z, link_line(), HORIZONTAL_ALIGNMENT_LEFT,
-			wide, roundi(12 * z), StationTheme.NOW_COLOUR)
-	var transmission := transmission_line()
-	draw_string(font, Vector2(8.0, 52.0) * z, transmission[0], HORIZONTAL_ALIGNMENT_LEFT,
-			wide, roundi(12 * z), transmission[1])
-	draw_string(font, Vector2(8.0, 68.0) * z, _upload_line(), HORIZONTAL_ALIGNMENT_LEFT,
-			wide, roundi(12 * z), StationTheme.NOW_COLOUR)
-	draw_string(font, Vector2(8.0, 84.0) * z, _priority_line(), HORIZONTAL_ALIGNMENT_LEFT,
-			wide, roundi(12 * z), StationTheme.SELECTED_COLOUR)
-	var trend := _trend_line()
-	draw_string(font, Vector2(8.0, 100.0) * z, trend[0], HORIZONTAL_ALIGNMENT_LEFT,
-			wide, roundi(12 * z), trend[1])
+	for line: Dictionary in header_lines():
+		draw_string(font, line.at, line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, line.points, line.colour)
 	_draw_trend(graph_rect(), font)
 	_draw_axes(font)
+
+
+## The lines over the trend, top to bottom, each {text, at (its baseline's
+## start, the panel's pixels), points, colour, width (the room it has)}: the
+## tunnel, the link, the transmission, what is aboard, the priority and where
+## the Tail meets dense rock. Each is drawn whole, its size shrunk from its
+## own until it fits its width (fitting_points()), never cut off.
+func header_lines() -> Array[Dictionary]:
+	var z := zoom
+	var font := get_theme_default_font()
+	var width := maxf(size.x - 16.0 * z, 1.0)
+	var sealed := sim.tunnel_sealed()
+	var transmission := transmission_line()
+	var trend := _trend_line()
+	var rows := [
+		["TUNNEL %s" % ("SEALED" if sealed else "OPEN"), 18.0, 14,
+				StationTheme.CAUTION_COLOUR if sealed else StationTheme.ENGAGED_COLOUR],
+		[link_line(), 36.0, 12, StationTheme.NOW_COLOUR],
+		[transmission[0], 52.0, 12, transmission[1]],
+		[_upload_line(), 68.0, 12, StationTheme.NOW_COLOUR],
+		[_priority_line(), 84.0, 12, StationTheme.SELECTED_COLOUR],
+		[trend[0], 100.0, 12, trend[1]],
+	]
+	var lines: Array[Dictionary] = []
+	for row: Array in rows:
+		lines.append({text = row[0], at = Vector2(8.0, row[1]) * z,
+				points = fitting_points(font, row[0], width, roundi(row[2] * z)),
+				colour = row[3], width = width})
+	return lines
+
+
+## The largest size up to `points` at which `text` is no wider than `width`,
+## and never below a third of `points`.
+static func fitting_points(font: Font, text: String, width: float, points: int) -> int:
+	var fitted := points
+	var smallest := maxi(1, points / 3)
+	while fitted > smallest \
+			and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x > width:
+		fitted -= 1
+	return fitted
 
 
 ## The trend's graph in the panel's pixels: under the header, with room at its
@@ -265,13 +289,13 @@ func transmission_line() -> Array:
 			StationTheme.NOW_COLOUR]
 
 
-## The Bore Station's status lines while the Tail is about to seal the tunnel,
+## Comms' status lines while the Tail is about to seal the tunnel,
 ## as [words, meaning] pairs (StationScreen.show_lines()), else none: the seal
 ## coming, and what it means for the link (the play test's finding 21): the
 ## light up the open tunnel is lost with the seal, and with it any
 ## transmission part-way up, so this is the last chance for a fast one.
 static func seal_warning(sim: DiveSimulation) -> Array:
-	if sim.call_reason(DiveSimulation.STATION_BORE) != &"tunnel_about_to_seal":
+	if sim.call_reason(DiveSimulation.STATION_COMMS) != &"tunnel_about_to_seal":
 		return []
 	return [["TUNNEL SEALS when the Tail leaves this rock", StationTheme.CAUTION],
 			["Last chance for a fast transmission", StationTheme.CAUTION]]

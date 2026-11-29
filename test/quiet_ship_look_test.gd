@@ -24,7 +24,7 @@ func test_at_quiet_ship_the_low_power_lamps_are_lit_blue_not_amber() -> void:
 	_quiet(sim)
 
 	for station in [DiveSimulation.STATION_DRIVE, DiveSimulation.STATION_THERMAL,
-			DiveSimulation.STATION_NAVIGATION, DiveSimulation.STATION_BORE]:
+			DiveSimulation.STATION_NAVIGATION, DiveSimulation.STATION_BORE, DiveSimulation.STATION_COMMS]:
 		var lamp := _lamp(sim, station, CautionLamps.LOW_POWER)
 		assert_bool(lamp.lit).override_failure_message("%s's LOW POWER dark" % station).is_true()
 		assert_bool(lamp.planned).override_failure_message("%s's LOW POWER amber" % station).is_true()

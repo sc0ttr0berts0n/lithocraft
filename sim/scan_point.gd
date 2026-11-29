@@ -33,6 +33,21 @@ var surveyed := false
 ## (Echoes.contrast_heard()); never a rock's name, which sound cannot know.
 ## NAN for an echo that says nothing of it.
 var contrast := NAN
+## How long the echo took, there and back, seconds, and the root-mean-square
+## speed of its sound on the way, m/s, as heard (from its moveout across the
+## ring's array): off the truth by a share that grows with the point's doubt.
+## NAN for an echo that says nothing of them (surface control's survey).
+var echo_time := NAN
+var rms_speed := NAN
+## The speed of sound through the rock the echo came through on its last
+## stretch, between this surface and the nearer echo heard along the same ray
+## (or the Head, for the first), m/s: the Dix interval velocity of the two
+## (RockSound.dix()); and how far it may be out, as a share of itself. NAN
+## when the echoes cannot give one. That rock is above the surface when the
+## sound came down onto it (`from_above`), below when it came up.
+var interval_speed := NAN
+var interval_error := NAN
+var from_above := true
 
 
 func _init(p_position: Vector3, p_confidence: float, p_range: float, p_pulse: int,

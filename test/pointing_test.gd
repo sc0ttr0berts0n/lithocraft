@@ -232,11 +232,11 @@ func test_in_the_habitat_the_centre_dot_names_a_reading_inside_every_stations_in
 	habitat.simulation().set_power(0.5)
 	# Seated at each Station in turn, the look turned onto a reading inside
 	# its instrument: the Reactor's Head wear, the Drive's speed, Thermal's
-	# hull temperature and the Bore Station's survey are readings by name,
+	# hull temperature, the Bore Station's survey and Comms' tunnel are readings by name,
 	# Navigation's point cloud a display.
 	for wanted: Array in [["Reactor", &"head_wear"], ["Reactor", &"standby"], ["Drive", &"speed"],
 			["Thermal", &"hull_temperature"], ["Thermal", &"heat_split"],
-			["Bore Station", &"survey"], ["Bore Station", &"tunnel"], ["Navigation", &""]]:
+			["Bore Station", &"survey"], ["Comms", &"tunnel"], ["Navigation", &""]]:
 		var station := DiveTestKit.station(habitat, wanted[0])
 		habitat.seat_at(DiveTestKit.station_sim_name(wanted[0]))
 		for i in 3:
@@ -295,3 +295,16 @@ func test_no_reading_floats_off_the_screen_whatever_a_station_shows() -> void:
 	assert_int(face.readings.size()).is_equal(14 + 3)
 	for reading in face.readings:
 		assert_bool(face.bounds.grow(0.001).encloses(reading)).is_true()
+
+
+func test_the_look_meets_a_screen_where_it_points_on_it() -> void:
+	# What a display reads the dot's place on itself by (#175: Navigation's
+	# point cloud): the look toward a place on the face meets the face there.
+	for up in [LEVEL, DIVING, CLIMBING]:
+		var face := _face(_pivot(1), _cradle(up))
+		var look := _seated_look(1, up)
+		for at: Vector2 in [Vector2.ZERO, face.bounds.size * 0.3, -face.bounds.size * 0.2]:
+			var met := Pointing.on_face(look.origin, _toward(look.origin, face, at), face)
+			assert_vector(met).is_equal_approx(at, Vector2.ONE * 1e-4)
+		# Looking away from the screen meets nothing.
+		assert_bool(Pointing.on_face(look.origin, look.basis.z, face).is_finite()).is_false()
