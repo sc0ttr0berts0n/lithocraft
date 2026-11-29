@@ -30,3 +30,7 @@ Picked on 29 November 2026 from `prototype/station-panels` (#189); open points g
 - **The Reactor's countdown is the timeline until about 10 s before the Boundary, then shift lights** (the developer): the race-car lights fill toward the crossing, light within the window and flash a miss after; before then the timeline track stays.
 - **Thermal's heat flow with the Column down the middle: "looks great."**
 - **Navigation: "way, way more easy to understand"**; the zoom steps, the labelled vertical exaggeration and the 3D view ("really helps me") stay as built.
+- **The Course is set on dials, not typed** (the developer: "not too keen on typing"): HEADING in degrees (0 to 359) and PITCH in signed degrees, each a dial turned by Nudge-sized steps, coarse and fine, as a flight simulator's heading and altitude knobs set the autopilot's bug; click-to-plot stays beside them.
+  Real basis: an airliner's mode control panel, where turning the HDG knob moves a heading bug and the aircraft turns to it.
+  The developer likes how the goal line and the heading line start apart and then close up as the Drive steers onto the Course; keep both drawn.
+- **COURSE TO TARGET** sets heading and pitch straight at the selected Target from where the vessel is now, one press; the dials then show what it set, for fine-tuning.
