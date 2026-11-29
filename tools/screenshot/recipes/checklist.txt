@@ -36,5 +36,5 @@ glide drill, out of the glide at idle: --scenario "Glide drill" --look Reactor -
 
 # The sand phase's first step names its deed (#171): "Switch on the Beam's own pulsing and keep under way: it ticks
 # when the Beam pulses by itself, once 15 m of ground is covered", bold with "Navigation" in cyan, wrapping cleanly.
-# The First dive started 20 m down, so the sand phase is running at once.
-sand, the beam's own pulsing next: --look Navigation --time 2 --checklist --do "0 start_below 20"
+# The First dive started 20 m down, so the sand phase is running at once; at 10 s, past the opening notice (8 s).
+sand, the beam's own pulsing next: --look Navigation --time 10 --checklist --do "0 start_below 20"
