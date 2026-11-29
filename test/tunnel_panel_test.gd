@@ -97,6 +97,9 @@ func test_a_paused_transmission_says_it_is_held_and_a_stopped_link_has_none() ->
 	var panel := _sealed_panel()
 	var sim := panel.sim
 	sim.set_quiet_ship(true)
+	# Held once Quiet Ship's shed reaches Comms.
+	while not sim.transmission_paused() and sim.dive_time() < 10000.0:
+		sim.advance(0.05)
 	assert_str(panel.transmission_line()[0]).contains("Held")
 	assert_str(panel.link_line()).contains("PAUSED")
 
