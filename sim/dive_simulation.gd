@@ -68,11 +68,6 @@ const _VESSEL_LENGTH_M := 12.0
 ## as a share of full running per second. The vessel coasts while it spins
 ## down. Tuned for play (ADR 0001).
 const _HEAD_SPIN_RATE := 0.25
-## The vessel's own noise, heard by Navigation: the Head's hum while it runs,
-## and the grip waves' noise per share of Drive power, louder when they slip.
-## Tuned for play (ADR 0001).
-const _HEAD_HUM := 0.1
-const _DRIVE_NOISE := 0.5
 
 ## The scan. A pulse is the Beam's (Beam, sim/beam.gd): its width, rays,
 ## reach and the ground between the pulses it sends by itself are its own;
@@ -175,7 +170,9 @@ const _KEPT_BETWEEN_DIVES: Array[StringName] = [&"_layout", &"_events",
 		# The luck of relights runs on from dive to dive.
 		&"_relight_random",
 		# The Scenario being played; each new dive starts its Checklist afresh.
-		&"_scenario"]
+		&"_scenario",
+		# The pulse module fitted, an upgrade.
+		&"_pulse_module"]
 
 var _layout: MediumLayout
 var _power := 0.0
@@ -219,9 +216,11 @@ var _events: Array[Dictionary] = []
 var _quiet_ship := false
 ## How hard the Head is running, 0 (idle) to 1 (running). Starts running.
 var _head_activity := 1.0
-## The vessel's own noise during the last step, 0 when silent.
-var _noise := 0.0
-## Power between the Stations during the last step (sim/power_budget.gd).
+## The vessel's own noise during the last step (sim/noise_floor.gd).
+var _noise := NoiseFloor.new()
+## The grade of the pulse module fitted (Echoes.heard_noise()).
+var _pulse_module := Echoes.FIRST_GRADE
+## Power between the systems during the last step (sim/power_budget.gd).
 var _budget := PowerBudget.new()
 ## The Head's plasma, its Counter-waves and the Head's wear (sim/plasma.gd).
 var _plasma: Plasma
@@ -1225,7 +1224,7 @@ func _crawl(dt: float) -> void:
 	_heat.step(power_drawn(), _plasma.grind_heat(), _heat_split, thermal_supplied(),
 			surroundings_temperature(), depth(), dt)
 	_hull_warming = (_heat.vessel_temperature() - hull_before) / dt
-	_noise = _head_activity * _HEAD_HUM + _DRIVE_NOISE * power * (1.0 + _slip)
+	_noise.crawl(_head_activity, power, _slip, _budget)
 	var place_before := _position
 	# The Head moves along its arc, turning toward the Drive's settings.
 	_steer(_speed, dt)
@@ -1251,7 +1250,7 @@ func _glide_on(dt: float) -> void:
 	_heat.step(power_drawn(), 0.0, 0.0, 0.0, surroundings_temperature(), depth(), dt,
 			1.0 - Glide.hull_share())
 	_hull_warming = (_heat.vessel_temperature() - hull_before) / dt
-	_noise = Glide.jet_noise() * _glide.thrust() + _HEAD_HUM
+	_noise.glide(Glide.jet_noise() * _glide.thrust(), _budget)
 	var travel := minf(_speed * dt, _glide.left(_position))
 	while travel > 0.0 and not _plasma.lost():
 		var piece := minf(Glide.piece(), travel)
@@ -1626,11 +1625,26 @@ func shuttered() -> bool:
 	return _quiet_ship
 
 
-## The vessel's own noise as Navigation hears it, during the last step. 0 is
-## silent (Quiet Ship, Head idle); it grows with the Drive's power and slip.
-## Pulses sent while it is loud return less confident points.
+## The moving Head's noise in the last step, the loudest part of
+## noise_floor(): 0 once it idles (Quiet Ship), more with power and slip.
 func noise() -> float:
-	return _noise
+	return _noise.head()
+
+
+## The vessel's own noise Navigation hears in the last step, the sum of what
+## runs (NoiseFloor): never 0 while the Reactor gives power.
+func noise_floor() -> float:
+	return _noise.total()
+
+
+## How clearly an echo this strong would be heard now, 0 to 1 (Echoes.clarity()).
+func echo_clarity(strength: float) -> float:
+	return Echoes.clarity(strength, Echoes.heard_noise(_noise.total(), _pulse_module))
+
+
+## Fits a pulse module of this grade (1 to Echoes.BEST_GRADE): an upgrade, kept.
+func fit_pulse_module(grade: int) -> void:
+	_pulse_module = clampi(grade, Echoes.FIRST_GRADE, Echoes.BEST_GRADE)
 
 
 ## The Reactor's output during the last step: the power the Stations share,
@@ -1871,12 +1885,27 @@ func head_activity() -> float:
 	return _head_activity
 
 
-## Power every Station asked for in the last step. May exceed reactor_output().
+## A system's power priority (PowerBudget: 1 kept longest, 5 shed first).
+func power_priority(system: StringName) -> int:
+	return _budget.priority(system)
+
+
+## Gives a system a power priority (1 to 5) for this dive: a model, no key yet.
+func set_power_priority(system: StringName, priority: int) -> void:
+	_budget.set_priority(system, priority)
+
+
+## The share of what a system asks it was given in the last step, 0 when shed.
+func power_supplied_to(system: StringName) -> float:
+	return _budget.supplied(system)
+
+
+## Power every system asked for in the last step. May exceed reactor_output().
 func power_requested() -> float:
 	return _budget.requested()
 
 
-## Power every Station was given in the last step. Never exceeds
+## Power every system was given in the last step. Never exceeds
 ## reactor_output().
 func power_drawn() -> float:
 	return _budget.drawn()
@@ -3065,10 +3094,11 @@ func _place_at_distance(along_path: float) -> Vector3:
 ## Shares the Reactor's output among the Stations for this step, by the
 ## shortfall rule (PowerBudget); in a Glide the jet takes nearly all of it.
 func _share_power() -> void:
+	var powered_to := 1 if _quiet_ship else PowerBudget.LOWEST_PRIORITY
 	if _glide.active():
-		_budget.share_in_glide(_plasma.stability() * _glide.output(PowerBudget.full_output()))
+		_budget.share_in_glide(_plasma.stability() * _glide.output(PowerBudget.full_output()), powered_to)
 	else:
-		_budget.share(_plasma.stability(), _head_activity, _power, _steering, _heat_split)
+		_budget.share(_plasma.stability(), _head_activity, _power, _steering, _heat_split, powered_to)
 
 
 # --- Column features ------------------------------------------------------
@@ -3585,7 +3615,7 @@ func _send_pulse() -> void:
 	else:
 		var rays := _beam.rays(beam_axis(), _scan.random(), _direction)
 		_scan.take_pulse(head_position(), rays, _layout.echoes_along.bind(_beam.gain(), _beam.reach()),
-				navigation_supplied(), _noise, _dive_time)
+				navigation_supplied(), Echoes.heard_noise(_noise.total(), _pulse_module), _dive_time)
 	_beam.sent()
 	_events.append({type = &"pulse_sent", quiet_ship = _quiet_ship, width = _beam.width(),
 			by_itself = _scan.pulse_by_itself(), drowned = drowned})
@@ -3603,8 +3633,8 @@ func _listen_to_sweep(dt: float) -> void:
 	for index in _sweep.due(dt):
 		var direction := _sweep.direction(index, heading())
 		for echo in _layout.echoes_along(_position, direction, Sweep.gain(), reach):
-			_scan.hear_sweep(echo, _sweep.where_placed(index, echo[0]), navigation_supplied(), _noise,
-					_dive_time)
+			_scan.hear_sweep(echo, _sweep.where_placed(index, echo[0]), navigation_supplied(),
+					Echoes.heard_noise(_noise.total(), _pulse_module), _dive_time)
 	if _sweep.hand_in_due():
 		_hand_in_sweep()
 	if _sweep.finished():

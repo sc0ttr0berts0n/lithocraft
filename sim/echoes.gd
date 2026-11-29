@@ -4,6 +4,12 @@
 ## is lost. Static functions, no state; the Beam (sim/beam.gd) and the Sweep
 ## (sim/sweep.gd) each hand in their own gain, and DiveSimulation's
 ## _echoes_along() asks these for every ray. It knows nothing of the layout.
+##
+## A pulse's clarity is its echo over the noise floor (clarity()): the
+## vessel's own noise (NoiseFloor) and the pulse module's own, scaled by the
+## margin over them the module needs, which a better grade lowers. Real basis:
+## the echo sounder's rule, detection is signal over noise by a detection threshold, and
+## a better receiver needs less margin over the noise.
 class_name Echoes
 extends RefCounted
 
@@ -22,6 +28,32 @@ const _ECHO_CUTOFF := 0.01
 ## an unsure scan misjudges how much harder or softer the rock beyond is,
 ## never which way. Tuned for play (ADR 0001).
 const _CONTRAST_ERROR := 0.6
+## The pulse module's own noise, which it hears even with the vessel silent:
+## an echo this strong reads as even odds at the first grade. Tuned for play
+## (ADR 0001).
+const _MODULE_NOISE := 0.15
+## How much less margin over the noise each grade of pulse module past the
+## first needs, as a share of the grade before's. Tuned for play (ADR 0001).
+const _MARGIN_PER_GRADE := 0.6
+## The first and best grades of pulse module.
+const FIRST_GRADE := 1
+const BEST_GRADE := 3
+
+
+## The noise an echo must beat, as a pulse module of this `grade`
+## (FIRST_GRADE to BEST_GRADE) hears the vessel's own `noise` (NoiseFloor):
+## the noise and the module's own, times the margin over them the module
+## needs. A better module hears the same noise as less.
+static func heard_noise(noise: float, grade := FIRST_GRADE) -> float:
+	var margin := pow(_MARGIN_PER_GRADE, clampi(grade, FIRST_GRADE, BEST_GRADE) - FIRST_GRADE)
+	return margin * (maxf(noise, 0.0) + _MODULE_NOISE)
+
+
+## How clearly an echo this strong is heard, 0 to 1, over the noise it must
+## beat (heard_noise()): even odds where the two are equal. A louder vessel
+## gives a less clear echo, and a better module the same echo more clearly.
+static func clarity(strength: float, heard: float) -> float:
+	return 0.0 if strength <= 0.0 else strength / (strength + heard)
 
 
 ## How much stronger the echoes of a beam this wide (its half-angle, degrees)
