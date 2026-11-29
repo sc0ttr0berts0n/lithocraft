@@ -9,7 +9,7 @@
 ## menu can say so: &"dive_over" once the dive is over (surfaced() or dead(),
 ## for every one of them), &"plasma_lost", &"stranded", &"tail_at_surface",
 ## &"self_destructing", &"store_empty", &"level", &"no_boundary_ahead",
-## &"gliding". See docs/conventions/debug-commands.md.
+## &"gliding", &"not_stranded". See docs/conventions/debug-commands.md.
 ##
 ## The simulation keeps the commands themselves (the interface's debug_*
 ## methods), which act on its other subsystems; this holds their settings and
@@ -29,6 +29,9 @@ const _BRINK_WEAR := 0.98
 const _PAST_BOUNDARY_M := 0.5
 const _LEAST_DESCENT := 0.05
 const _TRAVEL_PIECE_M := 1.0
+## The luck debug_relight() strikes the plasma with: the surest roll, below
+## any chance a Head not worn through has.
+const SURE_ROLL := 0.0
 
 ## Which of the scan's candidate views Navigation's display draws, by index:
 ## a setting of the view, nothing of the dive.
