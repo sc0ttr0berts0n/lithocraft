@@ -57,10 +57,13 @@ func test_a_record_pays_only_once_all_of_its_transmission_is_up() -> void:
 func test_a_pause_holds_the_transmission_and_loses_nothing() -> void:
 	var sim := _sealed_mid_transmission()
 	var record := sim.transmission()
+	# The pause comes once Quiet Ship's shed reaches Comms.
+	sim.set_quiet_ship(true)
+	_advance_until(sim, func() -> bool: return sim.transmission_paused(), 30.0, 0.05)
 	var sent := sim.transmission_sent()
 	var paid := sim.paid()
+	assert_bool(_part_way(sim)).is_true()
 
-	sim.set_quiet_ship(true)
 	DiveTestKit.run(sim, 200.0)
 	assert_bool(sim.transmission_paused()).is_true()
 	assert_float(sim.link_rate()).is_equal(0.0)
@@ -132,3 +135,34 @@ func test_the_tunnel_sealing_loses_the_fast_transmission_in_flight() -> void:
 	assert_object(sim.transmission()).is_same(record)
 	assert_float(sim.transmission_sent()).is_less(sent_before)
 
+
+
+# Wave 3's seam between #177 and #178: the pause is Comms switched off by Quiet
+# Ship's shed, so it follows the shed's order, not the switch.
+func test_the_pause_follows_quiet_ships_shed_of_comms() -> void:
+	var sim := _sealed_mid_transmission()
+	sim.set_quiet_ship(true)
+	var paused_while_comms_on := false
+	var on_while_comms_off := false
+	for i in 60:
+		sim.advance(0.1)
+		var comms_on := sim.power_switched_on(PowerBudget.COMMS)
+		paused_while_comms_on = paused_while_comms_on or (comms_on and sim.transmission_paused())
+		on_while_comms_off = on_while_comms_off or (not comms_on and not sim.transmission_paused())
+	assert_bool(sim.power_switched_on(PowerBudget.COMMS)).is_false()
+	assert_bool(sim.transmission_paused()).is_true()
+	assert_bool(paused_while_comms_on).is_false()
+	assert_bool(on_while_comms_off).is_false()
+
+
+func test_comms_shed_sooner_holds_the_transmission_sooner() -> void:
+	var late := _sealed_mid_transmission()
+	var soon := _sealed_mid_transmission()
+	late.set_power_priority(PowerBudget.COMMS, 2)
+	soon.set_power_priority(PowerBudget.COMMS, 5)  # The shed starts at the highest.
+	late.set_quiet_ship(true)
+	soon.set_quiet_ship(true)
+	var late_took := _advance_until(late, func() -> bool: return late.transmission_paused(), 30.0, 0.05)
+	var soon_took := _advance_until(soon, func() -> bool: return soon.transmission_paused(), 30.0, 0.05)
+	assert_bool(late.transmission_paused()).is_true()
+	assert_float(soon_took).is_less(late_took)

@@ -54,3 +54,10 @@ In the First dive that step is "Pulse until Navigation shows the Boundary ahead"
 A Shift lets the Reactor's autopilot go and may leave the Residual outside the Band, so each Shift step of the First dive and the Shift drill is followed by "Select active and tune it until the Residual is inside the Band" (`Scenario.settled_in()`), which ticks at once after a Shift that left it inside.
 Its "Shift" steps tick on `&"shift_result"` in that Medium, and the phase after a Boundary begins once the Residual is inside the Band there (`Scenario.settled_in()`), however it got there.
 Step states reach the view and tests as `DiveSimulation.STEP_*`, as Station names do.
+
+**The confinement time** (#170).
+`Plasma.confinement_time()` (`confinement_time()`, about a quarter second of dive time, shorter as the Head wears; a worn-through Head keeps half, `_WEAR_SHORTENING`) is the Shift's on-time span.
+Wear, grinding, shudder, unsteadiness and disruption accrue only for the share of a step past `confinement_time()` of continuous mismatch (`_mismatched_for`); `out_of_band()` and the lamps stay immediate.
+A possibly-early Shift is judged when the Head crosses within that time or when it runs out; one just before the crossing (the crossing step included) is judged in the Medium entered and ticks that Medium's Shift step; `&"shift_result"` carries `on_time` and is raised at the judgement.
+A pending Shift is dropped silently if a Glide starts or the plasma is lost.
+Tests wanting an unclean early result run past the confinement time (`standby_test._swap` uses `run_until`).

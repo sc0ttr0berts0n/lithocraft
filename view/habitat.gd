@@ -393,7 +393,8 @@ func _facing_column() -> bool:
 func _ride_the_arm(up: Vector3) -> void:
 	var round_way := 0
 	var along := 0
-	if _facing_column():
+	# In the Cockpit (or on the way to it) W/S/A/D steer the vessel instead.
+	if _facing_column() and not _arm.seating():
 		var round_keys := KeyMap.held(&"arm_round")
 		var along_keys := KeyMap.held(&"arm_along")
 		round_way = int(round_keys[1]) - int(round_keys[0])

@@ -35,3 +35,9 @@ gliding: --look Reactor --time 3 --do "1 plot_glide 300" --do "1 start_glide"
 # A Glide of 150 m, over by 6 s, the Head at idle: "Head AT IDLE: tune STANDBY here, [R] spins up"; STANDBY's
 # lane reads against the rock round the vessel.
 out at idle: --look Reactor --time 8 --do "1 plot_glide 150" --do "1 start_glide"
+
+# The Shift's on-time span (#170): STANDBY tuned for the rock ahead, the countdown track logarithmic toward
+# NOW (10 s at the middle) with a green span the confinement time either side of the Boundary marker.
+on-time span: --scenario "Shift drill" --look Reactor --time 64 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+# The same with the Head half worn: a narrower green span.
+on-time span, Head half worn: --scenario "Shift drill" --look Reactor --time 64 --do "1 debug_wear_head 0.5" --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"

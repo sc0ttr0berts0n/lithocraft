@@ -22,3 +22,5 @@ A step that does not tick within its time limit, or is left `MISSED`, fails nami
 ## What it measures
 
 The design record keeps what each followed dive measured (time, the Head's and hull's wear, pay); a change that moves them much is a design change, recorded there with its reason.
+
+Observe steps (#179) name `&"click"`: the follower locks on by clicking a feature from the Arm, as the crew does; F no longer observes.

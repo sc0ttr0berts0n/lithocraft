@@ -2926,9 +2926,11 @@ func transmission_sent() -> float:
 
 
 ## Whether the link holds its transmission where it is, losing nothing: while
-## Quiet Ship lasts under way.
+## Quiet Ship's shed has switched Comms off (power_switched_on()), under way, so
+## the pause follows the shed's order and Comms' power priority. Stranded, the
+## link runs on the emergency store instead, never paused.
 func transmission_paused() -> bool:
-	return quiet_ship() and not stranded()
+	return not power_switched_on(PowerBudget.COMMS) and not stranded()
 
 
 ## How fast the link could carry, in metres of survey per second, whether or

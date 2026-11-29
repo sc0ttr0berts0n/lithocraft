@@ -44,6 +44,7 @@ The old "Extension points" and "Subsystems" sections are spread by topic; their 
 - [conventions/screen-reactor.md](conventions/screen-reactor.md): The view's Station screens, each Station's screen: the Reactor's. Read when changing the Reactor screen or `PlasmaDisplay`.
 - [conventions/screen-drive.md](conventions/screen-drive.md): The view's Station screens, each Station's screen: the Drive's, and the deviation both the Drive and Navigation state. Read when changing the Drive screen, `FlightDisplay`, its attitude ball (`AttitudeBall`), `FlightTape` or `CourseDeviation`.
 - [conventions/screen-navigation.md](conventions/screen-navigation.md): The view's Station screens, each Station's screen: Navigation's. Read when changing Navigation's point cloud (`ScanDisplay`), moving map (`MovingMap`) or projected path display.
+- [conventions/observing-from-the-arm.md](conventions/observing-from-the-arm.md): Observing from the Arm (#179). Read when touching how the crew lock on to a feature, ride the Arm along the Column, or what counts as alongside it.
 - The Bore Station has no screen conventions yet; a new file, with its line here, goes beside the others when it has some.
 - [conventions/key-map.md](conventions/key-map.md): Key map. Read before binding, moving or naming a key, adding a key prompt, or adding a debug menu key.
 

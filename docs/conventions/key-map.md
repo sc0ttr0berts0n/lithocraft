@@ -21,6 +21,7 @@ The panel, F1 and the dispatch follow with no other change.
 - **The Cockpit** (`KeyMap.COCKPIT`, #180) is a place inside the Drive: seated, `_wheres()` is [ANYWHERE, COCKPIT, DRIVE], so its bindings sit early in `BINDINGS` to come first over Esc, A / D and the Drive's E and F, and `places()` moves it after the Drive in F1.
   No key is bound twice at one place; the Cockpit's F, E, Esc and A / D shadow the Drive's and Anywhere's on purpose while seated, which is why the Drive's autopilot moves to R there.
   The Beam's aim keys kept their action names (`beam_aim_across`, `beam_aim_up`; Scenario steps name them) and changed only their text, "beam roll" and "beam pitch".
+- **Held keys that share a press key** (#179): A / D are both `next_station` (a press) and `arm_round` (held), W / S both `walk` and `arm_along`; facing the Column while held, `_key_next_station` does nothing and `_ride_the_arm()` reads the held keys, so each key does one thing in each state. Seated (`Arm.seating()`) neither rides: the Cockpit's W / S / A / D steer.
 - **A new place**: give its bindings a new `where`; F1 lists every place in `KeyMap.places()` with its title from `habitat.gd::_build_controls` (except `KeyMap.DEBUG`), and the dispatch runs them once `_wheres()` includes it.
 - **The debug menu** is the place `KeyMap.DEBUG`: its keys run only while the menu shows (`_wheres()` adds it then), and numpad minus (an ANYWHERE binding, `debug_menu`) opens and closes it.
   Each debug binding has one key, so the menu can write its `does` beside it; `DebugPanel.LAYOUT` places each numpad key (`key`, `at`, `span`; Num Lock, which does nothing, is left out), and a key with no debug binding shows what it does anywhere, or is dimmed.
@@ -30,11 +31,12 @@ The panel, F1 and the dispatch follow with no other change.
 
 | Where | Keys |
 |---|---|
-| Anywhere | WASD walk; mouse look (click captures, Esc releases); Space calls the Arm / lets go; A / D while held: next Station left / right |
+| Anywhere | WASD walk; mouse look (click captures, Esc releases; once captured, from the Arm, a click on a feature in the Column locks on, on it again lets go, #179); Space calls the Arm / lets go; A / D while held: next Station left / right |
+| Anywhere, held by the Arm facing the Column (#179) | held A / D ride the Arm round the Column, held W / S along it (W toward the end gravity makes up); riding counts as being at the Bore Station. Not in the Cockpit, where W / S / A / D steer |
 | Anywhere | Tab the checklist (orders, next step, surface control) |
 | Anywhere | `.` time rate x4 (held at x1 by an unacknowledged warning, but stranded or self-destructing), `,` normal; `/` the master acknowledge, lights stay lit; Enter / keypad Enter: back to the start menu (ignored unless surfaced or dead, and while the end lurch settles); F1 controls; F3 debug overlay; F4 debug: Navigation's next scan view (the three candidates of the point cloud) |
 | Navigation | Plot the Course: 1 / 2 / 3 pitch dive / level / climb, Z / X pitch -/+15 deg, J / L heading -/+15 deg; P one pulse of the Beam by hand; Q Quiet Ship; B / N the Beam one width wider / narrower (wide, middle, narrow; stops at each end); O the Beam's switch: pulses by itself as the vessel covers ground, on / off |
-| Navigation | The Glide: - / = its plot -/+50 m, M a Glide of all the scan shows (both held to `glide_reach()`) |
+| Navigation | The Glide: - / = its plot -/+50 m, no further than the heat allows; M a Glide of all the scan shows (`glide_scan_shows()`), held to the heat reach (`glide_reach()`), or all the heat allows with no scan on the line; M again clears it (#172) |
 | Navigation | V the Sweep: start, or cut the running one short; G / T the next Sweep's range shorter / longer (100, 200, 300 m; stops at each end; ignored while one runs) |
 | Navigation | (No key: the rock beyond the Boundary ahead and surface control's expected rocks are readings, shown in every scan view and the sixth status line, #122.) |
 | Navigation | The Beam's aim: F / H beam roll left / right, K / I beam pitch down / up (toward the vessel's underside / top), 15 deg a press (`AIM_STEP`), held at square across; R back to dead ahead |
@@ -42,7 +44,7 @@ The panel, F1 and the dispatch follow with no other change.
 | Drive | V starts the plotted Glide, or drops out of a running one; F into the Cockpit (#180) |
 | Cockpit (seated, #180) | F / Esc out of the Cockpit, to the Arm (Space still lets go of the mouse); W / S pitch down / up, A / D yaw left / right (the Drive's own nudges); Q / E roll left / right, only straight up or down outside a Glide (the lean), else a notice; R the Drive's autopilot on / off (E rolls there). Every other Drive key still works seated |
 | Drive | In a Glide (#126) the same Z / X and J / L nudge the Glide itself, far more finely: shallower / steeper and left / right on the ball's own axes, vertical or not (no lean), one `glide_nudge_degrees()` a press, held until nudged back; what the Drive steers for is untouched. E engages the autopilot, which holds the line loosely |
-| Bore Station | F observe the next feature in the Column; U cycle upload priority; B stop / start the link |
+| Bore Station | H Drive halt: the throttle to nothing and the Drive's autopilot off, to stop and look (ignored in a Glide, #179); U cycle upload priority; B stop / start the link (stopping cuts the transmission in flight, #178). Observing is by clicking a feature from the Arm, no key (F no longer observes) |
 | Thermal | C / V heat split outward / into the Column, 10% a press; stranded, how hard the pumps cool the hull on the store. Hold K three seconds: self-destruct (the view sends `hold_self_destruct()` each frame while K is held, the simulation counts the hold); K while it runs cancels it |
 | Reactor | C selects which channel the tuning keys tune, STANDBY or ACTIVE; N / M that Counter-wave's frequency down / up 2%; J / K its amplitude down / up 0.02; R swaps STANDBY and ACTIVE: the Shift (again: swaps back, another Shift); I relight the Head from the emergency store (stranded only; its own key so a Shift pressed as the plasma goes cannot spend the store) |
 | Every Station | E: that Station's autopilot on / off (any setting key there switches it off, with the disconnect tone and AUTOPILOT OFF flashing on the screen) |

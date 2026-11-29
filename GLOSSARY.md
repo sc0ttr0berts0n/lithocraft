@@ -80,9 +80,17 @@ _Avoid_: Leftover, error, resultant, match
 How much Residual the Head can bear without wearing; it narrows as the Head wears or runs hot.
 _Avoid_: Window, tolerance, margin
 
+**Confinement time**:
+The plasma's energy confinement time: how long its stored heat rides out a Residual outside the Band before the Head wears or grinds, shorter as the Head wears; a Shift within it of the Head's crossing a Boundary, either side, is on time.
+_Avoid_: Shift window, grace period
+
 **Quiet Ship**:
 The state in which the Lithocraft halts and idles its Head so Navigation can take a clean scan.
 _Avoid_: Silent running, scan mode
+
+**Planned low power**:
+Low power the crew chose and the vessel can bear: Quiet Ship, its restore, or the Head held at idle or spinning back up, while the Reactor still gives what the Habitat needs; a Station starved under it reports in blue rather than warns.
+_Avoid_: Power save, brownout
 
 **Power priority**:
 A system's place in the order the Reactor's output is shared, 1 kept longest to 5 shed first; a shortage, or Quiet Ship, sheds the lowest first, and the Drive takes only what the systems leave.
@@ -107,7 +115,11 @@ _Avoid_: Override preset, trim, adjustment
 
 **Lean**:
 The compass heading the Drive tilts toward when a pitch Nudge takes it off straight up or down, where a compass heading means nothing; while vertical, heading Nudges turn it and nothing else.
-_Avoid_: Bias, yaw
+_Avoid_: Bias, yaw (for the Lean)
+
+**Pitch, yaw, roll**:
+The Cockpit's turns of the Lithocraft about its own axes: W / S pitch, A / D yaw, Q / E roll; yaw is a turn in heading, not the Lean.
+_Avoid_: Elevator, rudder, aileron
 
 **Deviation**:
 How far what the Drive steers for is off the Course, in pitch and in heading; nothing while the Drive follows the Course.
@@ -130,8 +142,12 @@ The straight way a Glide was started along; pushed off it, the Lithocraft wears 
 _Avoid_: Centreline
 
 **Drop out**:
-To end a Glide before its plotted length: the jet dies and the Lithocraft halts, as at the end, with the Head at idle until a Shift spins it up.
+To end a Glide before its plotted length: the jet dies and the Lithocraft halts, as at the end, with the Head at idle until a Shift spins it up; the jet's heat reaching its limit cuts it the same way.
 _Avoid_: Abort, brake, exit the Glide
+
+**Cooling grade**:
+How good Thermal's pumps are at drawing a Glide's heat out of the Head, 1 to 3; the better it is, the further a Glide runs before the jet's heat reaches its limit, and it is kept between dives.
+_Avoid_: Cooler level, heat sink tier
 
 **Beam**:
 Navigation's scan of the way ahead: a cone of sound pulses, reaching further the narrower it is set.
@@ -148,6 +164,10 @@ _Avoid_: Waypoint, point of interest, objective, feature of interest (which is a
 **Emergency store**:
 The one store of energy the Lithocraft falls back on once the Head's plasma is lost; the link, a relight and cooling all draw on it.
 _Avoid_: Battery, backup, reserve
+
+**Transmission**:
+One survey record going up the link, paid for only once all of it is up; a pause (Quiet Ship's shed of Comms) holds it where it is, and a cut link (stopped, or the tunnel sealing) loses what was sent of it.
+_Avoid_: Packet, burst
 
 **Relight**:
 Striking the Head's lost plasma again with a large pulse from the emergency store.

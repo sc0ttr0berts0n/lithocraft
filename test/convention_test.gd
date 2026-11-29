@@ -144,6 +144,7 @@ const QUALIFIED := {
 	"warp": "not checked: only wrong for the Glide; warp is to be travel between planets",
 	"ultrasound": "not checked: only wrong for the tool",
 	"feature of interest": "not checked: only wrong for a Target; a thing seen in the Column is one",
+	"yaw": "not checked: only wrong for the Lean; yaw is the Cockpit's turn in heading (GLOSSARY.md's Pitch, yaw, roll)",
 	"warning": "checked by its own rule: a name that says warning given a caution, or the other way (_WARNING_FOR_A_CAUTION)",
 }
 
@@ -192,7 +193,6 @@ const OTHER_SENSES := {
 	"view/habitat.gd": {
 		"primary": "the real instrument's name, a primary flight display; not the ACTIVE channel",
 		"seat": "what the Arm does to the crew member (seat_at()); not a name for a Station",
-		"yaw": "the Cockpit's A / D, a turn in heading as #180 names it; not a name for the Lean",
 		"tube": "the shape of the mesh the Column is drawn on (_column_tube()); not a name for the Bore",
 		"cylinder": "Godot's cylinder meshes; not the Bore",
 		"ink": "the colour of an end cap's lettering; not Feedstock",
@@ -202,7 +202,6 @@ const OTHER_SENSES := {
 	},
 	"view/key_map.gd": {
 		"seat": "the Cockpit is the Drive's seat (GLOSSARY.md); not a name for a Station",
-		"yaw": "the Cockpit's A / D, a turn in heading as #180 names it; not a name for the Lean",
 	},
 	"view/plasma_display.gd": {
 		"prediction": "the words on STANDBY's lane for the predicted Residual; not the projected path",
