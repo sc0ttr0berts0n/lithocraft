@@ -5,8 +5,10 @@
 ## them by the harness between their shoulders and carries them to the
 ## nearest Station, the rail running back to the ring with them; left and
 ## right carry them on to the next Station that side; pressed again it lets
-## go. Works whatever "down" is, because it is told only where the crew
-## member's eyes are and where each Station is worked from.
+## go. From the Drive it carries them into the Cockpit, the one seat off the
+## ring, and back (sit(), stand()). Works whatever "down" is, because it is
+## told only where the crew member's eyes are, where each Station is worked
+## from and where the seat holds them.
 ##
 ## Plain data in the Habitat frame, no scene: the Habitat steps it and draws
 ## it, and holds the crew member where held_eye() says while is_holding().
@@ -68,6 +70,11 @@ var _shift := 0
 var _last_side := 0
 var _came_from := -1
 var _last_round := 0
+## The seat (the Cockpit): whether the Arm is carrying the crew member to it
+## or holding them in it, and where its eyes are now (told each step by
+## set_seat()). While seated, _to is the Station the seat belongs to.
+var _in_seat := false
+var _seat := Transform3D.IDENTITY
 
 
 ## rail_z: where the ring of Stations is, and the rail with it, to begin
@@ -92,6 +99,7 @@ func press() -> void:
 	_shift = 0
 	_last_side = 0
 	_came_from = -1
+	_in_seat = false
 	_t = 0.0
 	_hand_from = _hand
 
@@ -104,17 +112,50 @@ func slide_to(ring_z: float) -> void:
 
 
 ## Carry on to the next Station on the crew member's right (side > 0) or
-## left (side < 0). Ignored unless holding.
+## left (side < 0). Ignored unless holding, and in the seat.
 func shift(side: int) -> void:
-	if is_holding():
+	if is_holding() and not _in_seat:
 		_shift = signi(side)
+
+
+## Carry the crew member into the seat (the Cockpit) and hold them there, on
+## behalf of the Station it belongs to (`station` indexes the Stations step()
+## is given), whatever the attitude between the two: from that Station or
+## wherever the Arm holds them; called, it first catches them as press()
+## does. stand() carries them back to that Station.
+func sit(station: int) -> void:
+	if _state == State.PARKED or _state == State.RETURNING:
+		press()
+	_in_seat = true
+	_to = station
+	_from = _held
+	_u = 0.0 if is_holding() else 1.0
+	_shift = 0
+
+
+## Carry the crew member out of the seat, back to the Station it belongs to.
+## Ignored unless carrying to or in the seat.
+func stand() -> void:
+	if not (is_holding() and _in_seat):
+		return
+	_in_seat = false
+	_from = _held
+	_u = 0.0
+
+
+## Where the seat holds the crew's eyes now (Habitat frame): the Cockpit's
+## pose, told every step, as slide_to() tells the ring.
+func set_seat(pose: Transform3D) -> void:
+	_seat = pose
 
 
 ## Holds the crew member seated at this Station at once, with no reach and no
 ## carry: `station` indexes the Stations step() is given, `pose` is where that
 ## one is worked from now. For a start already at a Station (the screenshot
 ## tool); left, right and the button work from there as after any carry.
-func seat(station: int, pose: Transform3D) -> void:
+## With `in_seat`, `pose` is the seat's (set_seat()) and they are held in it on
+## that Station's behalf, as after sit().
+func seat(station: int, pose: Transform3D, in_seat := false) -> void:
 	_state = State.HOLDING
 	_to = station
 	_from = pose
@@ -127,6 +168,10 @@ func seat(station: int, pose: Transform3D) -> void:
 	_shift = 0
 	_last_side = 0
 	_came_from = -1
+	_in_seat = in_seat
+	if in_seat:
+		_seat = pose
+		_rail_z = clampf(pose.origin.z, _run_from, _run_to)
 
 
 func _take_shift(stations: Array[Transform3D]) -> void:
@@ -189,15 +234,21 @@ func step(dt: float, eye: Transform3D, stations: Array[Transform3D]) -> void:
 				_state = State.HOLDING
 				_from = eye
 				_held = eye
-				_to = _nearest(eye.origin, stations)
+				if not _in_seat:
+					_to = _nearest(eye.origin, stations)
 				_u = 0.0
 		State.HOLDING:
 			_take_shift(stations)
-			var to := stations[_to]
+			var to := _seat if _in_seat else stations[_to]
 			_carry(dt, to)
-			# The rail runs back to the ring as the crew member nears their
-			# Station, and rides with the ring once they are there.
-			_run_rail_toward(_ring_z + _held.origin.z - to.origin.z, dt)
+			if _in_seat:
+				# The seat is off the ring: the rail keeps level with the
+				# crew member all the way to it.
+				_run_rail_toward(_held.origin.z, dt)
+			else:
+				# The rail runs back to the ring as the crew member nears their
+				# Station, and rides with the ring once they are there.
+				_run_rail_toward(_ring_z + _held.origin.z - to.origin.z, dt)
 			_body = _held
 			_hand = _harness(_held)
 		State.RETURNING:
@@ -228,9 +279,20 @@ func held_eye() -> Transform3D:
 	return _held
 
 
-## The Station the Arm is carrying to or holding at, or -1.
+## The Station the Arm is carrying to or holding at, or -1. In the seat, or
+## on the way to or from it, the Station the seat belongs to.
 func station() -> int:
 	return _to if _state == State.HOLDING else -1
+
+
+## True while the Arm carries the crew member to the seat or holds them in it.
+func seating() -> bool:
+	return is_holding() and _in_seat
+
+
+## True once the crew member is in the seat (the carry to it done).
+func in_seat() -> bool:
+	return seating() and _u >= 1.0
 
 
 ## Where along the Bore the rail is now (Habitat frame, z).

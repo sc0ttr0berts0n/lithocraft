@@ -8,6 +8,10 @@ extends RefCounted
 
 ## Where a binding works when it is not at a Station.
 const ANYWHERE := &"anywhere"
+## Where the Cockpit's keys work: seated in it (the Drive's seat), where the
+## Drive's own keys work too, but for those the Cockpit takes. Listed before
+## the keys they would otherwise meet (Esc, A / D, the Drive's E).
+const COCKPIT := &"cockpit"
 ## Where the developer's debug keys work: anywhere, but only while the numpad
 ## debug menu is open. Not crew controls: each runs a simulation debug command
 ## (DiveSimulation.debug_*) or a view toggle.
@@ -17,7 +21,8 @@ const MOUSE := -1
 
 ## One line per binding, in the order the F1 controls and each Station's panel
 ## show them:
-## - `where`: ANYWHERE, DEBUG (only while the debug menu is open), or the
+## - `where`: ANYWHERE, COCKPIT (seated in it), DEBUG (only while the debug
+##   menu is open), or the
 ##   simulation's name for the Station the crew must be at (the Habitat
 ##   checks `_at`, so handlers need not).
 ## - `keys`: physical keycodes (or MOUSE); the handler is told which by index.
@@ -33,6 +38,12 @@ const MOUSE := -1
 ## where the crew stands.
 const BINDINGS: Array[Dictionary] = [
 	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse to look", action = &"capture_mouse"},
+	# The Cockpit: steering is one habit, W/S pitch, A/D yaw, Q/E roll.
+	{where = COCKPIT, keys = [KEY_F, KEY_ESCAPE], does = "out of the Cockpit, to the Arm", action = &"leave_cockpit"},
+	{where = COCKPIT, keys = [KEY_W, KEY_S], does = "pitch down / up (a Glide: finely)", action = &"cockpit_pitch"},
+	{where = COCKPIT, keys = [KEY_A, KEY_D], does = "yaw left / right (a Glide: finely)", action = &"cockpit_yaw"},
+	{where = COCKPIT, keys = [KEY_Q, KEY_E], does = "roll left / right (straight up or down only: the lean)", action = &"cockpit_roll"},
+	{where = COCKPIT, keys = [KEY_R], does = "Drive autopilot on / off", action = &"autopilot_cockpit"},
 	{where = ANYWHERE, keys = [KEY_ESCAPE], does = "let go of the mouse", action = &"release_mouse"},
 	{where = ANYWHERE, keys = [KEY_W, KEY_A, KEY_S, KEY_D], does = "walk", action = &"walk", held = true},
 	{where = ANYWHERE, keys = [KEY_SPACE], does = "call the Arm / let go", action = &"arm"},
@@ -59,10 +70,11 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_M], does = "Glide plot: all the scan shows", action = &"plot_glide_all"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_V], does = "Sweep: start / stop", action = &"sweep"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_G, KEY_T], does = "Sweep range shorter / longer", action = &"sweep_range"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_F, KEY_H], does = "Beam aim left / right", action = &"beam_aim_across"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_K, KEY_I], does = "Beam aim down / up", action = &"beam_aim_up"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_F, KEY_H], does = "beam roll left / right", action = &"beam_aim_across"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_K, KEY_I], does = "beam pitch down / up", action = &"beam_aim_up"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_R], does = "Beam aim dead ahead", action = &"beam_aim_ahead"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_drive"},
+	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_F], does = "into the Cockpit", action = &"enter_cockpit"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_T, KEY_G], does = "throttle +/-10%", action = &"power_step"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_Y, KEY_H], does = "steering effort +/-10%", action = &"effort_step"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_Z, KEY_X], does = "nudge off the Course (a Glide: finely): up / down", action = &"nudge_pitch"},
@@ -146,12 +158,15 @@ static func binding(action: StringName) -> Dictionary:
 	return {}
 
 
-## Every place with keys, ANYWHERE first, in the order they first appear.
+## Every place with keys, ANYWHERE first, in the order they first appear,
+## but the Cockpit, which comes after the Drive it belongs to (its keys are
+## listed early only so they come first where they meet others).
 static func places() -> Array[StringName]:
 	var found: Array[StringName] = []
 	for b in BINDINGS:
-		if not found.has(b.where):
+		if not found.has(b.where) and b.where != COCKPIT:
 			found.append(b.where)
+	found.insert(found.find(DiveSimulation.STATION_DRIVE) + 1, COCKPIT)
 	return found
 
 
