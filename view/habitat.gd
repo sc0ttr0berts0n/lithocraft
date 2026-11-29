@@ -1367,8 +1367,7 @@ func _bore_reading() -> Array:
 	lines.append("Survey value %d" % roundi(_sim.survey_value()))
 	if _sim.gliding() or _sim.column_absent(behind_head_at(_bore_station.position.z)):
 		lines.append(["No Column in the Bore: melted by the Glide", StationTheme.CAUTION])
-	if _sim.call_reason(DiveSimulation.STATION_BORE) == &"tunnel_about_to_seal":
-		lines.append(["TUNNEL SEALS when the Tail leaves this rock", StationTheme.CAUTION])
+	lines.append_array(TunnelPanel.seal_warning(_sim))
 	var observed := _sim.observed_feature()
 	var found_observed := false
 	for feature in in_column:

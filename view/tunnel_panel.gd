@@ -1,6 +1,8 @@
 ## The tunnel behind and the link to the surface: whether the tunnel is open or
 ## sealed, the porosity trend the Tail is heading into, how fast data goes up
-## and why (glass, a Glide's rough walls, or sound), what is still aboard and what has been paid. Drawn on the Bore Station's own
+## and why (glass, a Glide's rough walls, or sound), the transmission going up
+## (data to send, sent and the rate, as a speed test shows it), what is still
+## aboard and what has been paid. Drawn on the Bore Station's own
 ## screen (habitat.gd `_bore_instrument`) and in the debug overlay. The upload
 ## priority key cycles the priority at the Bore Station. Its colours are
 ## StationTheme's: the tunnel open is working (green), sealed or about to be
@@ -18,7 +20,7 @@ extends Control
 ## How far behind the Tail the trend is drawn, in metres: the porosity the
 ## tunnel was made in, for the trend's sake.
 const BEHIND_TAIL_M := 30.0
-const HEADER_PX := 94.0
+const HEADER_PX := 110.0
 ## Porosity at the top of the graph.
 const GRAPH_TOP_POROSITY := 0.5
 ## The graph's axes are labelled (#173, the play test's finding 16): porosity
@@ -76,12 +78,15 @@ func _draw() -> void:
 			StationTheme.CAUTION_COLOUR if sealed else StationTheme.ENGAGED_COLOUR)
 	draw_string(font, Vector2(8.0, 36.0) * z, link_line(), HORIZONTAL_ALIGNMENT_LEFT,
 			wide, roundi(12 * z), StationTheme.NOW_COLOUR)
-	draw_string(font, Vector2(8.0, 52.0) * z, _upload_line(), HORIZONTAL_ALIGNMENT_LEFT,
+	var transmission := transmission_line()
+	draw_string(font, Vector2(8.0, 52.0) * z, transmission[0], HORIZONTAL_ALIGNMENT_LEFT,
+			wide, roundi(12 * z), transmission[1])
+	draw_string(font, Vector2(8.0, 68.0) * z, _upload_line(), HORIZONTAL_ALIGNMENT_LEFT,
 			wide, roundi(12 * z), StationTheme.NOW_COLOUR)
-	draw_string(font, Vector2(8.0, 68.0) * z, _priority_line(), HORIZONTAL_ALIGNMENT_LEFT,
+	draw_string(font, Vector2(8.0, 84.0) * z, _priority_line(), HORIZONTAL_ALIGNMENT_LEFT,
 			wide, roundi(12 * z), StationTheme.SELECTED_COLOUR)
 	var trend := _trend_line()
-	draw_string(font, Vector2(8.0, 84.0) * z, trend[0], HORIZONTAL_ALIGNMENT_LEFT,
+	draw_string(font, Vector2(8.0, 100.0) * z, trend[0], HORIZONTAL_ALIGNMENT_LEFT,
 			wide, roundi(12 * z), trend[1])
 	_draw_trend(graph_rect(), font)
 	_draw_axes(font)
@@ -235,8 +240,50 @@ func link_line() -> String:
 				"" if runs == 1 else "es"]
 	if not sim.uploading():
 		return "Link STOPPED %s  (%s)" % [KeyMap.label(&"link"), kind]
+	if sim.transmission_paused():
+		return "Link PAUSED, Quiet Ship  (%s)" % kind
 	var store := "  on the store" if sim.on_emergency_store() else ""
 	return "Link %s  %.2f m/s%s" % [kind, sim.link_rate(), store]
+
+
+## The transmission going up, as [words, colour]: how much of the record has
+## gone of all there is to send, at what rate, and how long it has to go;
+## held while paused, none while the link is stopped or nothing is aboard.
+func transmission_line() -> Array:
+	var record := sim.transmission()
+	if record == null:
+		return ["No transmission: %s" % ("link stopped" if not sim.uploading() else "nothing aboard"),
+				StationTheme.LEGEND_COLOUR]
+	var sent := sim.transmission_sent()
+	var amounts := "%.1f of %.1f m" % [sent, record.length]
+	if sim.transmission_paused():
+		return ["Held %s, loses nothing" % amounts, StationTheme.SELECTED_COLOUR]
+	var rate := sim.link_rate()
+	if rate <= 0.0:
+		return ["Sending %s  no rate" % amounts, StationTheme.CAUTION_COLOUR]
+	return ["Sending %s  %.2f m/s  %s" % [amounts, rate, time_to_go((record.length - sent) / rate)],
+			StationTheme.NOW_COLOUR]
+
+
+## The Bore Station's status lines while the Tail is about to seal the tunnel,
+## as [words, meaning] pairs (StationScreen.show_lines()), else none: the seal
+## coming, and what it means for the link (the play test's finding 21): the
+## light up the open tunnel is lost with the seal, and with it any
+## transmission part-way up, so this is the last chance for a fast one.
+static func seal_warning(sim: DiveSimulation) -> Array:
+	if sim.call_reason(DiveSimulation.STATION_BORE) != &"tunnel_about_to_seal":
+		return []
+	return [["TUNNEL SEALS when the Tail leaves this rock", StationTheme.CAUTION],
+			["Last chance for a fast transmission", StationTheme.CAUTION]]
+
+
+## Seconds as a speed test counts them down: seconds, then minutes, then hours.
+static func time_to_go(seconds: float) -> String:
+	if seconds < 120.0:
+		return "%d s" % ceili(seconds)
+	if seconds < 7200.0:
+		return "%d min" % ceili(seconds / 60.0)
+	return "%.1f h" % (seconds / 3600.0)
 
 
 func _upload_line() -> String:

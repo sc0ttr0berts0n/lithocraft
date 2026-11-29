@@ -454,8 +454,8 @@ func set_observed_feature(id: int) -> void:
 
 
 ## Bore Station: which waiting survey data goes up the link first, one of the
-## UPLOAD_* priorities. Anything else is ignored. Data part-way up keeps what
-## it has sent.
+## UPLOAD_* priorities. Anything else is ignored. A transmission set aside
+## part-way up keeps what it has sent.
 func set_upload_priority(priority: StringName) -> void:
 	if SurveyLink.is_priority(priority):
 		_disengage_on_command(STATION_BORE)
@@ -463,8 +463,10 @@ func set_upload_priority(priority: StringName) -> void:
 
 
 ## Bore Station: whether the link sends the survey aboard up to the surface.
-## On at the start of a dive. While stranded the link runs on the emergency
-## store, so stopping it keeps the store for a relight.
+## On at the start of a dive. Stopping it cuts the link: the transmission in
+## flight is lost, paid nothing, and goes again from its start. While stranded
+## the link runs on the emergency store, so stopping it keeps the store for a
+## relight.
 func set_uploading(on: bool) -> void:
 	_disengage_on_command(STATION_BORE)
 	_link.set_uploading(on)
@@ -996,7 +998,7 @@ func debug_strand() -> StringName:
 		return &"stranded"
 	if _tunnel.tail_at() <= 0.0:
 		return &"tail_at_surface"
-	_tunnel.seal_all(_events)
+	_seal_all()
 	return debug_lose_plasma()
 
 
@@ -1185,6 +1187,7 @@ func _step(dt: float) -> void:
 		_glide_on(dt)
 	else:
 		_crawl(dt)
+	_link.set_paused(transmission_paused())
 	_link.send(link_rate() * dt)
 	# A hull that fails on the step the Head surfaces is death all the same
 	# (_check_stranded() below), not a surfacing.
@@ -2746,11 +2749,32 @@ func seal_porosity() -> float:
 ## Glide left rough (link_light_share()); once sealed, it is sound through the
 ## rock: a trickle that follows how well the Medium the Lithocraft is in
 ## carries sound. 0 while the link is stopped
-## (set_uploading()), or stranded with the emergency store spent.
+## (set_uploading()), paused (transmission_paused()), or stranded with the
+## emergency store spent.
 func link_rate() -> float:
-	if not _link.uploading() or (stranded() and _stranding.store() <= 0.0):
+	if not _link.uploading() or transmission_paused() or (stranded() and _stranding.store() <= 0.0):
 		return 0.0
 	return link_capacity()
+
+
+## The survey record going up the link now, as one transmission: it is paid
+## for only once all of it (its `length`, in metres of survey) is up. Held
+## where it is while paused. Null with nothing aboard or the link stopped.
+func transmission() -> SurveyStretch:
+	return _link.transmission()
+
+
+## Metres of transmission() that have reached the surface, 0 to its length.
+## A cut link (set_uploading() off, or the tunnel sealing, which ends the
+## light up it) sets it back to 0.
+func transmission_sent() -> float:
+	return _link.transmission_sent()
+
+
+## Whether the link holds its transmission where it is, losing nothing: while
+## Quiet Ship lasts under way.
+func transmission_paused() -> bool:
+	return quiet_ship() and not stranded()
 
 
 ## How fast the link could carry, in metres of survey per second, whether or
@@ -3570,7 +3594,18 @@ func _pay_for_repairs(rescue_seconds := 0.0) -> SurveyLink.Repairs:
 func _update_tunnel() -> void:
 	var tail := _distance - _VESSEL_LENGTH_M
 	if tail > _tunnel.tail_at():
+		var was_sealed := _tunnel.sealed()
 		_tunnel.leave(tail, _medium_at_distance(tail).porosity, _glide.glided_within, _events)
+		if _tunnel.sealed() and not was_sealed:
+			_link.lose_transmission()  # The light up the tunnel is gone.
+
+
+## Seals the whole tunnel behind (Tunnel.seal_all()), losing the transmission
+## the light up it was carrying.
+func _seal_all() -> void:
+	if not _tunnel.sealed():
+		_link.lose_transmission()
+	_tunnel.seal_all(_events)
 
 
 # --- Survey ---------------------------------------------------------------

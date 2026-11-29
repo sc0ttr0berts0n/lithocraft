@@ -117,8 +117,10 @@ func crossed(from: float, to: float, distance: float) -> void:
 		_seal_coming_at = distance
 
 
-## How near the Tail is to sealing the tunnel, for the Bore Station's call, 0
-## as the Head enters the dense rock to 1 as the Tail does, with the Head at
+## How near the Tail is to sealing the tunnel, for the Bore Station's call:
+## the last chance for a fast transmission, since the seal ends the light up
+## the tunnel and cuts the link (SurveyLink.lose_transmission()). 0 as the
+## Head enters the dense rock to 1 as the Tail does, with the Head at
 ## `distance` and the Tail `vessel_length` behind it; NAN when no call is due.
 ## Sealed within the step the seal began coming (a Glide is that fast), the
 ## call is made at its most urgent for that one step.
