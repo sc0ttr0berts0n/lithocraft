@@ -1,0 +1,697 @@
+<title>Reactor panels</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!-- PROTOTYPE, throwaway: three variants of the Reactor's panel pair, switched by #a/#b/#c. -->
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#06080a;
+  --ring:#151b20;
+  --ring-edge:#2a343b;
+  --panel:#0b1013;
+  --panel-edge:#24313a;
+  --glass:#081014;
+  --grid:#16242b;
+  --grid-strong:#22363f;
+  --ink:#cfd8dd;
+  --dim:#6f7f88;
+  --faint:#3a4a53;
+  --wobble:#f3f6f7;
+  --counter:#3fe0ff;
+  --amber:#ffb02e;
+  --band:#3ad16c;
+  --band-fill:rgba(58,209,108,.16);
+  --focus:#ffe066;
+  --btn:#141c21;
+  --btn-edge:#35454f;
+  --btn-hot:#1c2a31;
+  --pill-bg:#efe8d8;
+  --pill-ink:#1b1a17;
+  --pill-edge:#b9ab8b;
+  --debug-bg:#1b1b1b;
+  --debug-ink:#c8c8c8;
+  --debug-edge:#555;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{
+  font:13px/1.35 var(--mono);
+  padding:12px max(16px, env(safe-area-inset-right, 0px)) calc(84px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  overflow-x:hidden; min-height:100vh;
+}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* debug strip: deliberately not instrument-styled */
+#debug{background:var(--debug-bg);color:var(--debug-ink);border:1px dashed var(--debug-edge);border-radius:4px;margin:0 auto 14px;max-width:1240px;font:12px/1.4 system-ui,sans-serif}
+#debug summary{cursor:pointer;padding:6px 10px}
+#debug pre{margin:0;padding:6px 10px 10px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word}
+
+/* the station: the Habitat ring, panels folding out of it */
+#station{max-width:1240px;margin:0 auto;perspective:1400px}
+.ring{
+  position:relative;height:46px;border-radius:0 0 50% 50% / 0 0 100% 100%;
+  background:linear-gradient(var(--ring),var(--bg));border-bottom:2px solid var(--ring-edge);
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  color:var(--dim);letter-spacing:.18em;font-size:11px;text-transform:uppercase;
+}
+.ring::before,.ring::after{content:"";position:absolute;bottom:-7px;width:28px;height:10px;border:2px solid var(--ring-edge);border-top:none;border-radius:0 0 4px 4px;background:var(--ring)}
+.ring::before{left:24%}.ring::after{right:24%}
+.pair{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;margin-top:4px}
+.panel{
+  background:var(--panel);border:1px solid var(--panel-edge);border-radius:4px 4px 10px 10px;
+  padding:12px;min-width:0;transform-origin:top center;
+  box-shadow:0 18px 40px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.03);
+  animation:fold .7s cubic-bezier(.2,.8,.2,1) both;
+}
+.panel.right{animation-delay:.12s}
+@keyframes fold{from{transform:rotateX(-78deg);opacity:.15}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.panel{animation:none}}
+@media (max-width:720px){.pair{grid-template-columns:1fr}}
+
+.ptitle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 8px;font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.ptitle b{color:var(--ink);font-weight:600}
+.cvwrap{position:relative;background:var(--glass);border:1px solid var(--grid-strong);border-radius:3px;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+.drag{cursor:grab;touch-action:none}
+.drag:active{cursor:grabbing}
+.hint{position:absolute;left:8px;bottom:6px;font-size:10px;color:var(--dim);pointer-events:none;letter-spacing:.05em}
+.overlay{position:absolute;top:6px;right:8px;pointer-events:none;text-align:right}
+.w{color:var(--wobble)}.c{color:var(--counter)}.am{color:var(--amber)}.g{color:var(--band)}.d{color:var(--dim)}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:stretch}
+.grp{display:flex;align-items:center;gap:0;border:1px solid var(--btn-edge);border-radius:4px;overflow:hidden}
+.grp .lbl{padding:0 8px;font-size:10px;letter-spacing:.12em;color:var(--dim)}
+button{
+  font:inherit;color:var(--ink);background:linear-gradient(var(--btn-hot),var(--btn));
+  border:1px solid var(--btn-edge);border-radius:4px;padding:7px 10px;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 2px 0 rgba(0,0,0,.6);
+  letter-spacing:.06em;
+}
+button:hover{border-color:var(--counter);color:var(--wobble)}
+button:active{transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+button:disabled{opacity:.4;cursor:not-allowed;border-color:var(--btn-edge);color:var(--ink)}
+.grp button{border:none;border-left:1px solid var(--btn-edge);border-radius:0;box-shadow:none;padding:7px 11px}
+kbd{font:10px var(--mono);color:var(--dim);border:1px solid var(--faint);border-radius:3px;padding:0 3px;margin-left:4px}
+button.hot{border-color:var(--counter);color:var(--counter)}
+button.shift{border-color:var(--amber);color:var(--amber)}
+
+/* boundary countdown */
+.bnd{margin-top:10px}
+.bnd .track{position:relative;height:8px;border:1px solid var(--grid-strong);border-radius:4px;background:var(--glass)}
+.bnd .fill{position:absolute;top:1px;bottom:1px;left:1px;background:var(--counter);border-radius:3px;opacity:.6}
+.bnd .row{display:flex;justify-content:space-between;font-size:11px;margin-top:3px;color:var(--dim)}
+.bnd.now .fill{background:var(--amber)}
+.digits{font-size:22px;letter-spacing:.1em;color:var(--counter);text-shadow:0 0 8px rgba(63,224,255,.4)}
+.digits.now{color:var(--amber);text-shadow:0 0 8px rgba(255,176,46,.4)}
+
+/* variant A lanes */
+.lane{display:grid;grid-template-columns:118px 1fr;gap:8px;padding:8px;border:1px solid var(--grid-strong);border-radius:4px;margin-bottom:8px;cursor:pointer}
+.lane:hover{border-color:var(--faint)}
+.lane.sel{border-color:var(--counter);box-shadow:0 0 0 1px rgba(63,224,255,.25) inset}
+.names{font-size:11px;line-height:1.6}
+.names .ch{font-size:12px;letter-spacing:.14em;color:var(--ink)}
+.tag{display:inline-block;font-size:9px;letter-spacing:.14em;color:var(--bg);background:var(--counter);padding:0 4px;border-radius:2px;margin-left:4px;vertical-align:1px}
+.lanecv{display:grid;grid-template-columns:1.6fr 1fr;gap:6px;height:118px}
+.lanecv.solo{grid-template-columns:1fr}
+.arrow{font-size:10px;color:var(--dim);letter-spacing:.1em;margin-top:6px}
+
+.figure{font-size:44px;line-height:1;color:var(--wobble);letter-spacing:.02em}
+.figure small{font-size:14px;color:var(--dim)}
+.verdict{font-size:14px;letter-spacing:.12em;margin-top:4px}
+.cap{font-size:11px;color:var(--dim);margin-top:4px}
+.readout{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-top:10px}
+.mini{height:64px;margin-top:8px}
+
+/* switcher pill: not part of the instrument */
+.switcher{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom, 0px));
+  display:flex;align-items:center;gap:4px;padding:4px;border-radius:999px;
+  background:var(--pill-bg);color:var(--pill-ink);border:1px solid var(--pill-edge);
+  box-shadow:0 6px 20px rgba(0,0,0,.5);font:600 13px/1 system-ui,sans-serif;z-index:10;
+}
+.switcher button{background:transparent;color:var(--pill-ink);border:none;box-shadow:none;border-radius:999px;padding:8px 12px;font:inherit}
+.switcher button:hover{background:rgba(0,0,0,.08);color:var(--pill-ink)}
+.switcher span{min-width:130px;text-align:center}
+.switcher :focus-visible{outline-color:#000}
+</style>
+
+<details id="debug"><summary>Debug state (prototype only, not the instrument)</summary><pre id="dbg"></pre></details>
+
+<main id="station">
+  <div class="ring" aria-hidden="true">Habitat ring · Reactor Station</div>
+  <div class="pair">
+    <section class="panel left" id="left" aria-label="Readings"></section>
+    <section class="panel right" id="right" aria-label="Selected detail"></section>
+  </div>
+</main>
+
+<nav class="switcher" aria-label="Prototype variant">
+  <button id="prev" aria-label="Previous variant">&#9664;</button>
+  <span id="vlabel">A (Two lanes)</span>
+  <button id="next" aria-label="Next variant">&#9654;</button>
+</nav>
+
+<script>
+"use strict";
+// ---------- tokens ----------
+const css = getComputedStyle(document.documentElement);
+const T = {};
+["bg","glass","grid","grid-strong","ink","dim","faint","wobble","counter","amber","band","band-fill"].forEach(k => T[k] = css.getPropertyValue("--" + k).trim());
+function rgba(hex, a){ const h = hex.replace("#",""); const n = parseInt(h.length===3 ? h.split("").map(c=>c+c).join("") : h, 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+function rgb(hex){ const n = parseInt(hex.replace("#",""),16); return [n>>16&255,n>>8&255,n&255]; }
+
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+const now = () => performance.now() / 1000;
+
+// ---------- shared simulation (shaped like sim/plasma.gd) ----------
+const TAU = Math.PI * 2, BAND = 0.2, LOCK = 0.5, F_STEP = 0.02, A_STEP = 0.02, A_MAX = 2.0;
+const N = 300;          // rocks sampled from the guess for the odds
+const SURE = 0.8;       // the guess counts as sure from here (the word BAND appears)
+const SPAN = 2.0;       // seconds of wave across a plot
+let seed = 20261128;
+function rnd(){ seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+function gauss(){ let u = 0; while (!u) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * rnd()); }
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const snap = (x, s) => Math.round(x / s) * s;
+
+// the phase lock's swing, the size of a summed pair, the Residual's peak: as plasma.gd
+function swing(c, rf){ return rf <= 0 ? 0 : Math.PI * Math.min(1, Math.abs(c.f - rf) / (rf * LOCK)); }
+function size(a, b, ph){ return Math.sqrt(Math.max(0, a*a + b*b - 2*a*b*Math.cos(ph))); }
+function peak(c, r){ return size(r.a, c.a, swing(c, r.f)) + r.a2; }
+// a rock's Wobble: a sum of two sines, the main one the Counter-wave can cancel and a small one it cannot
+function makeRock(){ const f = 1.6 + rnd() * 2.0, a = 0.45 + rnd() * 0.5; return { f, a, f2: f * 2.63, a2: 0.035, p2: rnd() * TAU }; }
+function wobbleAt(r, t){ return r.a * Math.sin(TAU * r.f * t) + r.a2 * Math.sin(TAU * r.f2 * t + r.p2); }
+function counterAt(c, t){ return c.a * Math.sin(TAU * c.f * t); }   // drawn as the shape it cancels, to match by eye
+function residualAt(c, r, t){ return wobbleAt(r, t) - c.a * Math.sin(TAU * r.f * t + swing(c, r.f) * Math.sin(Math.PI * Math.abs(c.f - r.f) * t + 0.7)); }
+
+const S = { version: 0, rockNo: 0 };
+function guess(){
+  const k = 1 - S.sure, sf = k * 0.24, sa = k * 0.16, r = S.truth;
+  return { f: r.f + S.u.f * sf, a: Math.max(0.05, r.a + S.u.a * sa), sf, sa, a2: r.a2, p2: r.p2 };
+}
+function sample(g, i){ const n = S.normals[i]; const f = g.f + n[0] * g.sf; return { f, a: Math.max(0, g.a + n[1] * g.sa), f2: f * 2.63, a2: g.a2, p2: g.p2 }; }
+function newRock(first){
+  if (first){
+    S.current = makeRock();
+    S.counter = { active: { f: snap(S.current.f + 0.02, F_STEP), a: snap(S.current.a - 0.04, A_STEP) } };
+  }
+  S.rockNo++;
+  S.truth = makeRock();
+  S.sure = 0.35;
+  S.u = { f: clamp(gauss(), -1.3, 1.3), a: clamp(gauss(), -1.3, 1.3) };
+  if (Math.abs(S.u.f) < 0.5) S.u.f = S.u.f < 0 ? -0.7 : 0.7;
+  S.normals = Array.from({ length: N }, () => [gauss(), gauss()]);
+  const g = guess();
+  S.counter.standby = { f: snap(g.f + (rnd() < .5 ? -1 : 1) * g.sf * 1.1, F_STEP), a: snap(g.a - g.sa * 0.9, A_STEP) };   // somewhat off
+  S.selected = "standby";
+  S.shifted = null;
+  S.boundaryAt = now() + 45;
+  S.plane = { f0: g.f - 0.8, f1: g.f + 0.8, a0: 0, a1: 1.4 };
+  S.disp = { f: g.f, a: g.a, sf: g.sf, sa: g.sa };
+  changed();
+}
+let oddsKey = "", oddsVal = 0, oddsPeaks = [];
+function odds(){
+  if (S.shifted) return S.shifted.odds;
+  const c = S.counter.standby, key = S.rockNo + ":" + S.sure + ":" + c.f + ":" + c.a;
+  if (key !== oddsKey){
+    const g = guess(); let n = 0; oddsPeaks = new Array(N);
+    for (let i = 0; i < N; i++){ const p = peak(c, sample(g, i)); oddsPeaks[i] = p; if (p <= BAND) n++; }
+    oddsVal = n / N; oddsKey = key;
+  }
+  return oddsVal;
+}
+const isSure = () => S.sure >= SURE;
+function tune(dim, dir){
+  const c = S.counter[S.selected];
+  if (S.selected === "standby" && S.shifted) return;
+  if (dim === "f") c.f = clamp(snap(c.f + dir * F_STEP, F_STEP), 0.2, 6);
+  else c.a = clamp(snap(c.a + dir * A_STEP, A_STEP), 0, A_MAX);
+  changed();
+}
+function setCounter(f, a){
+  const c = S.counter[S.selected];
+  if (S.selected === "standby" && S.shifted) return;
+  if (f != null) c.f = clamp(snap(f, F_STEP), 0.2, 6);
+  if (a != null) c.a = clamp(snap(a, A_STEP), 0, A_MAX);
+  changed();
+}
+function pulse(){ if (S.shifted) return; S.sure = Math.min(0.97, S.sure + (1 - S.sure) * 0.3); changed(); }
+function select(ch){ S.selected = ch || (S.selected === "standby" ? "active" : "standby"); changed(); }
+function shift(){
+  if (S.shifted) return;
+  const o = odds(), c = S.counter.standby, p = peak(c, S.truth);
+  S.shifted = { peak: p, inBand: p <= BAND, odds: o, wasSure: isSure() };
+  const old = S.counter.active; S.counter.active = S.counter.standby; S.counter.standby = old;
+  S.current = S.truth; S.selected = "active";
+  changed();
+}
+function changed(){ S.version++; S.landStart = now(); renderDebug(); refreshDom(); if (REDUCED.matches) drawAll(); }
+
+// ---------- debug strip ----------
+function renderDebug(){
+  const g = guess(), c = S.counter, f2 = x => x.toFixed(3);
+  document.getElementById("dbg").textContent =
+`true Wobble ahead   f ${f2(S.truth.f)} Hz  a ${f2(S.truth.a)}  (+ small sine a ${S.truth.a2})
+guess mean          f ${f2(g.f)} Hz  a ${f2(g.a)}     spread  σf ${f2(g.sf)} Hz  σa ${f2(g.sa)}
+sure                ${(S.sure*100).toFixed(0)}%  (BAND shown from ${SURE*100}%)
+STANDBY Counter-wave f ${f2(c.standby.f)} Hz  a ${f2(c.standby.a)}${S.shifted ? "  (old ACTIVE, swapped out)" : ""}
+ACTIVE  Counter-wave f ${f2(c.active.f)} Hz  a ${f2(c.active.a)}   rock now f ${f2(S.current.f)} a ${f2(S.current.a)}
+ACTIVE peak Residual ${f2(peak(c.active, S.current))}  Band ${BAND}
+odds in Band        ${(odds()*100).toFixed(1)}%  of ${N} sampled rocks
+true peak if Shifted ${S.shifted ? f2(S.shifted.peak) + (S.shifted.inBand ? " IN" : " OUT") : f2(peak(c.standby, S.truth))}
+tuning              ${S.selected.toUpperCase()}   steps ${F_STEP} Hz / ${A_STEP}`;
+}
+
+// ---------- canvas helpers ----------
+function fit(cv){
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv._w !== w || cv._h !== h || cv._d !== dpr){ cv.width = Math.max(1, w * dpr); cv.height = Math.max(1, h * dpr); cv._w = w; cv._h = h; cv._d = dpr; }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return { ctx, w, h };
+}
+function graticule(ctx, w, h, nx, ny){
+  ctx.strokeStyle = T.grid; ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 1; i < nx; i++){ const x = Math.round(w * i / nx) + .5; ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+  for (let i = 1; i < ny; i++){ const y = Math.round(h * i / ny) + .5; ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  ctx.stroke();
+  ctx.strokeStyle = T["grid-strong"]; ctx.beginPath(); ctx.moveTo(0, h/2 + .5); ctx.lineTo(w, h/2 + .5); ctx.stroke();
+}
+function plot(ctx, w, h, fn, scale, t0, color, lw, steps){
+  steps = steps || 180; ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath();
+  for (let i = 0; i <= steps; i++){ const x = w * i / steps, y = h/2 - fn(t0 + SPAN * i / steps) * scale * h/2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.stroke();
+}
+function bandStrip(ctx, w, h, scale, label){
+  const y = BAND * scale * h/2;
+  ctx.fillStyle = T["band-fill"]; ctx.fillRect(0, h/2 - y, w, 2*y);
+  ctx.strokeStyle = rgba(T.band, .7); ctx.lineWidth = 1; ctx.beginPath();
+  ctx.moveTo(0, h/2 - y + .5); ctx.lineTo(w, h/2 - y + .5); ctx.moveTo(0, h/2 + y - .5); ctx.lineTo(w, h/2 + y - .5); ctx.stroke();
+  if (label){ ctx.fillStyle = T.band; ctx.font = "10px " + css.getPropertyValue("--mono"); ctx.fillText(label, 6, h/2 - y - 4); }
+}
+// pointer drag on a canvas: horizontal is frequency, vertical amplitude
+function dragTune(el, fPerPx, aPerPxFn, onStart){
+  let last = null;
+  el.addEventListener("pointerdown", e => { if (onStart && onStart(e) === false) return; el.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY, f: S.counter[S.selected].f, a: S.counter[S.selected].a }; e.preventDefault(); });
+  el.addEventListener("pointermove", e => { if (!last) return; setCounter(last.f + (e.clientX - last.x) * fPerPx, last.a - (e.clientY - last.y) * aPerPxFn()); });
+  const end = () => last = null; el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+}
+const fmt = c => `${c.f.toFixed(2)} Hz · ${c.a.toFixed(2)}`;
+const pct = x => Math.round(x * 100) + "%";
+
+// ---------- shared markup ----------
+function controlsHTML(){
+  return `<div class="controls" role="group" aria-label="Reactor controls">
+    <button data-act="select" title="Choose the channel the controls tune">TUNING <b data-sel>STANDBY</b><kbd>C</kbd></button>
+    <div class="grp"><span class="lbl">FREQ</span><button data-hold="f-" aria-label="Frequency down">&minus;<kbd>N</kbd></button><button data-hold="f+" aria-label="Frequency up">+<kbd>M</kbd></button></div>
+    <div class="grp"><span class="lbl">AMP</span><button data-hold="a-" aria-label="Amplitude down">&minus;<kbd>J</kbd></button><button data-hold="a+" aria-label="Amplitude up">+<kbd>K</kbd></button></div>
+    <button data-act="pulse" class="hot" title="Take another pulse: the guess grows surer">PULSE<kbd>P</kbd></button>
+    <button data-act="shift" class="shift" title="Swap STANDBY in">SHIFT<kbd>R</kbd></button>
+    <button data-act="rock" title="Reset to a new rock ahead">NEW ROCK<kbd>X</kbd></button>
+  </div>`;
+}
+const bndTrack = () => `<div class="bnd" data-bnd="track"><div class="track"><div class="fill"></div></div><div class="row"><span data-bt>BOUNDARY IN 45 s</span><span>NOW</span></div></div>`;
+const bndDigits = () => `<div data-bnd="digits"><div class="digits" data-bt>T&minus;45 s</div></div>`;
+
+function refreshDom(){
+  document.querySelectorAll("[data-sel]").forEach(e => e.textContent = S.selected.toUpperCase());
+  document.querySelectorAll('[data-act="pulse"]').forEach(e => e.disabled = !!S.shifted || S.sure >= 0.97);
+  document.querySelectorAll('[data-act="shift"]').forEach(e => e.disabled = !!S.shifted);
+  if (V && V.dom) V.dom();
+  tickBoundary();
+}
+function tickBoundary(){
+  const left = S.boundaryAt - now(), crossed = S.shifted || left <= 0;
+  document.querySelectorAll("[data-bnd]").forEach(el => {
+    const t = el.querySelector("[data-bt]"), kind = el.dataset.bnd;
+    let txt;
+    if (S.shifted) txt = kind === "digits" ? "CROSSED" : "BOUNDARY CROSSED · SHIFTED";
+    else if (left <= 0) txt = kind === "digits" ? "SHIFT R" : "BOUNDARY CROSSED · SHIFT NOW (R)";
+    else txt = kind === "digits" ? `T−${Math.ceil(left)} s` : `BOUNDARY IN ${Math.ceil(left)} s`;
+    t.textContent = txt;
+    if (kind === "track"){ el.classList.toggle("now", !!crossed); el.querySelector(".fill").style.width = `calc(${clamp(1 - left / 45, 0, 1) * 100}% - 2px)`; }
+    else t.classList.toggle("now", !!crossed);
+  });
+}
+
+// ---------- variant A: Two lanes ----------
+const A = {
+  name: "Two lanes",
+  mount(L, R){
+    L.innerHTML = `<div class="ptitle"><b>Shift dial</b><span>readings</span></div>
+      <div class="lane" data-lane="active" tabindex="0" role="button" aria-label="Tune ACTIVE">
+        <div class="names"><div class="ch">ACTIVE <span class="tag" data-tag="active">TUNING</span></div><div class="w">WOBBLE</div><div class="c">COUNTER-WAVE</div><div class="d" data-cw="active"></div><div data-av></div></div>
+        <div class="lanecv"><div class="cvwrap"><canvas id="aAw" role="img" aria-label="ACTIVE Wobble and Counter-wave"></canvas></div><div class="cvwrap"><canvas id="aAr" role="img" aria-label="ACTIVE Residual against the Band"></canvas></div></div>
+      </div>
+      <div class="lane" data-lane="standby" tabindex="0" role="button" aria-label="Tune STANDBY">
+        <div class="names"><div class="ch">STANDBY <span class="tag" data-tag="standby">TUNING</span></div><div class="w">WOBBLE GUESS</div><div class="c">COUNTER-WAVE</div><div class="d" data-cw="standby"></div><div class="d" data-sure></div><div class="arrow">PREDICTED RESIDUAL &#9654;</div></div>
+        <div class="lanecv solo"><div class="cvwrap drag" id="aSwrap"><canvas id="aSw" role="img" aria-label="STANDBY Wobble guess, many faint candidates, and the Counter-wave"></canvas><div class="hint">drag &harr; frequency &varr; amplitude</div></div></div>
+      </div>
+      ${bndTrack()}${controlsHTML()}`;
+    R.innerHTML = `<div class="ptitle"><b>Predicted Residual</b><span>selected: STANDBY</span></div>
+      <div class="cvwrap" style="height:240px"><canvas id="aFan" role="img" aria-label="Fan of possible Residuals against the Band"></canvas></div>
+      <div class="readout"><div class="figure" data-odds></div><div><div class="verdict" data-verdict></div><div class="cap" data-cap></div></div></div>`;
+    L.querySelectorAll(".lane").forEach(l => {
+      l.addEventListener("click", () => select(l.dataset.lane));
+      l.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); select(l.dataset.lane); } });
+    });
+    const sw = L.querySelector("#aSwrap");
+    dragTune(sw, 0.004, () => 1.3 / (sw.clientHeight / 2), () => { if (S.shifted) return false; if (S.selected !== "standby") select("standby"); });
+  },
+  dom(){
+    document.querySelectorAll("[data-tag]").forEach(e => e.style.visibility = e.dataset.tag === S.selected ? "visible" : "hidden");
+    document.querySelectorAll(".lane").forEach(e => e.classList.toggle("sel", e.dataset.lane === S.selected));
+    document.querySelector('[data-cw="active"]').textContent = fmt(S.counter.active);
+    document.querySelector('[data-cw="standby"]').textContent = S.shifted ? "old ACTIVE" : fmt(S.counter.standby);
+    const ap = peak(S.counter.active, S.current);
+    const av = document.querySelector("[data-av]"); av.textContent = ap <= BAND ? "IN BAND" : "OUT OF BAND"; av.className = ap <= BAND ? "w" : "am";
+    document.querySelector("[data-sure]").textContent = S.shifted ? "no scan ahead" : `scan ${pct(S.sure)} sure`;
+    predictionText();
+  },
+  draw(t){
+    // ACTIVE lane
+    let { ctx, w, h } = fit(document.getElementById("aAw"));
+    ctx.clearRect(0, 0, w, h); graticule(ctx, w, h, 8, 4);
+    plot(ctx, w, h, x => wobbleAt(S.current, x), 1/1.3, t, T.wobble, 1.5);
+    plot(ctx, w, h, x => counterAt(S.counter.active, x), 1/1.3, t, T.counter, 1.5);
+    ({ ctx, w, h } = fit(document.getElementById("aAr")));
+    ctx.clearRect(0, 0, w, h); graticule(ctx, w, h, 4, 4); bandStrip(ctx, w, h, 1/0.7, "BAND");
+    const ap = peak(S.counter.active, S.current);
+    plot(ctx, w, h, x => residualAt(S.counter.active, S.current, x), 1/0.7, t, ap <= BAND ? T.wobble : T.amber, 2.5);
+    // STANDBY lane: the guess as many faint candidates
+    ({ ctx, w, h } = fit(document.getElementById("aSw")));
+    ctx.clearRect(0, 0, w, h); graticule(ctx, w, h, 12, 4);
+    if (S.shifted){ noScan(ctx, w, h); }
+    else {
+      const g = dispGuess();
+      for (let i = 0; i < 48; i++) plot(ctx, w, h, x => wobbleAt(sample(g, i), x), 1/1.3, t, rgba(T.wobble, .09), 1.2, 120);
+      plot(ctx, w, h, x => counterAt(S.counter.standby, x), 1/1.3, t, T.counter, 1.8);
+    }
+    // right: fan of Residuals
+    ({ ctx, w, h } = fit(document.getElementById("aFan")));
+    ctx.clearRect(0, 0, w, h); graticule(ctx, w, h, 8, 6);
+    bandStrip(ctx, w, h, 1/0.8, labelBand());
+    if (S.shifted){
+      const c = S.counter.active, r = S.current;
+      plot(ctx, w, h, x => residualAt(c, r, x), 1/0.8, t, S.shifted.inBand ? T.wobble : T.amber, 2.6);
+    } else {
+      const g = dispGuess(), c = S.counter.standby; odds();
+      for (let i = 0; i < 70; i++){ const r = sample(g, i), p = peak(c, r); plot(ctx, w, h, x => residualAt(c, r, x), 1/0.8, t, rgba(p <= BAND ? T.wobble : T.amber, .13), 1.2, 120); }
+    }
+    edgeCaption(ctx, w, h, 1/0.8);
+  }
+};
+function noScan(ctx, w, h){ ctx.fillStyle = T.dim; ctx.font = "12px " + css.getPropertyValue("--mono"); ctx.textAlign = "center"; ctx.fillText("NO SCAN AHEAD · NEW ROCK (X)", w/2, h/2 - 8); ctx.textAlign = "left"; }
+function labelBand(){ return isSure() || S.shifted ? "BAND" : ""; }
+function edgeCaption(ctx, w, h, scale){
+  if (isSure() || S.shifted) return;
+  const y = BAND * scale * h/2; ctx.fillStyle = rgba(T.band, .8); ctx.font = "10px " + css.getPropertyValue("--mono");
+  ctx.textAlign = "right"; ctx.fillText("the Head bears inside", w - 6, h/2 - y - 4); ctx.fillText("wears outside", w - 6, h/2 - y - 16 > 10 ? 12 : h - 6); ctx.textAlign = "left";
+}
+// the guess as drawn: tweens toward the true guess so a pulse visibly narrows it
+function dispGuess(){ const g = guess(); return Object.assign({}, g, S.disp); }
+function predictionText(){
+  const fig = document.querySelector("[data-odds]"), ver = document.querySelector("[data-verdict]"), cap = document.querySelector("[data-cap]");
+  if (!fig) return;
+  const o = odds();
+  if (S.shifted){
+    fig.innerHTML = S.shifted.inBand ? `<span class="w">HELD</span>` : `<span class="am">WEARING</span>`;
+    ver.innerHTML = S.shifted.inBand ? `<span class="w">REAL RESIDUAL IN BAND</span>` : `<span class="am">REAL RESIDUAL OUT OF BAND</span>`;
+    cap.textContent = `predicted: ${pct(S.shifted.odds)} of rocks like the guess held${S.shifted.wasSure ? "" : " (the guess was not sure)"}`;
+    return;
+  }
+  fig.innerHTML = `${pct(o)}<small> held</small>`;
+  if (isSure()){ ver.innerHTML = o >= 0.9 ? `<span class="w">IN BAND</span>` : o <= 0.1 ? `<span class="am">OUT OF BAND</span>` : `<span class="am">AT THE BAND'S EDGE</span>`; cap.textContent = `scan ${pct(S.sure)} sure`; }
+  else { ver.innerHTML = `<span class="d">GUESS NOT SURE</span>`; cap.textContent = `of ${N} rocks the guess allows, the Head bears this many · pulse to narrow it`; }
+}
+
+// ---------- variant B: Scope ----------
+const B = {
+  name: "Scope",
+  mount(L, R){
+    L.innerHTML = `<div class="ptitle"><b>Scope</b><span>readings</span></div>
+      <div class="lane" data-lane="active" tabindex="0" role="button" aria-label="Tune ACTIVE" style="grid-template-columns:96px 1fr;margin-bottom:8px">
+        <div class="names"><div class="ch">ACTIVE <span class="tag" data-tag="active">TUNING</span></div><div data-av></div></div>
+        <div class="cvwrap" style="height:56px"><canvas id="bA" role="img" aria-label="ACTIVE Residual"></canvas></div>
+      </div>
+      <div class="cvwrap drag" id="bScopeWrap" style="height:340px"><canvas id="bScope" role="img" aria-label="STANDBY scope: Wobble guess smear and Counter-wave"></canvas>
+        <div class="overlay">${bndDigits()}<div class="d" style="font-size:11px;margin-top:4px" data-sure></div></div>
+        <div style="position:absolute;left:8px;top:6px;font-size:11px;pointer-events:none"><span class="ch">STANDBY</span> <span class="tag" data-tag="standby">TUNING</span><br><span class="w">WOBBLE GUESS</span> <span class="d">smear</span><br><span class="c">COUNTER-WAVE</span> <span class="d" data-cw="standby"></span></div>
+        <div class="hint">drag the trace &harr; frequency &varr; amplitude</div></div>
+      ${controlsHTML()}`;
+    R.innerHTML = `<div class="ptitle"><b>Residual peak, rock by rock</b><span data-landed></span></div>
+      <div class="cvwrap" style="height:260px"><canvas id="bHist" role="img" aria-label="Histogram of possible Residual peaks against the Band's edge"></canvas></div>
+      <div class="readout"><div class="figure" data-odds></div><div><div class="verdict" data-verdict></div><div class="cap" data-cap></div></div></div>`;
+    L.querySelector(".lane").addEventListener("click", () => select("active"));
+    L.querySelector(".lane").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); select("active"); } });
+    const sw = L.querySelector("#bScopeWrap");
+    dragTune(sw, 0.004, () => 1.3 / (sw.clientHeight / 2), () => { if (S.shifted) return false; if (S.selected !== "standby") select("standby"); });
+    this.ph = document.createElement("canvas");
+  },
+  dom(){
+    document.querySelectorAll("[data-tag]").forEach(e => e.style.visibility = e.dataset.tag === S.selected ? "visible" : "hidden");
+    document.querySelector(".lane").classList.toggle("sel", S.selected === "active");
+    document.getElementById("bScopeWrap").style.borderColor = S.selected === "standby" ? T.counter : "";
+    document.querySelector('[data-cw="standby"]').textContent = S.shifted ? "" : fmt(S.counter.standby);
+    const ap = peak(S.counter.active, S.current), av = document.querySelector("[data-av]");
+    av.textContent = ap <= BAND ? "IN BAND" : "OUT OF BAND"; av.className = ap <= BAND ? "w" : "am";
+    document.querySelector("[data-sure]").textContent = S.shifted ? "" : `scan ${pct(S.sure)} sure`;
+    predictionText();
+  },
+  draw(t, dt){
+    let { ctx, w, h } = fit(document.getElementById("bA"));
+    ctx.clearRect(0, 0, w, h); bandStrip(ctx, w, h, 1/0.7, "");
+    const ap = peak(S.counter.active, S.current);
+    plot(ctx, w, h, x => residualAt(S.counter.active, S.current, x), 1/0.7, t, ap <= BAND ? T.wobble : T.amber, 2);
+    // the scope
+    const sc = document.getElementById("bScope");
+    ({ ctx, w, h } = fit(sc));
+    ctx.fillStyle = T.glass; ctx.fillRect(0, 0, w, h); graticule(ctx, w, h, 10, 8);
+    if (S.shifted){ noScan(ctx, w, h); this.ph.getContext("2d").clearRect(0, 0, this.ph.width, this.ph.height); }
+    else {
+      this.smear(ctx, w, h, t);
+      // phosphor: the Counter-wave fades rather than vanishes
+      const ph = this.ph; if (ph.width !== sc.width || ph.height !== sc.height){ ph.width = sc.width; ph.height = sc.height; }
+      const p = ph.getContext("2d"); p.setTransform(sc._d, 0, 0, sc._d, 0, 0);
+      p.globalCompositeOperation = "destination-out"; p.fillStyle = `rgba(0,0,0,${REDUCED.matches ? 1 : clamp(dt * 9, .08, 1)})`; p.fillRect(0, 0, w, h);
+      p.globalCompositeOperation = "source-over"; p.shadowColor = T.counter; p.shadowBlur = 6;
+      plot(p, w, h, x => counterAt(S.counter.standby, x), 1/1.3, t, T.counter, 1.8, 240);
+      p.shadowBlur = 0;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ph, 0, 0); ctx.setTransform(sc._d, 0, 0, sc._d, 0, 0);
+      // a grab handle on the trace's first crest
+      const c = S.counter.standby, xs = (0.25 / c.f - ((t * c.f) % 1) / c.f + 1 / c.f) % (1 / c.f), x = xs / SPAN * w, y = h/2 - c.a / 1.3 * h/2;
+      ctx.fillStyle = T.counter; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, TAU); ctx.fill();
+    }
+    // histogram
+    ({ ctx, w, h } = fit(document.getElementById("bHist")));
+    ctx.clearRect(0, 0, w, h);
+    const pad = 22, top = 10, max = 0.8, bins = 32, bw = (w - 2) / bins;
+    const ex = 1 + BAND / max * (w - 2);
+    ctx.fillStyle = T["band-fill"]; ctx.fillRect(0, top, ex, h - pad - top);
+    graticule(ctx, w, h - pad, 8, 5);
+    let shown = N;
+    if (!S.shifted){
+      odds();
+      shown = REDUCED.matches ? N : Math.min(N, Math.floor((now() - S.landStart) / 1.0 * N));
+      const counts = new Array(bins).fill(0);
+      for (let i = 0; i < shown; i++) counts[Math.min(bins - 1, Math.floor(oddsPeaks[i] / max * bins))]++;
+      const scaleY = (h - pad - top) / Math.max(30, ...counts);
+      for (let b = 0; b < bins; b++){ if (!counts[b]) continue; const mid = (b + .5) / bins * max; ctx.fillStyle = mid <= BAND ? rgba(T.wobble, .85) : rgba(T.amber, .85); const bh = counts[b] * scaleY; ctx.fillRect(1 + b * bw + 1, h - pad - bh, bw - 2, bh); }
+    } else {
+      const x = 1 + Math.min(S.shifted.peak, max) / max * (w - 2);
+      ctx.strokeStyle = S.shifted.inBand ? T.wobble : T.amber; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - pad); ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle; ctx.font = "11px " + css.getPropertyValue("--mono"); ctx.fillText("REAL", Math.min(x + 5, w - 36), top + 14);
+    }
+    ctx.strokeStyle = T.band; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(ex, top); ctx.lineTo(ex, h - pad); ctx.stroke(); ctx.setLineDash([]);
+    ctx.font = "10px " + css.getPropertyValue("--mono"); ctx.fillStyle = T.band;
+    ctx.fillText(labelBand() || "bears", 4, top + 12); if (!labelBand()) { ctx.fillStyle = T.amber; ctx.fillText("wears →", ex + 5, top + 12); }
+    ctx.fillStyle = T.dim; ctx.fillText("0", 2, h - 7); ctx.textAlign = "right"; ctx.fillText("bigger Residual →", w - 4, h - 7); ctx.textAlign = "left";
+    const l = document.querySelector("[data-landed]"); if (l) l.textContent = S.shifted ? "revealed" : `${shown} of ${N} rocks`;
+  },
+  smear(ctx, w, h, t){
+    const g = dispGuess(), cols = Math.ceil(w / 3), rows = Math.ceil(h / 3), grid = new Float32Array(cols * rows), K = 140;
+    for (let i = 0; i < K; i++){
+      const r = sample(g, i);
+      for (let cx = 0; cx < cols; cx++){ const y = h/2 - wobbleAt(r, t + SPAN * cx / cols) / 1.3 * h/2; const ry = Math.floor(y / 3); if (ry >= 0 && ry < rows){ grid[ry * cols + cx] += 1; if (ry + 1 < rows) grid[(ry + 1) * cols + cx] += .5; if (ry > 0) grid[(ry - 1) * cols + cx] += .5; } }
+    }
+    if (!this.img || this.img.width !== cols || this.img.height !== rows){ this.img = new ImageData(cols, rows); this.off = document.createElement("canvas"); this.off.width = cols; this.off.height = rows; }
+    const d = this.img.data, [wr, wg, wb] = rgb(T.wobble), [ar, ag, ab] = rgb(T.amber);
+    for (let i = 0; i < grid.length; i++){ const v = Math.min(1, grid[i] / (K * 0.22)); const hot = Math.sqrt(v); d[i*4] = ar + (wr - ar) * v; d[i*4+1] = ag + (wg - ag) * v; d[i*4+2] = ab + (wb - ab) * v; d[i*4+3] = hot * 235; }
+    this.off.getContext("2d").putImageData(this.img, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(this.off, 0, 0, w, h);
+  }
+};
+
+// ---------- variant C: Instrument ----------
+const C = {
+  name: "Instrument",
+  mount(L, R){
+    L.innerHTML = `<div class="ptitle"><b>Guess plane</b><span>STANDBY <span class="tag" data-tag="standby">TUNING</span></span></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:6px">${bndDigits()}<div class="d" style="font-size:11px;text-align:right"><span class="w">&#9711; WOBBLE GUESS</span> &nbsp;<span class="c">&#10010; COUNTER-WAVE</span><br><span class="g">&#9632; rocks this setting holds</span></div></div>
+      <div class="cvwrap drag" id="cPlaneWrap" style="height:330px"><canvas id="cPlane" role="img" aria-label="Frequency-amplitude plane: the guess's uncertainty ellipse and the Counter-wave crosshair"></canvas><div class="hint">click or drag the crosshair into the ellipse</div></div>
+      ${controlsHTML()}`;
+    R.innerHTML = `<div class="ptitle"><b>Odds of holding</b><span data-sure></span></div>
+      <div class="cvwrap" style="height:200px"><canvas id="cGauge" role="img" aria-label="Gauge: the odds the Head bears the Residual"></canvas></div>
+      <div class="readout" style="margin-top:6px"><div><div class="verdict" data-verdict></div><div class="cap" data-cap></div></div></div>
+      <div class="cap" style="margin-top:10px">PREDICTED RESIDUAL, likeliest rock and its spread</div>
+      <div class="cvwrap mini"><canvas id="cTrace" role="img" aria-label="Predicted Residual time trace"></canvas></div>
+      <div class="lane" data-lane="active" tabindex="0" role="button" aria-label="Tune ACTIVE" style="grid-template-columns:96px 1fr;margin:10px 0 0">
+        <div class="names"><div class="ch">ACTIVE <span class="tag" data-tag="active">TUNING</span></div><div data-av></div></div>
+        <div class="cvwrap" style="height:44px"><canvas id="cA" role="img" aria-label="ACTIVE Residual"></canvas></div></div>`;
+    R.querySelector(".lane").addEventListener("click", () => select("active"));
+    R.querySelector(".lane").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); select("active"); } });
+    const pw = L.querySelector("#cPlaneWrap");
+    const toFA = e => { const r = pw.getBoundingClientRect(), p = S.plane, m = this.m; return { f: p.f0 + (e.clientX - r.left - m.l) / (r.width - m.l - m.r) * (p.f1 - p.f0), a: p.a0 + (r.bottom - e.clientY - m.b) / (r.height - m.t - m.b) * (p.a1 - p.a0) }; };
+    let dragging = false;
+    pw.addEventListener("pointerdown", e => { if (S.shifted) return; if (S.selected !== "standby") select("standby"); dragging = true; pw.setPointerCapture(e.pointerId); const v = toFA(e); setCounter(v.f, v.a); e.preventDefault(); });
+    pw.addEventListener("pointermove", e => { if (!dragging) return; const v = toFA(e); setCounter(v.f, v.a); });
+    pw.addEventListener("pointerup", () => dragging = false); pw.addEventListener("pointercancel", () => dragging = false);
+    this.m = { l: 26, r: 10, t: 10, b: 24 }; this.regionKey = "";
+  },
+  dom(){
+    document.querySelectorAll("[data-tag]").forEach(e => e.style.visibility = e.dataset.tag === S.selected ? "visible" : "hidden");
+    document.querySelector(".lane").classList.toggle("sel", S.selected === "active");
+    document.getElementById("cPlaneWrap").style.borderColor = S.selected === "standby" ? T.counter : "";
+    const ap = peak(S.counter.active, S.current), av = document.querySelector("[data-av]");
+    av.textContent = ap <= BAND ? "IN BAND" : "OUT OF BAND"; av.className = ap <= BAND ? "w" : "am";
+    document.querySelector("[data-sure]").textContent = S.shifted ? "revealed" : `scan ${pct(S.sure)} sure`;
+    const fig = document.querySelector("[data-verdict]"), cap = document.querySelector("[data-cap]"), o = odds();
+    if (S.shifted){ fig.innerHTML = S.shifted.inBand ? `<span class="w">REAL RESIDUAL IN BAND</span>` : `<span class="am">REAL RESIDUAL OUT OF BAND</span>`; cap.textContent = `the needle read ${pct(S.shifted.odds)}${S.shifted.wasSure ? "" : ", from a guess not yet sure"}`; }
+    else if (isSure()){ fig.innerHTML = o >= 0.9 ? `<span class="w">IN BAND</span>` : o <= 0.1 ? `<span class="am">OUT OF BAND</span>` : `<span class="am">AT THE BAND'S EDGE</span>`; cap.textContent = `${pct(o)} of the rocks the guess allows`; }
+    else { fig.innerHTML = `<span class="d">GUESS NOT SURE</span>`; cap.textContent = `${pct(o)} of the rocks the guess allows would be held · pulse to shrink the ellipse`; }
+  },
+  draw(t){
+    const pc = document.getElementById("cPlane"); let { ctx, w, h } = fit(pc);
+    const m = this.m, p = S.plane, X = f => m.l + (f - p.f0) / (p.f1 - p.f0) * (w - m.l - m.r), Y = a => h - m.b - (a - p.a0) / (p.a1 - p.a0) * (h - m.t - m.b);
+    ctx.fillStyle = T.glass; ctx.fillRect(0, 0, w, h);
+    // graticule, unlabelled ticks: the guess is read by eye, not by number
+    ctx.strokeStyle = T.grid; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i <= 16; i++){ const x = Math.round(m.l + i / 16 * (w - m.l - m.r)) + .5; ctx.moveTo(x, m.t); ctx.lineTo(x, h - m.b); }
+    for (let i = 0; i <= 14; i++){ const y = Math.round(m.t + i / 14 * (h - m.t - m.b)) + .5; ctx.moveTo(m.l, y); ctx.lineTo(w - m.r, y); }
+    ctx.stroke();
+    ctx.fillStyle = T.dim; ctx.font = "10px " + css.getPropertyValue("--mono");
+    ctx.fillText("FREQUENCY →", w - m.r - 86, h - 7); ctx.save(); ctx.translate(12, m.t + 90); ctx.rotate(-Math.PI/2); ctx.fillText("AMPLITUDE →", 0, 0); ctx.restore();
+    const c = S.counter.standby;
+    if (!S.shifted){
+      // the rocks this Counter-wave would hold: a region about the crosshair
+      const key = c.f + ":" + c.a + ":" + w + ":" + h + ":" + S.rockNo;
+      if (key !== this.regionKey){
+        this.regionKey = key; const cell = 3, cols = Math.ceil((w - m.l - m.r) / cell), rows = Math.ceil((h - m.t - m.b) / cell), cells = [];
+        for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++){
+          const f = p.f0 + (i + .5) / cols * (p.f1 - p.f0), a = p.a1 - (j + .5) / rows * (p.a1 - p.a0);
+          if (peak(c, { f, a, a2: S.truth.a2 }) <= BAND) cells.push(i, j);
+        }
+        this.region = { cells, cell };
+      }
+      ctx.fillStyle = rgba(T.band, .22);
+      const rg = this.region; for (let k = 0; k < rg.cells.length; k += 2) ctx.fillRect(m.l + rg.cells[k] * rg.cell, m.t + rg.cells[k+1] * rg.cell, rg.cell, rg.cell);
+      // the guess: a soft uncertainty ellipse, 1 and 2 spreads
+      const g = dispGuess(), ex = g.sf / (p.f1 - p.f0) * (w - m.l - m.r), ey = g.sa / (p.a1 - p.a0) * (h - m.t - m.b), cx = X(g.f), cy = Y(g.a);
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(Math.max(ex, 1.5), Math.max(ey, 1.5));
+      const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 2.2); gr.addColorStop(0, rgba(T.wobble, .5)); gr.addColorStop(.45, rgba(T.wobble, .18)); gr.addColorStop(1, rgba(T.wobble, 0));
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, TAU); ctx.fill(); ctx.restore();
+      ctx.strokeStyle = rgba(T.wobble, .8); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(ex, 1.5), Math.max(ey, 1.5), 0, 0, TAU); ctx.stroke();
+      ctx.setLineDash([3, 4]); ctx.strokeStyle = rgba(T.wobble, .45); ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(2*ex, 3), Math.max(2*ey, 3), 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = S.shifted.inBand ? T.wobble : T.amber; ctx.lineWidth = 2; const tx = X(S.current.f), ty = Y(S.current.a);
+      ctx.beginPath(); ctx.moveTo(tx - 6, ty - 6); ctx.lineTo(tx + 6, ty + 6); ctx.moveTo(tx + 6, ty - 6); ctx.lineTo(tx - 6, ty + 6); ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle; ctx.fillText("the rock, revealed", tx + 9, ty - 8);
+    }
+    // the crosshair (the STANDBY Counter-wave; after the Shift, the one now in ACTIVE)
+    const cc = S.shifted ? S.counter.active : c, hx = X(cc.f), hy = Y(cc.a);
+    ctx.strokeStyle = T.counter; ctx.lineWidth = 1; ctx.globalAlpha = .45; ctx.beginPath(); ctx.moveTo(hx + .5, m.t); ctx.lineTo(hx + .5, h - m.b); ctx.moveTo(m.l, hy + .5); ctx.lineTo(w - m.r, hy + .5); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(hx, hy, 7, 0, TAU); ctx.moveTo(hx - 13, hy); ctx.lineTo(hx - 3, hy); ctx.moveTo(hx + 3, hy); ctx.lineTo(hx + 13, hy); ctx.moveTo(hx, hy - 13); ctx.lineTo(hx, hy - 3); ctx.moveTo(hx, hy + 3); ctx.lineTo(hx, hy + 13); ctx.stroke();
+    // the gauge
+    ({ ctx, w, h } = fit(document.getElementById("cGauge")));
+    ctx.clearRect(0, 0, w, h);
+    const R0 = Math.min(w / 2 - 16, h - 40), gx = w / 2, gy = h - 22, a0 = Math.PI * 1.1, a1 = Math.PI * 1.9, ang = v => a0 + (a1 - a0) * v;
+    ctx.lineWidth = 10; ctx.lineCap = "butt";
+    ctx.strokeStyle = rgba(T.amber, .55); ctx.beginPath(); ctx.arc(gx, gy, R0, ang(0), ang(.5)); ctx.stroke();
+    ctx.strokeStyle = rgba(T.wobble, .25); ctx.beginPath(); ctx.arc(gx, gy, R0, ang(.5), ang(.9)); ctx.stroke();
+    ctx.strokeStyle = rgba(T.band, .75); ctx.beginPath(); ctx.arc(gx, gy, R0, ang(.9), ang(1)); ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = T.dim; ctx.fillStyle = T.dim; ctx.font = "10px " + css.getPropertyValue("--mono"); ctx.textAlign = "center";
+    for (let i = 0; i <= 20; i++){ const an = ang(i / 20), r1 = R0 - 8, r2 = R0 - (i % 5 ? 13 : 18); ctx.beginPath(); ctx.moveTo(gx + Math.cos(an) * r1, gy + Math.sin(an) * r1); ctx.lineTo(gx + Math.cos(an) * r2, gy + Math.sin(an) * r2); ctx.stroke(); if (!(i % 5)) ctx.fillText(i * 5, gx + Math.cos(an) * (R0 - 28), gy + Math.sin(an) * (R0 - 28) + 3); }
+    const target = odds(); this.needle = this.needle == null || REDUCED.matches ? target : this.needle + (target - this.needle) * 0.15;
+    const na = ang(this.needle);
+    ctx.strokeStyle = S.shifted ? (S.shifted.inBand ? T.wobble : T.amber) : T.counter; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + Math.cos(na) * (R0 - 6), gy + Math.sin(na) * (R0 - 6)); ctx.stroke();
+    ctx.fillStyle = T.ink; ctx.beginPath(); ctx.arc(gx, gy, 5, 0, TAU); ctx.fill();
+    ctx.font = "24px " + css.getPropertyValue("--mono"); ctx.fillStyle = T.wobble; ctx.fillText(pct(this.needle), gx, gy - R0 * 0.38);
+    ctx.font = "10px " + css.getPropertyValue("--mono"); ctx.fillStyle = T.dim; ctx.fillText(isSure() || S.shifted ? "% IN BAND" : "% THE HEAD BEARS", gx, gy - R0 * 0.38 + 16); ctx.textAlign = "left";
+    // the trace preview
+    ({ ctx, w, h } = fit(document.getElementById("cTrace")));
+    ctx.clearRect(0, 0, w, h); bandStrip(ctx, w, h, 1/0.8, labelBand());
+    if (S.shifted) plot(ctx, w, h, x => residualAt(S.counter.active, S.current, x), 1/0.8, t, S.shifted.inBand ? T.wobble : T.amber, 2);
+    else { const g = dispGuess(); for (let i = 0; i < 24; i++){ const r = sample(g, i); plot(ctx, w, h, x => residualAt(c, r, x), 1/0.8, t, rgba(T.wobble, .08), 1, 100); } plot(ctx, w, h, x => residualAt(c, g, x), 1/0.8, t, peak(c, g) <= BAND ? T.wobble : T.amber, 1.8); }
+    // ACTIVE
+    ({ ctx, w, h } = fit(document.getElementById("cA")));
+    ctx.clearRect(0, 0, w, h); bandStrip(ctx, w, h, 1/0.7, "");
+    const ap = peak(S.counter.active, S.current);
+    plot(ctx, w, h, x => residualAt(S.counter.active, S.current, x), 1/0.7, t, ap <= BAND ? T.wobble : T.amber, 1.8);
+  }
+};
+
+// ---------- variants, loop, input ----------
+const VARS = { a: A, b: B, c: C }, ORDER = ["a", "b", "c"];
+let V = null, vKey = "a";
+function mount(){
+  const k = (location.hash || "#a").slice(1).toLowerCase(); vKey = VARS[k] ? k : "a"; V = VARS[vKey];
+  const L = document.getElementById("left"), R = document.getElementById("right");
+  [L, R].forEach(p => { p.style.animation = "none"; void p.offsetWidth; p.style.animation = ""; });
+  V.mount(L, R);
+  document.getElementById("vlabel").textContent = `${vKey.toUpperCase()} (${V.name})`;
+  refreshDom(); drawAll();
+}
+function cycle(d){ const i = (ORDER.indexOf(vKey) + d + ORDER.length) % ORDER.length; location.hash = "#" + ORDER[i]; }
+let clockT = 10, lastFrame = now();
+function drawAll(dt){
+  if (!V) return;
+  // tween the drawn guess toward the real one so pulses visibly narrow it
+  const g = guess(), k = REDUCED.matches ? 1 : 0.12;
+  for (const p of ["f", "a", "sf", "sa"]) S.disp[p] += (g[p] - S.disp[p]) * k;
+  V.draw(clockT, dt || 0.016);
+}
+function frame(){
+  const n = now(), dt = Math.min(0.1, n - lastFrame); lastFrame = n;
+  if (!REDUCED.matches){ clockT += dt; drawAll(dt); }
+  requestAnimationFrame(frame);
+}
+setInterval(() => { tickBoundary(); if (REDUCED.matches && V === B) drawAll(); }, 500);
+REDUCED.addEventListener && REDUCED.addEventListener("change", () => drawAll());
+window.addEventListener("resize", () => { if (REDUCED.matches) drawAll(); });
+
+// buttons: click acts, hold repeats tuning
+const station = document.getElementById("station");
+station.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+  ({ select: () => select(), pulse, shift, rock: () => newRock(false) })[b.dataset.act]();
+});
+let holdTimer = null;
+function holdStop(){ clearTimeout(holdTimer); clearInterval(holdTimer); holdTimer = null; }
+station.addEventListener("pointerdown", e => {
+  const b = e.target.closest("[data-hold]"); if (!b) return;
+  const [dim, dir] = [b.dataset.hold[0], b.dataset.hold[1] === "+" ? 1 : -1];
+  tune(dim, dir); holdStop(); holdTimer = setTimeout(() => { holdTimer = setInterval(() => tune(dim, dir), 45); }, 320);
+});
+["pointerup", "pointerleave", "pointercancel"].forEach(ev => station.addEventListener(ev, holdStop));
+station.addEventListener("keydown", e => {   // Enter/Space on a hold button tunes once
+  const b = e.target.closest("[data-hold]"); if (!b || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault(); tune(b.dataset.hold[0], b.dataset.hold[1] === "+" ? 1 : -1);
+});
+
+document.addEventListener("keydown", e => {
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (e.key === "ArrowLeft"){ cycle(-1); e.preventDefault(); return; }
+  if (e.key === "ArrowRight"){ cycle(1); e.preventDefault(); return; }
+  const map = { n: () => tune("f", -1), m: () => tune("f", 1), j: () => tune("a", -1), k: () => tune("a", 1), c: () => select(), p: pulse, r: shift, x: () => newRock(false) };
+  if (map[k]){ map[k](); e.preventDefault(); }
+});
+document.getElementById("prev").addEventListener("click", () => cycle(-1));
+document.getElementById("next").addEventListener("click", () => cycle(1));
+window.addEventListener("hashchange", mount);
+
+newRock(true);
+mount();
+requestAnimationFrame(frame);
+</script>
