@@ -259,7 +259,10 @@ static func observing_in(medium_name: StringName) -> Callable:
 
 
 ## Holds on a Shift (a swap: only the crew makes one, the Reactor's autopilot
-## none) with the Head in a Medium of this name.
+## none) judged with the Head in a Medium of this name. A Shift made within
+## the plasma's confinement time before the crossing is judged once the Head
+## is across (&"shift_result"), so it counts for the Medium entered; one made
+## earlier is judged in the Medium it was made in, and counts for none.
 static func shift_in(medium_name: StringName) -> Callable:
 	return on_event(&"shift_result", func(_event: Dictionary, sim: DiveSimulation) -> bool:
 		return sim.medium().name == medium_name)

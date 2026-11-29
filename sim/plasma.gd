@@ -105,6 +105,17 @@ const _RELIGHT_FRESH := 0.95
 const _RELIGHT_WORN_THROUGH := 0.4
 ## The most samples of the Residual taken across one step.
 const _SAMPLES := 16
+## The plasma's energy confinement time on a fresh Head, in seconds of the
+## dive: how long its stored heat rides out a Residual outside the Band before
+## the mismatch takes hold (the wear, the grinding, the unsteadiness). So a
+## Shift made this near the Head's crossing, either side of it, is on time.
+## A Head worn through holds its heat _WEAR_SHORTENING less long. Real basis:
+## a tokamak's energy confinement time is the heat it holds over the power it
+## loses, from a tenth of a second to a few seconds, shorter as impurities
+## from a worn wall radiate the heat away. Tuned for play (ADR 0001): about a
+## quarter of a second, the developer's number.
+const _CONFINEMENT_S := 0.25
+const _WEAR_SHORTENING := 0.5
 
 ## The Band at its widest: a fresh Head's with the hull cool.
 static func band_widest() -> float:
@@ -139,6 +150,15 @@ var _roughness := 0.0
 ## Seconds the Residual has stayed rough enough to disrupt the plasma on this
 ## Head (see _DISRUPTION), 0 while it is not.
 var _disrupting_for := 0.0
+## Seconds ACTIVE's Residual at its fullest has stood outside the Band, 0
+## while it is inside: past confinement_time(), the mismatch has taken hold.
+var _mismatched_for := 0.0
+## A Shift that may be early waits to be judged (_judge_shift()): the
+## plasma's clock at the swap (NAN while none waits),
+## its Residual then, and the Wobble then.
+var _judging_since := NAN
+var _judging_residual := 0.0
+var _judging_wobble := Vector2.ZERO
 
 
 ## Starts steady, both channels cancelling this Wobble (frequency in hertz,
@@ -180,6 +200,7 @@ func relight(wobble: Vector2, roll: float) -> bool:
 	_shift_asked = false
 	_roughness = 0.0
 	_disrupting_for = 0.0
+	_mismatched_for = 0.0
 	_stability = 1.0 - _WEAR_UNSTEADINESS * _head_wear
 	return true
 
@@ -231,6 +252,7 @@ func _lose(events: Array[Dictionary], depth: float, distance: float,
 	_lost_by = cause
 	_stability = 0.0
 	_roughness = 0.0
+	_judging_since = NAN  # A Shift waiting is never judged on a plasma lost.
 	events.append({type = &"plasma_lost", cause = cause, depth = depth, distance = distance})
 
 
@@ -271,7 +293,7 @@ func counter_wave(channel: StringName) -> Vector2:
 
 ## Asks for a Shift, made on the next tend(): the swap, STANDBY's Counter-wave
 ## becoming ACTIVE's and the old ACTIVE's dropping to STANDBY. Asked twice
-## before a step, it is still one swap.
+## before a step, it is still one swap. tend() judges how it went.
 func ask_shift() -> void:
 	_shift_asked = true
 
@@ -279,9 +301,10 @@ func ask_shift() -> void:
 ## Once a step of dt seconds, before the power is shared, with the Medium's
 ## `wobble` (frequency in hertz, amplitude) on the plasma: takes a Shift asked
 ## for, lets the autopilot tune ACTIVE toward the Wobble while `autopilot_on`,
-## then sets the Band, wears the Head for the Residual outside it, and sets
-## how steady the plasma is and why. `hull_heat_share` (0 cool to 1 as hot as
-## the hull can bear) narrows the Band. Raises &"shift_result" and
+## then sets the Band, wears the Head for the Residual outside it once the
+## mismatch has taken hold (confinement_time()), and sets how steady the
+## plasma is and why. `hull_heat_share` (0 cool to 1 as hot as the hull can
+## bear) narrows the Band. Raises &"shift_result" (_shift_judged()) and
 ## &"plasma_lost" into `events`, placed at `depth` and `distance`.
 func tend(dt: float, wobble: Vector2, autopilot_on: bool, hull_heat_share: float,
 		events: Array[Dictionary], depth: float, distance: float) -> void:
@@ -290,14 +313,26 @@ func tend(dt: float, wobble: Vector2, autopilot_on: bool, hull_heat_share: float
 		_stability = 0.0
 		return
 	_band = _band_of(_head_wear, hull_heat_share)
+	_judge_shift(wobble, events)
 	if _shift_asked:
 		_shift_asked = false
+		if not is_nan(_judging_since):
+			_shift_judged(events, false, _judging_residual)  # Swapped again before it was judged.
 		var old: Vector2 = _counter[ACTIVE]
 		_counter[ACTIVE] = _counter[STANDBY]
 		_counter[STANDBY] = old
 		var reach := residual_reach(_counter[ACTIVE], wobble)
-		events.append({type = &"shift_result", clean = reach <= _band, residual = reach,
-				band = _band})
+		if reach <= _band or residual_reach(old, wobble) > _band:
+			# Inside the Band, or made for this rock after all (the old
+			# Counter-wave no longer fits it: the crossing is behind): judged
+			# now, on time unless the old one's mismatch had taken hold.
+			_shift_judged(events, _mismatched_for <= confinement_time(), reach)
+		else:
+			# The old Counter-wave still fits: perhaps early, for a crossing
+			# yet to come.
+			_judging_since = _time
+			_judging_residual = reach
+			_judging_wobble = wobble
 	if autopilot_on:
 		var active: Vector2 = _counter[ACTIVE]
 		_counter[ACTIVE] = Vector2(
@@ -308,6 +343,15 @@ func tend(dt: float, wobble: Vector2, autopilot_on: bool, hull_heat_share: float
 	# stood outside the Band on average (the wear, the unsteadiness) and at
 	# its furthest (the grinding's roughness).
 	var counter: Vector2 = _counter[ACTIVE]
+	# The plasma's stored heat rides out a mismatch for its confinement time:
+	# `held` is the share of this step after it, the share that wears.
+	var held := 0.0
+	if residual_reach(counter, wobble) > _band:
+		if dt > 0.0:
+			held = clampf(_mismatched_for + dt - confinement_time(), 0.0, dt) / dt
+		_mismatched_for += dt
+	else:
+		_mismatched_for = 0.0
 	var swing_rate := PI * absf(counter.x - wobble.x)
 	var samples := clampi(ceili(swing_rate * dt * 8.0 / PI), 1, _SAMPLES)
 	var sizes := PackedFloat32Array()
@@ -319,12 +363,12 @@ func tend(dt: float, wobble: Vector2, autopilot_on: bool, hull_heat_share: float
 		furthest = maxf(furthest, size)
 	_swing_phase = fposmod(_swing_phase + swing_rate * dt, TAU)
 	_time += dt
-	var outside := _outside(sizes, _band)
-	_roughness = clampf((furthest - _band) / _ROUGH_RESIDUAL, 0.0, 1.0)
+	var outside := _outside(sizes, _band) * held
+	_roughness = clampf((furthest - _band) / _ROUGH_RESIDUAL, 0.0, 1.0) * held
 	# A Residual left far outside the Band disrupts the plasma on a badly
 	# worn Head; wearing the Head through loses it. Inside the Band neither
-	# can happen, whatever the wear.
-	var disrupting := minf(out_share(wobble), 1.0) * _head_wear >= _DISRUPTION
+	# can happen, whatever the wear, nor before the mismatch takes hold.
+	var disrupting := held > 0.0 and minf(out_share(wobble), 1.0) * _head_wear >= _DISRUPTION
 	_disrupting_for = _disrupting_for + dt if disrupting else 0.0
 	if _disrupting_for >= _DISRUPTION_S:
 		_lose(events, depth, distance, &"disrupted")
@@ -351,8 +395,48 @@ func tend_off_rock(dt: float, hull_heat_share: float) -> void:
 	_band = _band_of(_head_wear, hull_heat_share)
 	_roughness = 0.0
 	_disrupting_for = 0.0
+	_mismatched_for = 0.0
+	# No Shift is due off the rock: one waiting to be judged is let go.
+	_judging_since = NAN
 	_time += dt
 	_stability = _steadiness(_head_wear, 0.0)
+
+
+## A Shift whose Residual was outside the Band at the swap while the old
+## Counter-wave still fitted the rock (perhaps early) is judged at the start
+## of each step after it: once the Wobble on the plasma has changed (the Head
+## crossed into another Medium during the step before), against the new
+## Wobble; or, the Wobble unchanged, once the swap is further back than the
+## confinement time (early, or simply wrong), on its Residual at the swap.
+## Any other Shift is judged at once, in tend().
+func _judge_shift(wobble: Vector2, events: Array[Dictionary]) -> void:
+	if is_nan(_judging_since):
+		return
+	if wobble != _judging_wobble:
+		# Not let go at the step before, so the crossing, during that step,
+		# came within the confinement time of the swap: on time if clean.
+		var reach := residual_reach(_counter[ACTIVE], wobble)
+		_shift_judged(events, true, reach)
+	elif _time - _judging_since > confinement_time():
+		_shift_judged(events, false, _judging_residual)
+
+
+## Raises a Shift's judgement, &"shift_result" {clean, on_time, residual,
+## band}: `clean` when `residual` is inside the Band, `on_time` when it is and
+## `in_time` too (no mismatch took hold either side of the swap).
+func _shift_judged(events: Array[Dictionary], in_time: bool, residual: float) -> void:
+	_judging_since = NAN
+	var clean := residual <= _band
+	events.append({type = &"shift_result", clean = clean, on_time = clean and in_time,
+			residual = residual, band = _band})
+
+
+## The plasma's energy confinement time now, in seconds of the dive: how long
+## its stored heat rides out a Residual outside the Band before the mismatch
+## takes hold. Shorter as the Head wears. A Shift within it of the Head's
+## crossing, either side, is on time.
+func confinement_time() -> float:
+	return _CONFINEMENT_S * (1.0 - _WEAR_SHORTENING * _head_wear)
 
 
 ## The Band on a Head worn `wear` with the hull's heat at `hull_heat_share`.

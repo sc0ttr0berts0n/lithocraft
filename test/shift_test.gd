@@ -368,7 +368,7 @@ func test_a_worn_head_alone_is_reported_as_worn() -> void:
 
 func test_a_residual_outside_the_band_alone_is_reported_as_out_of_the_band() -> void:
 	var sim := _steady_residual(2.0)
-	sim.advance(0.1)
+	DiveTestKit.run(sim, sim.confinement_time() * 2.0 + 0.1, 0.05)
 
 	assert_float(sim.plasma_stability()).is_less(1.0)
 	assert_array(sim.steadiness_causes()).is_equal([DiveSimulation.CAUSE_OUT_OF_BAND])
