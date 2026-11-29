@@ -207,39 +207,6 @@ const CAUSE_OUT_OF_BAND := Plasma.CAUSE_OUT_OF_BAND
 ## that changed that Station's setting, or the crew's own switch.
 const AUTOPILOT_OFF_BY_COMMAND := &"command"
 const AUTOPILOT_OFF_BY_SWITCH := &"switch"
-## How urgently each kind of call is made, 0 to 1: x when it begins, y at its
-## worst (the hull at the damage temperature, a Station given nothing, the Tail
-## about to leave the tunnel open, a feature about to leave through the Tail,
-## the Residual so far outside the Band that the Head grinds at its roughest,
-## the Boundary reached). So a Residual outside the Band and a hot hull always
-## call louder than a feature passing by. Losing
-## the plasma calls as loudly as anything can. Tuned for play (ADR 0001).
-const _HEAT_WARNING_CALL := Vector2(0.5, 1.0)
-const _STARVED_CALL := Vector2(0.3, 0.8)
-const _SEAL_COMING_CALL := Vector2(0.4, 0.9)
-const _FEATURE_CALL := Vector2(0.2, 0.6)
-const _OUT_OF_BAND_CALL := Vector2(0.6, 1.0)
-const _BOUNDARY_AHEAD_CALL := Vector2(0.2, 0.5)
-const _EMERGENCY_CALL_URGENCY := 1.0
-## How much more urgent an acknowledged call must grow, on the 0 to 1 scale,
-## from its urgency when acknowledged before it sounds again: a quarter, so a
-## call creeping along its range sounds again once at most, and one that
-## worsens sharply sounds at once. Tuned for play (ADR 0001).
-const _CALL_SOUNDS_AGAIN_RISE := 0.25
-## The calls that only report: they never touch the time rate (every other
-## call is a warning, the vessel at risk). Science does not stop the clock.
-const _REPORTS := [&"feature_in_column", &"glide_ending", &"head_at_idle"]
-## Seconds before the crossing, by the Boundary countdown, at which the
-## Boundary call begins while STANDBY is inside the Band against the scan's
-## guess: a crew already tuned needs only this long. The developer's "30
-## second window" (27 November 2026); tuned for play (ADR 0001).
-const _BOUNDARY_CALL_READY_S := 30.0
-## The fastest the simulation may be run, as a multiple of normal. Turns take
-## minutes at normal rate. Tuned for play (ADR 0001).
-const _MAX_TIME_RATE := 64.0
-## Longest step taken while running fast, in simulated seconds, so a fast rate
-## costs a few steps a frame, not one per normal-rate frame.
-const _FAST_STEP_S := 0.25
 ## Self-destruct. Seconds the crew must hold the command at Thermal to arm
 ## it, in real time (advance()'s dt, whatever the time rate), so it is never
 ## set off by a slip of the hand. The developer's design value (25 November
@@ -273,18 +240,6 @@ const GLIDE_NONE := Glide.NONE
 const GLIDE_GLIDING := Glide.GLIDING
 const GLIDE_DROPPING_OUT := Glide.DROPPING_OUT
 const GLIDE_IDLE := Glide.IDLE
-## How the Drive's report of a Glide ending (&"glide_ending") and the
-## Reactor's report of the Head waiting at idle after one (&"head_at_idle")
-## are made, 0 to 1, as the other calls (_HEAT_WARNING_CALL ...): neither puts
-## the vessel at risk, so both only report. Tuned for play (ADR 0001).
-const _GLIDE_ENDING_CALL := Vector2(0.2, 0.4)
-const _HEAD_AT_IDLE_CALL := Vector2(0.2, 0.2)
-## The Drive's warning that a Glide runs off its line (&"off_glide_line"),
-## from touching the sheath's wall to hard against it: it wears the Head and
-## the hull, so it warns; while the Drive's autopilot holds the Glide, whose
-## loose rule lets it past the slack as it holds, it only reports (#161).
-## Tuned for play (ADR 0001).
-const _OFF_GLIDE_LINE_CALL := Vector2(0.35, 0.7)
 ## Fixed seed of each Glide's push, so a dive flown the same is pushed the
 ## same; each Glide of a dive is pushed differently. Not tuned for play.
 const _GLIDE_PUSH_SEED := 53
@@ -507,13 +462,8 @@ var _attended := {}
 var _ring := RingSlide.new()
 ## Stations whose autopilot is engaged (StringName -> true). All start off.
 var _autopilot := {}
-## How many times normal the simulation runs, 1 or more.
-var _time_rate := 1.0
-## Each calling Station's call: StringName -> [reason StringName, urgency].
-var _calls := {}
-## Each acknowledged call's Station: StringName -> its urgency when the crew
-## acknowledged it. A call not here sounds.
-var _acknowledged := {}
+## Station calls, the acknowledge and the time rate (sim/station_calls.gd).
+var _calls := StationCalls.new()
 ## Path distance at which the Head entered Medium that will seal the tunnel
 ## when the Tail leaves it, or NAN while none is coming.
 var _seal_coming_at := NAN
@@ -910,9 +860,7 @@ func _disengage(station: StringName, cause: StringName) -> void:
 ## moves. So it can while self-destruct runs, with the Stations off the crew:
 ## calls neither hold it down nor return it to 1.
 func set_time_rate(rate: float) -> void:
-	var fastest := 1.0 if _warning_sounds() and not (stranded() or _self_destructing) \
-			else _MAX_TIME_RATE
-	_time_rate = clampf(rate, 1.0, fastest)
+	_calls.set_time_rate(rate, stranded() or _self_destructing)
 
 
 ## The master acknowledge, from anywhere and at any time: every call now
@@ -921,9 +869,7 @@ func set_time_rate(rate: float) -> void:
 ## it grows more urgent, and a call that ends and comes back is a new call.
 ## It is no Station's command, so it disengages no autopilot.
 func acknowledge_calls() -> void:
-	for station in _calls:
-		if not _acknowledged.has(station):
-			_acknowledged[station] = _calls[station][1]
+	_calls.acknowledge()
 
 
 ## Start another dive after surfacing (under its own power, brought home
@@ -1248,7 +1194,7 @@ func _start_self_destruct() -> void:
 	_self_destruct_hold = 0.0
 	_self_destruct_needs_release = true
 	_crew_settings = {power = _power, heat_split = _heat_split, quiet_ship = _quiet_ship}
-	_time_rate = 1.0
+	_calls.back_to_normal()
 	_events.append({type = &"self_destruct_started", stranded = stranded()})
 
 
@@ -1370,7 +1316,7 @@ func debug_surface() -> StringName:
 func debug_skip(seconds: float) -> StringName:
 	if _debug_dive_over():
 		return &"dive_over"
-	var steps := ceili(seconds / _FAST_STEP_S)
+	var steps := ceili(seconds / StationCalls.fast_step())
 	for i in steps:
 		if _surfaced or dead():
 			break
@@ -1456,9 +1402,9 @@ func _debug_dive_over() -> bool:
 # --- Time step ------------------------------------------------------------
 
 ## Runs dt x time_rate() simulated seconds. At normal rate that is one step of
-## dt; faster, it is split into steps no longer than dt or _FAST_STEP_S,
-## whichever is longer. A warning that sounds anew returns the rate to normal
-## and the rest of the time is not run.
+## dt; faster, it is split into steps no longer than dt or
+## StationCalls.fast_step(), whichever is longer. A warning that sounds anew
+## returns the rate to normal and the rest of the time is not run.
 func advance(dt: float) -> void:
 	if dead():
 		return
@@ -1466,16 +1412,16 @@ func advance(dt: float) -> void:
 		_tend_checklist(dt)  # Nothing moves, but messages still arrive.
 		return
 	_tend_self_destruct_hold(dt)
-	if _time_rate <= 1.0:
+	if _calls.time_rate() <= 1.0:
 		_step(dt)
 		_tend_checklist(dt)
 		return
-	var total := dt * _time_rate
-	var steps := ceili(total / maxf(dt, _FAST_STEP_S))
+	var total := dt * _calls.time_rate()
+	var steps := ceili(total / maxf(dt, StationCalls.fast_step()))
 	for i in steps:
 		_step(total / steps)
 		_tend_checklist(total / steps)
-		if _time_rate <= 1.0:
+		if _calls.time_rate() <= 1.0:
 			return
 
 
@@ -1714,17 +1660,17 @@ func autopilot(station: StringName) -> bool:
 
 ## How many times normal the simulation runs now.
 func time_rate() -> float:
-	return _time_rate
+	return _calls.time_rate()
 
 
 ## The fastest the simulation may be run, as a multiple of normal.
 func max_time_rate() -> float:
-	return _MAX_TIME_RATE
+	return StationCalls.max_time_rate()
 
 
 ## How urgently this Station calls for attention, 0 (not calling) to 1.
 func call_urgency(station: StringName) -> float:
-	return _calls[station][1] if _calls.has(station) else 0.0
+	return _calls.urgency(station)
 
 
 ## Why this Station calls: &"boundary_approaching", &"out_of_band",
@@ -1733,14 +1679,14 @@ func call_urgency(station: StringName) -> float:
 ## off its line, wearing the Head and hull), &"glide_ending" (Drive);
 ## &"tunnel_about_to_seal", &"feature_in_column" (Bore). &"" when not calling.
 func call_reason(station: StringName) -> StringName:
-	return _calls[station][0] if _calls.has(station) else &""
+	return _calls.reason(station)
 
 
 ## True while this Station calls and the crew have not acknowledged the call
 ## (acknowledge_calls()), or it has sounded again since: its tone sounds. An
 ## acknowledged call still shows; its light stays lit.
 func call_sounding(station: StringName) -> bool:
-	return _calls.has(station) and not _acknowledged.has(station)
+	return _calls.sounding(station)
 
 
 ## True while this Station's call is a warning, the vessel at risk: every call
@@ -1749,7 +1695,7 @@ func call_sounding(station: StringName) -> bool:
 ## it, #161). A sounding warning holds the time rate at 1 (set_time_rate()); a
 ## report that becomes a warning sounds again. False when not calling.
 func call_warns(station: StringName) -> bool:
-	return _calls.has(station) and _calls[station][2]
+	return _calls.warns(station)
 
 
 ## The Thermal Station's heat split now: share of heat sent into the Column.
@@ -3629,35 +3575,34 @@ func _steady_autopilots(dt: float) -> void:
 
 
 ## Works out which Stations call, why and how urgently, from the state after
-## this step. A call that begins, or changes reason, is announced and sounds;
-## an acknowledged one sounds again once it has grown _CALL_SOUNDS_AGAIN_RISE
-## more urgent. A warning that sounds anew returns the time rate to normal.
+## this step, each offered as far along its range as things have gone
+## (StationCalls.offer()), then settled: begun or changed, a call is announced
+## and sounds, and a warning that sounds anew returns the time rate to normal.
 func _update_calls() -> void:
 	var calls := {}
 	_reactor_call(calls)
 	if heat_warning():
 		var over := (vessel_temperature() - hull_warning_temperature()) \
 				/ (hull_damage_temperature() - hull_warning_temperature())
-		_offer_call(calls, STATION_THERMAL, &"heat_warning", _urgency(_HEAT_WARNING_CALL, over))
+		StationCalls.offer(calls, STATION_THERMAL, &"heat_warning", over)
 	if _glide.contact_share() > 0.0 or _glide_slapping:
 		# Held by the Drive's autopilot, whose loose rule lets the Glide past the
 		# slack as it holds, off the line only reports (#161); by hand it warns.
-		_offer_call(calls, STATION_DRIVE, &"off_glide_line", _urgency(_OFF_GLIDE_LINE_CALL,
-				_glide.contact_share()), autopilot(STATION_DRIVE))
+		StationCalls.offer(calls, STATION_DRIVE, &"off_glide_line", _glide.contact_share(),
+				autopilot(STATION_DRIVE))
 	if _glide.active():
 		var seconds_left := _glide.left(_position) / maxf(_speed, 1e-6)
 		if _glide.dropping_out() or seconds_left <= Glide.ending_call_seconds():
-			_offer_call(calls, STATION_DRIVE, &"glide_ending", _urgency(_GLIDE_ENDING_CALL,
-					1.0 - seconds_left / Glide.ending_call_seconds()))
+			StationCalls.offer(calls, STATION_DRIVE, &"glide_ending",
+					1.0 - seconds_left / Glide.ending_call_seconds())
 	for starved in [[STATION_THERMAL, thermal_supplied()], [STATION_NAVIGATION, navigation_supplied()]]:
 		if starved[1] < 1.0:
-			_offer_call(calls, starved[0], &"starved", _urgency(_STARVED_CALL, 1.0 - starved[1]))
+			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1])
 	# Sealed within the step the seal began coming (a Glide is that fast), the
 	# call is made at its most urgent for that one step.
 	if not is_nan(_seal_coming_at) and not (_tunnel_sealed and _seal_called):
 		var tail_to_go := 1.0 if _tunnel_sealed else (_distance - _seal_coming_at) / _VESSEL_LENGTH_M
-		_offer_call(calls, STATION_BORE, &"tunnel_about_to_seal",
-				_urgency(_SEAL_COMING_CALL, tail_to_go))
+		StationCalls.offer(calls, STATION_BORE, &"tunnel_about_to_seal", tail_to_go)
 		_seal_called = true
 	if _tunnel_sealed:
 		_seal_coming_at = NAN
@@ -3665,81 +3610,26 @@ func _update_calls() -> void:
 		for feature in _features:
 			if not feature.is_recorded() and _in_column(feature):
 				var to_tail := (_distance - feature.at) / _VESSEL_LENGTH_M
-				_offer_call(calls, STATION_BORE, &"feature_in_column",
-						_urgency(_FEATURE_CALL, to_tail))
-	for station in calls:
-		var was: StringName = _calls[station][0] if _calls.has(station) else &""
-		var was_warning: bool = _calls.has(station) and _calls[station][2]
-		var reason: StringName = calls[station][0]
-		var urgency: float = calls[station][1]
-		var warns: bool = calls[station][2]
-		var anew := false
-		if reason != was:
-			_events.append({type = &"station_call", station = station,
-					reason = reason, urgency = urgency})
-			anew = true
-		elif warns and not was_warning:
-			anew = true  # A report become a warning: the Drive's autopilot let go.
-		elif _acknowledged.has(station) \
-				and urgency >= _acknowledged[station] + _CALL_SOUNDS_AGAIN_RISE:
-			anew = true
-		if anew:
-			_acknowledged.erase(station)
-			if warns and not _self_destructing:
-				_time_rate = 1.0
-	for station in _acknowledged.keys():
-		if not calls.has(station):
-			_acknowledged.erase(station)
-	_calls = calls
-
-
-## True while any Station's warning sounds, unacknowledged.
-func _warning_sounds() -> bool:
-	for station in _calls:
-		if call_sounding(station) and call_warns(station):
-			return true
-	return false
+				StationCalls.offer(calls, STATION_BORE, &"feature_in_column", to_tail)
+	_calls.settle(calls, _events, _self_destructing)
 
 
 func _reactor_call(calls: Dictionary) -> void:
 	if _glide.idle() and not stranded():
-		_offer_call(calls, STATION_REACTOR, &"head_at_idle", _HEAD_AT_IDLE_CALL.x)
+		StationCalls.offer(calls, STATION_REACTOR, &"head_at_idle", 0.0)
 	elif stranded():
-		_offer_call(calls, STATION_REACTOR, &"stranded", _EMERGENCY_CALL_URGENCY)
+		StationCalls.offer(calls, STATION_REACTOR, &"stranded", 0.0)
 	elif plasma_lost():
-		_offer_call(calls, STATION_REACTOR, &"plasma_lost", _EMERGENCY_CALL_URGENCY)
+		StationCalls.offer(calls, STATION_REACTOR, &"plasma_lost", 0.0)
 	elif out_of_band():
-		_offer_call(calls, STATION_REACTOR, &"out_of_band", _urgency(_OUT_OF_BAND_CALL,
-				_plasma.out_share(_wobble())))
-	elif not is_nan(_announced_boundary) and not _boundary_call_waits():
+		StationCalls.offer(calls, STATION_REACTOR, &"out_of_band", _plasma.out_share(_wobble()))
+	elif not is_nan(_announced_boundary) and not StationCalls.boundary_call_waits(
+			residual(CHANNEL_STANDBY), band(), boundary_countdown()):
+		# Untuned, the call comes as soon as the Boundary is announced; both the
+		# Residual predicted and the countdown are the scan's, so a misleading
+		# scan can hold the call back as it misleads the countdown.
 		var to_go := absf(_announced_boundary - depth()) / _BOUNDARY_APPROACH_M
-		_offer_call(calls, STATION_REACTOR, &"boundary_approaching",
-				_urgency(_BOUNDARY_AHEAD_CALL, 1.0 - to_go))
-
-
-## True while the Boundary call waits for a crew that is ready: STANDBY is
-## inside the Band against the scan's guess (its predicted Residual, NAN and
-## so never inside with no scan) and the Boundary countdown is further off
-## than _BOUNDARY_CALL_READY_S. Untuned, the call comes as soon as the
-## Boundary is announced. Both are the scan's, so a misleading scan can hold
-## the call back as it misleads the countdown.
-func _boundary_call_waits() -> bool:
-	return residual(CHANNEL_STANDBY) <= band() and boundary_countdown() > _BOUNDARY_CALL_READY_S
-
-
-## A call's urgency from its range (x when it begins, y at its worst) and how
-## far along that range things have gone, 0 to 1.
-static func _urgency(call_range: Vector2, share: float) -> float:
-	return lerpf(call_range.x, call_range.y, clampf(share, 0.0, 1.0))
-
-
-## Keeps the most urgent call for each Station, as [reason, urgency, warns]:
-## a warning unless its reason is one of _REPORTS or `reports` says this one
-## only reports.
-static func _offer_call(calls: Dictionary, station: StringName, reason: StringName,
-		urgency: float, reports := false) -> void:
-	if not calls.has(station) or calls[station][1] < urgency:
-		calls[station] = [reason, urgency, not (reports or reason in _REPORTS)]
+		StationCalls.offer(calls, STATION_REACTOR, &"boundary_approaching", 1.0 - to_go)
 
 
 # --- Self-destruct --------------------------------------------------------
@@ -3886,9 +3776,7 @@ func _die() -> void:
 		_end_sweep(false)  # Nobody left to hear it.
 	_speed = 0.0
 	_slip = 0.0
-	_calls = {}
-	_acknowledged = {}
-	_time_rate = 1.0
+	_calls.silence()
 	_events.append({type = &"hull_failed", cause = cause, depth = depth(), distance = _distance,
 			lost = lost, lost_stretches = lost_stretches, rebuy = _stranding.rebuy(),
 			rebuy_charged = 0.0, amount = paid_this_dive(), total_paid = _paid})
@@ -3972,9 +3860,7 @@ func _rest_at_surface() -> void:
 	_slip = 0.0
 	_surfaced = true
 	_self_destructing = false  # Home alive: nothing left to destroy.
-	_calls = {}
-	_acknowledged = {}
-	_time_rate = 1.0
+	_calls.silence()
 
 
 ## Sells the survey still aboard, the last part-stretch included, and returns
