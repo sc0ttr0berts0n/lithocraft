@@ -104,3 +104,60 @@ func test_the_link_and_transmission_lines_fit_whole_on_comms_while_quiet_ship_ho
 		var wide := font.get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, line.points).x
 		assert_float(wide).override_failure_message("'%s' is cut off" % line.text).is_less_equal(line.width)
 		assert_float(line.at.x + wide).is_less_equal(panel.size.x)
+
+
+func test_one_long_surface_message_does_not_shrink_comms_other_lines() -> void:
+	# #201: the status block fitted its widest line, so one long message shrank
+	# every line to the least size. Now the message wraps, and is cut past its
+	# lines, so how long it runs does not change the others' size.
+	var link := ["Link LIGHT up the open tunnel", StationTheme.ENGAGED]
+	var sizes := []
+	var long_rects := []
+	for words in ["Target A is in the Column.", "Target A is in the Column, and more besides. ".repeat(4),
+			"Target A is in the Column, and more besides. ".repeat(40)]:
+		var screen: StationScreen = auto_free(StationScreen.new())
+		add_child(screen)
+		screen.set_instrument(Control.new())
+		screen.set_footer("Time x1")
+		screen.show_lines([link, Habitat.message_line("Hold your course.", false),
+				Habitat.message_line(words, true)])
+		await DiveTestKit.laid_out(self)
+		sizes.append(screen.status_font_size())
+		long_rects.append(screen.text_rects()[3])
+		for rect in screen.text_rects():
+			assert_bool(Rect2(Vector2.ZERO, Vector2(StationScreen.SIZE)).grow(0.5).encloses(rect)) \
+					.override_failure_message("%s runs off the screen" % rect).is_true()
+
+	# A message a few lines long and one ten times longer: the same size.
+	assert_int(sizes[2]).is_equal(sizes[1])
+	assert_int(sizes[1]).is_greater(StationScreen.FONT_SIZE_LEAST)
+	# The long one takes more lines than the short one, not more than its most.
+	assert_float(long_rects[1].size.y).is_greater(long_rects[0].size.y)
+	assert_float(long_rects[2].size.y).is_equal_approx(long_rects[1].size.y, 0.5)
+
+
+func test_the_newest_message_wraps_onto_more_lines_than_an_older_one() -> void:
+	var older: Array = Habitat.message_line("Hold.", false)
+	var newest: Array = Habitat.message_line("Hold.", true)
+	assert_int(newest[2]).is_greater(older[2])
+	assert_str(newest[0]).contains("Hold.")
+
+
+func test_about_to_seal_with_messages_in_comms_tunnel_panel_keeps_its_lines_off_the_graph() -> void:
+	# #201, the looker's tile (stations.txt "Comms, the tunnel about to seal"):
+	# the seal warning and surface control's messages under the panel.
+	var habitat := DiveTestKit.staged_shot(self, ["--look", "Comms", "--time", "16", "--out", "unused.png",
+			"--do", "0 start_below 585", "--do", "0 set_power 1", "--do", "0 set_autopilot thermal true",
+			"--do", "0 set_autopilot reactor true"])
+	await DiveTestKit.laid_out(self)
+	var screen := DiveTestKit.station(habitat, "Comms").screen()
+	assert_str("\n".join(screen.texts())).contains("TUNNEL SEALS")
+	assert_str("\n".join(screen.texts())).contains("Surface: ")
+	assert_int(screen.status_font_size()).is_greater(StationScreen.FONT_SIZE_LEAST)
+	var panel: TunnelPanel = screen.root().find_children("*", "TunnelPanel", true, false)[0]
+	var font := panel.get_theme_default_font()
+	var graph := panel.graph_rect()
+	assert_float(graph.end.y).is_less_equal(panel.size.y)
+	for line: Dictionary in panel.header_lines():
+		var foot: float = line.at.y + font.get_descent(line.points)
+		assert_float(foot).override_failure_message("'%s' lies on the graph" % line.text).is_less_equal(graph.position.y)

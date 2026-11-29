@@ -139,6 +139,10 @@ const UPLOAD_PRIORITIES: Array[StringName] = [
 const BORE_PANEL_ZOOM := 1.7
 ## The most of surface control's messages Comms' status lines show, the newest.
 const COMMS_MESSAGES_SHOWN := 3
+## The most lines the newest message wraps onto on Comms' screen, cut past
+## them; each older one keeps to one (#201), so one long message never shrinks
+## the other lines to the least size.
+const COMMS_NEWEST_LINES := 3
 ## The status lines each Station's screen usually shows under its instrument:
 ## what its pictures' viewports are sized for (StationScreen.body_size()).
 const NAVIGATION_LINES := 7
@@ -1221,12 +1225,15 @@ func _show_navigation() -> void:
 
 ## Navigation's line for the Beam: its width and cone, where it is aimed
 ## once off the vessel's axis, how far it reaches in the rock the Head is in,
-## and whether it pulses by itself or by hand.
+## and, while it pulses by itself, the ground to its next pulse (the scan
+## strip's countdown, ScanDisplay.beam_label(), #201), else that it pulses by
+## hand only.
 static func _beam_line(sim: DiveSimulation) -> String:
 	var aimed := "" if sim.beam_aim() == Vector2.ZERO else "  aim %s" % ScanDisplay.aim_words(sim.beam_aim())
+	var next := sim.beam_next_pulse_in()
 	return "Beam %s  %d deg%s  reach %d m  %s" % [String(sim.beam_width()).to_upper(),
 			roundi(2.0 * sim.beam_half_angle()), aimed, roundi(sim.beam_reach()),
-			"pulses as it goes" if sim.beam_pulsing() else "by hand only"]
+			"by hand only" if is_inf(next) else "next pulse in %d m" % ceili(next)]
 
 
 ## A Station's power as a status line: set against actual, as shares of the
@@ -1584,13 +1591,21 @@ static func comms_reading(sim: DiveSimulation) -> Array:
 	if sim.stranded():
 		lines.append(["Rescue cutting down: here in %s" % _duration(sim.rescue_time()), StationTheme.NOW])
 	var messages := sim.surface_messages()
-	for text in messages.slice(maxi(0, messages.size() - COMMS_MESSAGES_SHOWN)):
-		lines.append("Surface: " + text)
+	var shown := messages.slice(maxi(0, messages.size() - COMMS_MESSAGES_SHOWN))
+	for i in shown.size():
+		lines.append(message_line(shown[i], i == shown.size() - 1))
 	if sim.messages_on_the_way() > 0:
 		lines.append(["Surface control: a message coming down the link", StationTheme.LEGEND])
 	elif messages.is_empty():
 		lines.append(["Surface control: nothing yet", StationTheme.LEGEND])
 	return lines
+
+
+## One of surface control's messages as a status line of Comms: the newest
+## wraps onto up to COMMS_NEWEST_LINES lines, an older one keeps to one, each
+## cut with an ellipsis past them (StationScreen.show_lines()).
+static func message_line(text: String, newest: bool) -> Array:
+	return ["Surface: " + text, StationTheme.NOW, COMMS_NEWEST_LINES if newest else 1]
 
 
 ## The Bore Station's status lines: what the survey is worth, and each feature in the Column, the one locked on to marked as the

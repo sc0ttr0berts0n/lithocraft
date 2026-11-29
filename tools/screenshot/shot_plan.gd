@@ -138,6 +138,12 @@ func make_habitat() -> Node3D:
 ## Times are dive time (DiveSimulation.dive_time()), so a debug_skip() or a
 ## raised time rate counts for what it ran; once the dive has ended each step
 ## counts as its own length.
+##
+## The view's fades that follow the dive (the room's lights, HabitatLights,
+## dimming with Quiet Ship's shed) are stepped with it, each step their own
+## frame of the same length, so a shot shows them as play would at that
+## moment, not a few frames into the fade (#201). How they fade in play is
+## unchanged.
 func stage(habitat: Node3D) -> String:
 	habitat.set_physics_process(false)
 	var sim: DiveSimulation = habitat.simulation()
@@ -147,6 +153,7 @@ func stage(habitat: Node3D) -> String:
 		habitat.seat_in_cockpit()
 	elif not look in VIEWS.values():
 		habitat.seat_at(look)
+	var lights: HabitatLights = habitat.room_lights()
 	var after_the_end := 0.0
 	var sent := 0
 	while true:
@@ -160,6 +167,7 @@ func stage(habitat: Node3D) -> String:
 		if now >= time - STEP / 2.0:
 			break
 		habitat._physics_process(STEP)
+		lights._process(STEP)
 		if sim.dive_time() + after_the_end <= now:
 			after_the_end += STEP
 	_frame(habitat)
