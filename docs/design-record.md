@@ -7,7 +7,6 @@ The first playable slice is specified separately in GitHub issue #1 (Spec: First
 
 Sections are in the order they were decided.
 Where two disagree, the later one wins; a bullet that has been overtaken ends with a note in italics naming what replaced it, added whenever a new decision overtakes an old one.
-
 This file is the index: read it, then only the files for the question in hand; the files are numbered in the order their sections were decided, and each line gives the sections a file holds and when to read it.
 
 ## The first design session
@@ -48,6 +47,7 @@ This file is the index: read it, then only the files for the question in hand; t
 - [design/28-wave-2-as-built.md](design/28-wave-2-as-built.md): Wave 2 of spec #168, as built. Read for the dropped size limit on the main class (the developer overturning #164's size test), STANDBY after a Glide from the Crawl (#169), power priorities and the noise floor (#176), steps that name their deeds and the Beam's countdown (#171), the Cockpit and its keys (#180), and what awaits the developer.
 - [design/29-wave-3-as-built.md](design/29-wave-3-as-built.md): Wave 3 of spec #168, as built. Read for the developer's answers to wave 2 (the Drive's priority, roll, the seat, pitch / yaw / roll), the transmission (#178), Quiet Ship's two-second shed and planned low power (#177) and their seam, observing from the Arm (#179), a Glide's reach as its heat and the cooling grade (#172), the Shift's on-time span from the confinement time (#170), and what awaits the developer.
 - [design/30-wave-4-as-built.md](design/30-wave-4-as-built.md): Wave 4 of spec #168, as built. Read for STANDBY's guess as a spread with odds and firming at a Glide's idle (#174), density from sound speed and the density palette (#175), locking on as an Assay and what it pays (#193), Comms as the sixth Station and the seven-place ring (#191), the front window, its plasma and the Cockpit's new seat (#181, #205), the integrator's seams, and what awaits the developer.
+- [design/31-cost-budget.md](design/31-cost-budget.md): The cost budget on a quiet machine (#207). Read for what the lone worst frames were (a pulse into a full cloud, and noise), why the scan display's marks are drawn in a layer of their own, the Boundary refit by cell, and why a worst frame over budget is played again before it is believed.
 
 ## Open
 

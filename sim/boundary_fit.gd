@@ -114,6 +114,17 @@ static func furthest(patches: Array[BoundaryPatch], origin: Vector3, direction: 
 
 ## The patches the points imply, in no order. No points, no patches.
 static func fit(points: Array[ScanPoint]) -> Array[BoundaryPatch]:
+	return refit(points, {})
+
+
+## fit() of these points, worked out again only in the cells whose points
+## have changed (#207): a cell's patches are its points' alone, so a cell
+## holding the very points it held when `kept` was last given to this, in
+## the same order, keeps the very patches it had. `kept` is the caller's,
+## empty at first, and is brought up to date. The patches are the whole
+## fit's, in its order; a pulse changes a few cells of hundreds, so its
+## cost is a pass over the points and the changed cells' fits.
+static func refit(points: Array[ScanPoint], kept: Dictionary) -> Array[BoundaryPatch]:
 	var cells := {}
 	for point in points:
 		var key := Vector2i(floori(point.position.x / _CELL_M), floori(point.position.z / _CELL_M))
@@ -123,21 +134,36 @@ static func fit(points: Array[ScanPoint]) -> Array[BoundaryPatch]:
 	var patches: Array[BoundaryPatch] = []
 	for key: Vector2i in cells:
 		var cell: Array = cells[key]
-		cell.sort_custom(func(a: ScanPoint, b: ScanPoint) -> bool: return a.position.y < b.position.y)
-		var layer: Array = []
-		var first := patches.size()
-		for point: ScanPoint in cell:
-			if not layer.is_empty() and point.position.y - layer.back().position.y > _LAYER_GAP_M:
-				_add_patch(patches, layer)
-				layer = []
-			layer.append(point)
-		_add_patch(patches, layer)
-		# A cell's patches come lowest first: each pair one above the other
-		# bounds the one layer of rock between them.
-		for i in range(first + 1, patches.size()):
-			var gap := patches[i].centre.y - patches[i - 1].centre.y
-			patches[i - 1].gap_above = gap
-			patches[i].gap_below = gap
+		var was: Array = kept.get(key, [])
+		if was.is_empty() or was[0] != cell:
+			was = [cell, _fit_cell(cell)]
+			kept[key] = was
+		patches.append_array(was[1])
+	for key: Vector2i in kept.keys():
+		if not cells.has(key):
+			kept.erase(key)
+	return patches
+
+
+## The patches of one cell's points: split into layers at a height gap,
+## lowest first, each fitted.
+static func _fit_cell(points: Array) -> Array[BoundaryPatch]:
+	var cell := points.duplicate()
+	cell.sort_custom(func(a: ScanPoint, b: ScanPoint) -> bool: return a.position.y < b.position.y)
+	var patches: Array[BoundaryPatch] = []
+	var layer: Array = []
+	for point: ScanPoint in cell:
+		if not layer.is_empty() and point.position.y - layer.back().position.y > _LAYER_GAP_M:
+			_add_patch(patches, layer)
+			layer = []
+		layer.append(point)
+	_add_patch(patches, layer)
+	# A cell's patches come lowest first: each pair one above the other
+	# bounds the one layer of rock between them.
+	for i in range(1, patches.size()):
+		var gap := patches[i].centre.y - patches[i - 1].centre.y
+		patches[i - 1].gap_above = gap
+		patches[i].gap_below = gap
 	return patches
 
 

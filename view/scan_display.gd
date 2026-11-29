@@ -111,6 +111,20 @@ const VESSEL_PX := 9.0
 ## every REDRAW_FRAMES.
 const PROJECTED_PATH_FRAMES := 15
 const REDRAW_FRAMES := 2
+## Each pane is drawn in three layers, one over another: what lies under the
+## scan (the view's scale marks, the Beam's cone, a Sweep's fill, the
+## targets), the scan's own marks (the rock's colours, the Inferred
+## Boundaries and the points: a full cloud is thousands of marks), and what
+## lies over it (a Sweep's leading edge, the Course, the projected path, the
+## Glide, the vessel and the words). The scan's layer is drawn again only
+## when it would be drawn otherwise (_marks_stale()): the cloud changed, the
+## view did, where the world lies on the pane moved by half a pixel
+## (_marks_key()), or SCAN_REFRESH_S of the dive passed, so its fading with
+## age (FADE_S) steps by about a hundredth of its brightness at most (#207).
+const LAYER_UNDER := 0
+const LAYER_MARKS := 1
+const LAYER_OVER := 2
+const SCAN_REFRESH_S := 1.0
 
 ## The forward scope: the ranges it steps between, the furthest it shows
 ## ahead, metres, each with its ring spacing, nearest first; the share of a
@@ -234,8 +248,21 @@ var _scope := SCOPE_RANGES_M[-1]
 var _projected := PackedVector3Array()
 var _frames_to_projection := 0
 var _frames_to_redraw := 0
+## The cloud and the patches as the scan's layer draws them, worked out as
+## they are fetched (_look_up_marks()): each point's place in the world, its
+## colour and opacity before it fades, its square's side in pixels (0 for a
+## survey point, a cross) and when it returned; each patch's four corners.
+var _point_positions := PackedVector3Array()
+var _point_colours := PackedColorArray()
+var _point_sides := PackedFloat32Array()
+var _point_returned := PackedFloat64Array()
+var _patch_corners := PackedVector3Array()
 ## Each pane's marks the words keep off, as last worked out (_draw_pane()).
 var _marks_kept: Array[Dictionary] = [{}, {}]
+## What each pane's scan layer last drew, and for what: {sim, revision, view,
+## key, time, points (where it drew them), outlines (each Boundary's
+## corners)}; {} before it has drawn.
+var _drawn: Array[Dictionary] = [{}, {}]
 ## Where the centre dot is on the display (hover()), its pixels, or INF for
 ## nowhere on it; and what lies under it as last worked out (rock_under()),
 ## with what it was worked out for.
@@ -255,9 +282,10 @@ func _ready() -> void:
 		var pane := Control.new()
 		pane.clip_contents = true
 		add_child(pane)
-		var canvas := Control.new()
-		canvas.draw.connect(_draw_pane.bind(canvas, i))
-		pane.add_child(canvas)
+		for layer in [LAYER_UNDER, LAYER_MARKS, LAYER_OVER]:
+			var canvas := Control.new()
+			canvas.draw.connect(_draw_pane.bind(canvas, i, layer))
+			pane.add_child(canvas)
 		_panes.append(pane)
 	_over.size = Vector2(size)
 	_over.draw.connect(_draw_over)
@@ -275,6 +303,7 @@ func _process(_delta: float) -> void:
 		_revision_shown = sim.scan_revision()
 		_points = sim.points()
 		_patches = sim.inferred_boundaries()
+		_look_up_marks()
 		_regions = sim.target_regions()
 		_scope = scope_range(BoundaryFit.ahead(_patches, sim.head_position(), sim.heading()).x)
 	_frames_to_redraw -= 1
@@ -282,9 +311,60 @@ func _process(_delta: float) -> void:
 		return
 	_frames_to_redraw = REDRAW_FRAMES
 	_lay_out_panes()
-	for pane in _panes:
-		pane.get_child(0).queue_redraw()
+	for index in _panes.size():
+		var pane := _panes[index]
+		# The scan's layer first, so the words over it keep off what it drew.
+		if pane.visible and _marks_stale(index, pane.size):
+			pane.get_child(LAYER_MARKS).queue_redraw()
+		pane.get_child(LAYER_UNDER).queue_redraw()
+		pane.get_child(LAYER_OVER).queue_redraw()
 	_over.queue_redraw()
+
+
+## Works out the look of each of the cloud's points and the corners of each
+## patch as fetched, for the scan's layer (_draw_scan()): a point is white as
+## it is certain, the legend's grey as it is a guess, larger and more opaque
+## the surer.
+func _look_up_marks() -> void:
+	var count := _points.size()
+	_point_positions.resize(count)
+	_point_colours.resize(count)
+	_point_sides.resize(count)
+	_point_returned.resize(count)
+	for i in count:
+		var point := _points[i]
+		_point_positions[i] = point.position
+		_point_returned[i] = point.returned_at
+		var colour := DOUBTFUL.lerp(CERTAIN, point.confidence)
+		colour.a = lerpf(POINT_ALPHA.x, POINT_ALPHA.y, point.confidence)
+		_point_colours[i] = colour
+		_point_sides[i] = 0.0 if point.surveyed else roundf(lerpf(POINT_PX.x, POINT_PX.y, point.confidence))
+	_patch_corners.clear()
+	for patch in _patches:
+		_patch_corners.append_array(PackedVector3Array(patch.corners()))
+
+
+## A view's `place` (a place from the Head at `head`, metres, to the pane's
+## pixels) as one transform of places in the world to the pane's pixels (x
+## and y; z is nothing), so the whole cloud goes through it at once. Every
+## view's place is linear in the offset, so this is that place exactly.
+static func _world_to_pane(place: Callable, head: Vector3) -> Transform3D:
+	var origin: Vector2 = place.call(-head)
+	var x: Vector2 = (place.call(Vector3.RIGHT - head) as Vector2) - origin
+	var y: Vector2 = (place.call(Vector3.UP - head) as Vector2) - origin
+	var z: Vector2 = (place.call(Vector3.BACK - head) as Vector2) - origin
+	return Transform3D(Basis(Vector3(x.x, x.y, 0.0), Vector3(y.x, y.y, 0.0), Vector3(z.x, z.y, 0.0)),
+			Vector3(origin.x, origin.y, 0.0))
+
+
+## True when a pane this big would draw the scan's own marks otherwise than
+## its scan layer last did (LAYER_MARKS).
+func _marks_stale(index: int, area: Vector2) -> bool:
+	var drawn: Dictionary = _drawn[index]
+	if drawn.is_empty() or drawn.sim != sim or drawn.revision != _revision_shown \
+			or drawn.view != sim.scan_view() or sim.dive_time() - drawn.time >= SCAN_REFRESH_S:
+		return true
+	return not _same_key(drawn.key, _marks_key(_frame(index, area).place, area))
 
 
 ## The name a candidate view goes by on the screen.
@@ -548,7 +628,8 @@ func _lay_out_panes() -> void:
 		_panes[i].position = rects[i].position
 		_panes[i].size = rects[i].size
 		_panes[i].visible = rects[i].size.y > 0.0
-		(_panes[i].get_child(0) as Control).size = rects[i].size
+		for canvas in _panes[i].get_children():
+			(canvas as Control).size = rects[i].size
 
 
 ## The caption, the tools' strip (over_labels()), and a rule round each pane.
@@ -559,35 +640,55 @@ func _draw_over() -> void:
 			_over.draw_rect(Rect2(pane.position, pane.size).grow(-1.0), StationTheme.RULE_COLOUR, false, 2.0)
 
 
-func _draw_pane(canvas: Control, index: int) -> void:
+## One layer of one pane (LAYER_UNDER, LAYER_MARKS or LAYER_OVER).
+func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 	var area := canvas.size
 	# Nothing to draw in until the panes are laid out.
 	if sim == null or area.x < 2.0 * CAPTION_PX or area.y < 2.0 * CAPTION_PX:
 		return
 	var frame := _frame(index, area)
 	var place: Callable = frame.place
-	match sim.scan_view():
-		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
-			_draw_surface(canvas, place)
-			_draw_scope_marks(canvas, frame.vessel, frame.scale, place)
-		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
-			_draw_grid(canvas, frame.vessel, frame.scale, index == 1)
-		DiveSimulation.SCAN_VIEW_WORLD_UP:
-			_draw_world_marks(canvas, place)
-	# The scan's marks the words keep off are kept from the last redraw while
-	# the scan and where it lies on the pane are the same, to the pixel: a full
-	# cloud is thousands of marks.
+	if layer == LAYER_UNDER:
+		match sim.scan_view():
+			DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
+				_draw_surface(canvas, place)
+				_draw_scope_marks(canvas, frame.vessel, frame.scale, place)
+			DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+				_draw_grid(canvas, frame.vessel, frame.scale, index == 1)
+			DiveSimulation.SCAN_VIEW_WORLD_UP:
+				_draw_world_marks(canvas, place)
+		_draw_under_scan(canvas, place)
+		return
 	var key := _marks_key(place, area)
-	var kept: Dictionary = _marks_kept[index]
-	var fresh: bool = kept.is_empty() or kept.revision != _revision_shown or not _same_key(kept.key, key)
-	var drawn := _draw_scan(canvas, place, frame.heading_m, fresh)
+	if layer == LAYER_MARKS:
+		var drawn := _draw_scan(canvas, place)
+		drawn.merge({sim = sim, revision = _revision_shown, view = sim.scan_view(), key = key,
+				time = sim.dive_time()})
+		_drawn[index] = drawn
+		return
+	_draw_over_scan(canvas, place, frame.heading_m)
 	var hovered := rock_under(_hover)
 	if not hovered.is_empty() and hovered.pane == index:
 		var ring: PackedVector2Array = hovered.polygon.duplicate()
 		ring.append(ring[0])
 		canvas.draw_polyline(ring, CERTAIN, HOVER_OUTLINE_PX)
-	var labels := _pane_labels(index, area, frame, drawn.points, drawn.outlines,
-			{} if fresh else kept.grid)
+	# The scan's marks the words keep off are kept from the last redraw while
+	# the scan and where it lies on the pane are the same, to the pixel: a full
+	# cloud is thousands of marks. Worked out afresh, they are where the scan's
+	# layer drew them, when it drew this scan where it lies now.
+	var kept: Dictionary = _marks_kept[index]
+	var fresh: bool = kept.is_empty() or kept.revision != _revision_shown or not _same_key(kept.key, key)
+	var points := PackedVector2Array()
+	var outlines := []
+	if fresh:
+		var drawn: Dictionary = _drawn[index]
+		if not drawn.is_empty() and drawn.sim == sim and drawn.revision == _revision_shown \
+				and _same_key(drawn.key, key):
+			points = drawn.points
+			outlines = drawn.outlines
+		else:
+			points = _point_places(place, area)
+	var labels := _pane_labels(index, area, frame, points, outlines, {} if fresh else kept.grid)
 	if fresh:
 		_marks_kept[index] = {revision = _revision_shown, key = key, grid = labels.grid()}
 	labels.draw(canvas)
@@ -753,29 +854,37 @@ func _boundary_marks(place: Callable, area: Vector2, outlines: Array = []) -> Pa
 
 
 ## What every view shows, through its own `place` (a place from the Head, in
-## metres, to the pane's pixels): the Inferred Boundaries, the points, the
-## Course, the projected path and the vessel, in that order, so the vessel
-## and what the crew has selected are never under the rock; the Beam's cone
-## and the Sweep's progress first, under everything, then the rock's density
-## colours (_density_areas()) with the one the centre dot is on outlined,
-## and the Sweep's leading edge over the points, so the points never bury it. The vessel's heading
-## line is `heading_m` long. The words are the pane's own (_pane_labels()).
-## Gives where it drew the points (`points`, as _point_places()) and each
-## Boundary's corners (`outlines`), for the words to keep off.
-## With `collect` false the points' places are not gathered.
-func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M, collect := true) -> Dictionary:
-	var head := sim.head_position()
+## metres, to the pane's pixels), in three layers: under the scan
+## (_draw_under_scan()) the Beam's cone, the Sweep's progress and the
+## targets; the scan itself (_draw_scan()) the rock's density colours
+## (_density_areas()), the Inferred Boundaries and the points; over it
+## (_draw_over_scan()) the Sweep's leading edge, so the points never bury
+## it, the Course, the projected path and the vessel, so the vessel and what
+## the crew has selected are never under the rock. The words are the pane's
+## own (_pane_labels()), over everything with the outline of the colour the
+## centre dot is on.
+func _draw_under_scan(canvas: Control, place: Callable) -> void:
 	_draw_beam(canvas, place)
 	_draw_sweep(canvas, place)
 	_draw_targets(canvas, place)
+
+
+## The scan's own marks (see _draw_under_scan()). Gives where it drew the
+## points (`points`, as _point_places()) and each Boundary's corners
+## (`outlines`), for the words to keep off.
+## The whole cloud and every patch's corners go through the view at once
+## (_world_to_pane()), each mark's look worked out as the cloud was fetched.
+func _draw_scan(canvas: Control, place: Callable) -> Dictionary:
+	var to_pane := _world_to_pane(place, sim.head_position())
+	var on_pane := to_pane * _patch_corners
 	var outlines: Array[PackedVector2Array] = []
 	var sure: Array[float] = []
-	for patch in _patches:
-		var corners := PackedVector2Array()
-		for corner in patch.corners():
-			corners.append(place.call(corner - head))
-		outlines.append(corners)
-		sure.append(patch.confidence * exp(-sim.patch_age(patch) / FADE_S))
+	for p in _patches.size():
+		var at := p * 4
+		outlines.append(PackedVector2Array([Vector2(on_pane[at].x, on_pane[at].y),
+				Vector2(on_pane[at + 1].x, on_pane[at + 1].y), Vector2(on_pane[at + 2].x, on_pane[at + 2].y),
+				Vector2(on_pane[at + 3].x, on_pane[at + 3].y)]))
+		sure.append(_patches[p].confidence * exp(-sim.patch_age(_patches[p]) / FADE_S))
 	for rock in _density_areas(place, canvas.size, outlines):
 		canvas.draw_colored_polygon(rock.polygon, DensityPalette.colour(rock.density,
 				DENSITY_ALPHA * maxf(rock.sureness, DENSITY_LEAST_ALPHA)))
@@ -792,25 +901,32 @@ func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M, collec
 	var crosses := PackedVector2Array()
 	var arm := SURVEY_PX * 0.5
 	var drawn := PackedVector2Array()
-	for point in _points:
-		var at: Vector2 = place.call(point.position - head)
+	var places := to_pane * _point_positions
+	# Each point's age is point_age(), for the whole cloud at once.
+	var now := sim.dive_time()
+	for i in places.size():
+		var at := Vector2(places[i].x, places[i].y)
 		if not within.has_point(at):
 			continue
-		if collect:
-			drawn.append(at)
-		if point.surveyed:
+		drawn.append(at)
+		var side := _point_sides[i]
+		if side <= 0.0:
 			crosses.append_array([at - Vector2(arm, arm), at + Vector2(arm, arm),
 					at + Vector2(-arm, arm), at + Vector2(arm, -arm)])
 			continue
-		var colour := DOUBTFUL.lerp(CERTAIN, point.confidence)
-		colour.a = maxf(lerpf(POINT_ALPHA.x, POINT_ALPHA.y, point.confidence)
-				* exp(-sim.point_age(point) / FADE_S), POINT_LEAST_ALPHA)
-		var side := roundf(lerpf(POINT_PX.x, POINT_PX.y, point.confidence))
-		canvas.draw_rect(Rect2(at - Vector2(side, side) * 0.5, Vector2(side, side)), colour)
+		var colour := _point_colours[i]
+		colour.a = maxf(colour.a * exp((_point_returned[i] - now) / FADE_S), POINT_LEAST_ALPHA)
+		canvas.draw_rect(Rect2(at.x - side * 0.5, at.y - side * 0.5, side, side), colour)
 	if not crosses.is_empty():
 		canvas.draw_multiline(crosses, StationTheme.faded(DOUBTFUL, SURVEY_ALPHA), 1.0)
-	_draw_sweep_edge(canvas, place)
+	return {points = drawn, outlines = outlines}
 
+
+## What is drawn over the scan (see _draw_under_scan()); the vessel's
+## heading line is `heading_m` long.
+func _draw_over_scan(canvas: Control, place: Callable, heading_m: float) -> void:
+	var head := sim.head_position()
+	_draw_sweep_edge(canvas, place)
 	var vessel: Vector2 = place.call(Vector3.ZERO)
 	_draw_aim(canvas, place)
 	_dashes(canvas, vessel, place.call(sim.course_direction() * COURSE_M), COURSE_COLOUR)
@@ -821,7 +937,6 @@ func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M, collec
 		canvas.draw_polyline(coming, StationTheme.PROJECTED_PATH_COLOUR, 2.5)
 	_draw_glide(canvas, place)
 	_draw_vessel(canvas, vessel, place.call(sim.heading() * heading_m))
-	return {points = drawn, outlines = outlines}
 
 
 ## The Glide (ticket #123): the one plotted, a broad cyan bar along the Course
