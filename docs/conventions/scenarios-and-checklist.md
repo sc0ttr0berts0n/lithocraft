@@ -33,6 +33,9 @@ A step that asks the Lithocraft to do something ticks only on its doing it (#128
 A step whose result the survey may already show ticks on the deed that looks as well: the Glide home's pulse on a clean pulse after which the scan shows the way (`Scenario.pulsed_showing_glide_above()`, #161, since the turn for home now climbs inside the survey).
 `test_no_step_ticks_on_what_the_crew_only_intends_but_one_that_asks_for_a_setting` (`test/scenario_test.gd`) sends every intention to every Scenario before it runs and lists the steps that turned true; a step added to its list asks for a setting by name.
 The steps out of a Glide (tune STANDBY at idle, spin up, tune ACTIVE) are one helper, `Scenario._out_of_the_glide(medium)`, shared by the First dive and the Glide drill.
+A step's text names the deed it waits for (#171): `test/scenario_test.gd::_STEP_WORDS` lists, for every step id in every Scenario, the words its text must contain, so a new or renamed step adds its entry there or `test_every_step_names_the_deed_or_the_setting_it_waits_for` fails naming it.
+No command ticks a step by hand: no public command names the Checklist or a tick, and every public Checklist method other than `tend()` returns a value (tested).
+A tuned constant a step's text quotes is read through a static query (`Beam.pulse_every()`), never copied into the text.
 **The Checklist follower** has its own file, `checklist-follower.md`.
 A new dive starts the Checklist afresh (`_scenario` is kept between dives).
 Step texts name no keys: a step's `action` names the key-map action that does it, and the panel writes `KeyMap.label(action)`.

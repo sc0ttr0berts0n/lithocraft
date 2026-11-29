@@ -17,13 +17,17 @@ const HABITAT_SCENE := "res://view/habitat.tscn"
 const STEP := 1.0 / 60.0
 ## Looks that are not a Station: the crew's own view from where the dive
 ## starts them, into the Bore from outside the glass, and the Column as the
-## crew see it turning round from the Bore Station's screen. Never one of the
+## crew see it turning round from the Bore Station's screen, and the crew's
+## seated look from the Cockpit at the Head end cap. Never one of the
 ## simulation's names for a Station (the Bore Station's is &"bore").
 const LOOK_CREW := &"view:crew"
 const LOOK_BORE := &"view:bore"
 const LOOK_COLUMN := &"view:column"
+const LOOK_COCKPIT := &"view:cockpit"
 ## Those looks by the name --look takes.
-const VIEWS := {"bore": LOOK_BORE, "column": LOOK_COLUMN, "crew": LOOK_CREW}
+const VIEWS := {
+	"bore": LOOK_BORE, "cockpit": LOOK_COCKPIT, "column": LOOK_COLUMN, "crew": LOOK_CREW,
+}
 ## Where the Bore is seen from (Habitat frame): by the outer wall, level with
 ## the ring of Stations, at this angle round the ring from the first Station
 ## place, which is midway between two places. It looks straight across at the
@@ -37,8 +41,8 @@ var error := ""
 var scenario: Scenario = null
 ## The dive time the shot is taken at, seconds.
 var time := 0.0
-## LOOK_CREW, LOOK_BORE, LOOK_COLUMN, or the simulation's name of the Station
-## looked at.
+## LOOK_CREW, LOOK_BORE, LOOK_COLUMN, LOOK_COCKPIT, or the simulation's name
+## of the Station looked at.
 var look := &""
 ## The commands to send, in the order they are sent: each {at = dive time,
 ## method = a DiveSimulation method, arguments = its arguments}.
@@ -139,6 +143,8 @@ func stage(habitat: Node3D) -> String:
 	var sim: DiveSimulation = habitat.simulation()
 	if look == LOOK_COLUMN:
 		habitat.seat_at(DiveSimulation.STATION_BORE)
+	elif look == LOOK_COCKPIT:
+		habitat.seat_in_cockpit()
 	elif not look in VIEWS.values():
 		habitat.seat_at(look)
 	var after_the_end := 0.0

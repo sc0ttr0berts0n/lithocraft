@@ -16,7 +16,7 @@ startup, two steps done: --look Navigation --time 20 --checklist --do "0 read_or
 warned of the turn, still diving: --look Drive --time 30 --checklist --do "0 start_below 300" --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true" --do "1 set_course 0 -90"
 
 # The same dive come round past level near 200 s: "Turn and climb" done, and the Checklist goes on to
-# "Glide home" (#128), never straight to "Surface": narrow the Beam next with "Navigation" in cyan, then
+# "Glide home" (#128), never straight to "Surface": "Narrow the Beam, then pulse" (#171) next with "Navigation" in cyan, then
 # come round straight onto the climb, Quiet Ship, pulse, plot, start and hold the Glide.
 turn and climb done, the glide home next: --look Drive --time 230 --checklist --do "0 start_below 300" --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "1 set_course 0 -90" --do "2 debug_skip 220"
 
@@ -33,3 +33,8 @@ glide drill, plot and glide: --scenario "Glide drill" --look Navigation --time 2
 # The Glide drill's Glide run on the autopilot and ended at idle in the sandstone: "Out of the Glide" running,
 # tune STANDBY for the rock round the vessel next with "Reactor" in cyan, then Shift to spin up and tune ACTIVE.
 glide drill, out of the glide at idle: --scenario "Glide drill" --look Reactor --time 200 --checklist --do "0 read_orders" --do "1 pulse" --do "2 plot_glide 300" --do "3 set_quiet_ship false" --do "4 start_glide" --do "4 set_autopilot drive true"
+
+# The sand phase's first step names its deed (#171): "Switch on the Beam's own pulsing and keep under way: it ticks
+# when the Beam pulses by itself, once 15 m of ground is covered", bold with "Navigation" in cyan, wrapping cleanly.
+# The First dive started 20 m down, so the sand phase is running at once.
+sand, the beam's own pulsing next: --look Navigation --time 2 --checklist --do "0 start_below 20"

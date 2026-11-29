@@ -20,9 +20,6 @@
 class_name Scan
 extends RefCounted
 
-## Echo strength that reads as even odds against the scanner's own noise
-## floor, even with the vessel silent. Tuned for play (ADR 0001).
-const _SCAN_NOISE_FLOOR := 0.15
 ## How far an uncertain point strays from its echo, per metre of range at zero
 ## confidence. Tuned for play (ADR 0001).
 const _SCAN_SCATTER := 0.08
@@ -213,8 +210,9 @@ func hand_in_sweep() -> bool:
 
 ## The point an echo makes, placed at `place` (where the tool takes it to have
 ## come from), as sounding `id` found it; null when it is lost. Its confidence
-## is its strength, weakened by a starved scanner (`supplied`, 0 to 1), against
-## the vessel's own `noise`: weak echoes are often missed and stray. It carries
+## is its strength, weakened by a starved scanner (`supplied`, 0 to 1), over
+## the `noise` it must beat (Echoes.heard_noise(): the vessel's own, as the
+## pulse module hears it): weak echoes are often missed and stray. It carries
 ## the contrast across the Boundary as heard at that confidence
 ## (Echoes.contrast_heard()), turned to the rock below against the rock above
 ## (ScanPoint.contrast).
@@ -223,7 +221,7 @@ func hear(echo: Array, place: Vector3, id: int, supplied: float, noise: float,
 	var metres: float = echo[0]
 	# A starved scanner listens less keenly: its echoes come back weaker.
 	var strength: float = echo[1] * supplied
-	var confidence := strength / (strength + noise + _SCAN_NOISE_FLOOR)
+	var confidence := Echoes.clarity(strength, noise)
 	if _random.randf() > confidence:
 		return null
 	var stray := Vector3(_random.randfn(), _random.randfn(),

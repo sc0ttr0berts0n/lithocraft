@@ -137,12 +137,14 @@ func test_echoes_off_a_stiffer_body_say_harder_rock_below_its_top_and_softer_bel
 	_go_quiet(sim)
 	sim.pulse()
 	sim.advance(0.1)
-	# The uniform host has no Boundary, so every echo is the body's top or base.
-	var middle := -(START_M + BELOW_M)
+	# The uniform host has no Boundary, so every echo is the body's top or base,
+	# told apart by how far it came from (where an unsure point is placed
+	# strays, its range does not).
+	var middle := BELOW_M + sim.head_position().y + START_M
 	var tops := 0
 	var bases := 0
 	for point in sim.points():
-		if point.position.y > middle:
+		if point.range < middle:
 			tops += 1
 			assert_float(point.contrast).is_greater(0.0)
 		else:

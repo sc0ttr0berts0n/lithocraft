@@ -452,3 +452,110 @@ func test_the_rail_runs_round_the_bore_where_the_ring_of_stations_hangs() -> voi
 			assert_float(point.z).is_equal_approx(_pivot(in_use[index]).z, 0.001)
 	assert_float(Vector2(arm.carriage().x, arm.carriage().y).length()).is_between(
 			Habitat.BORE_RADIUS, Habitat.BORE_RADIUS + 2.0 * Habitat.RAIL_GAP)
+
+
+# --- The Cockpit: the one seat off the ring (#180) ------------------------
+
+## Where the Cockpit holds the crew's eyes for this up, as the Habitat turns
+## it: at Habitat.cockpit_eye(), facing the Head.
+func _seat(up: Vector3) -> Transform3D:
+	return Transform3D(Cockpit.settled(up, Basis()), Habitat.cockpit_eye())
+
+
+## Steps the Arm with the seat where it is for this up.
+func _run_seated(arm: Arm, up: Vector3, slid := BY_THE_HEAD, seconds := PLENTY) -> Transform3D:
+	arm.set_seat(_seat(up))
+	arm.slide_to(Habitat.ring_z(slid))
+	return _run(arm, arm.held_eye(), _poses(up, slid), seconds)
+
+
+func test_from_the_drive_the_arm_carries_the_player_into_the_cockpit_in_every_attitude() -> void:
+	var drive := _index_of("Drive")
+	for up in [LEVEL, DIVING, CLIMBING, SHALLOW_DIVE, SHALLOW_CLIMB]:
+		for slid in [BY_THE_HEAD, BY_THE_TAIL]:
+			var arm := _new_arm(slid)
+			arm.seat(drive, _poses(up, slid)[drive])
+
+			arm.sit(drive)
+			var eye := _run_seated(arm, up, slid)
+
+			assert_bool(arm.in_seat()).override_failure_message(
+					"not in the Cockpit for up %s, slid %s" % [up, slid]).is_true()
+			_assert_seated_at(eye, _seat(up))
+			# On the Drive's behalf: the seat belongs to it.
+			assert_int(arm.station()).is_equal(drive)
+
+
+func test_out_of_the_cockpit_the_arm_carries_the_player_back_to_the_drive() -> void:
+	var drive := _index_of("Drive")
+	for up in [LEVEL, DIVING, CLIMBING]:
+		var arm := _new_arm()
+		arm.seat(drive, _poses(up)[drive])
+		arm.sit(drive)
+		_run_seated(arm, up)
+
+		arm.stand()
+		var eye := _run_seated(arm, up)
+
+		assert_bool(arm.seating()).is_false()
+		assert_bool(arm.arrived()).is_true()
+		assert_int(arm.station()).is_equal(drive)
+		_assert_seated_at(eye, _poses(up)[drive])
+
+
+func test_on_the_way_into_the_cockpit_the_player_is_not_yet_in_it() -> void:
+	var drive := _index_of("Drive")
+	var arm := _new_arm(BY_THE_TAIL)
+	arm.seat(drive, _poses(CLIMBING, BY_THE_TAIL)[drive])
+
+	arm.sit(drive)
+	_run_seated(arm, CLIMBING, BY_THE_TAIL, 0.5)
+
+	assert_bool(arm.seating()).is_true()
+	assert_bool(arm.in_seat()).is_false()
+
+
+func test_standing_at_the_drive_the_arm_catches_the_player_and_carries_them_into_the_cockpit() -> void:
+	var drive := _index_of("Drive")
+	var arm := _new_arm()
+	arm.set_seat(_seat(LEVEL))
+
+	arm.sit(drive)
+	var eye := _run(arm, _eye_at(_beside(drive, LEVEL), LEVEL), _poses(LEVEL))
+
+	assert_bool(arm.in_seat()).is_true()
+	_assert_seated_at(eye, _seat(LEVEL))
+
+
+func test_in_the_cockpit_left_and_right_do_not_carry_the_player_away() -> void:
+	var drive := _index_of("Drive")
+	var arm := _new_arm()
+	arm.seat(drive, _seat(LEVEL), true)
+
+	arm.shift(1)
+	var eye := _run_seated(arm, LEVEL)
+
+	assert_bool(arm.in_seat()).is_true()
+	_assert_seated_at(eye, _seat(LEVEL))
+
+
+func test_in_the_cockpit_the_rail_is_level_with_the_player_wherever_the_ring_is() -> void:
+	var drive := _index_of("Drive")
+	for slid in [BY_THE_HEAD, MID_SLIDE, BY_THE_TAIL]:
+		var arm := _new_arm(slid)
+		arm.seat(drive, _poses(LEVEL, slid)[drive])
+		arm.sit(drive)
+
+		var eye := _run_seated(arm, LEVEL, slid)
+
+		assert_float(arm.carriage().z).is_equal_approx(eye.origin.z, 0.001)
+
+
+func test_in_the_cockpit_the_button_lets_go() -> void:
+	var arm := _new_arm()
+	arm.seat(_index_of("Drive"), _seat(DIVING), true)
+
+	arm.press()
+
+	assert_bool(arm.is_holding()).is_false()
+	assert_bool(arm.seating()).is_false()

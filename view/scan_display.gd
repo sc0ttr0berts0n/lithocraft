@@ -294,10 +294,16 @@ func caption() -> String:
 
 ## The Beam's width and cone, written on the bottom line of the strip under
 ## every view: "BEAM NARROW 30 deg", with its aim once it is aimed off the
-## vessel's axis: "BEAM NARROW 30 deg  AIM R45 U15".
-func beam_label() -> String:
+## vessel's axis: "BEAM NARROW 30 deg  AIM R45 U15", and while it pulses by
+## itself the ground left to its next pulse, falling as the vessel covers it
+## (#171): "BEAM NARROW 30 deg  PULSE IN 12 m". Without `next_pulse`, the
+## label leaves the countdown out, for a display too narrow for it whole.
+func beam_label(next_pulse := true) -> String:
 	var label := "BEAM %s %d deg" % [String(sim.beam_width()).to_upper(), roundi(2.0 * sim.beam_half_angle())]
-	return label if sim.beam_aim() == Vector2.ZERO else "%s  AIM %s" % [label, aim_words(sim.beam_aim())]
+	if sim.beam_aim() != Vector2.ZERO:
+		label = "%s  AIM %s" % [label, aim_words(sim.beam_aim())]
+	var next := sim.beam_next_pulse_in()
+	return label if is_inf(next) or not next_pulse else "%s  PULSE IN %d m" % [label, ceili(next)]
 
 
 ## The Beam's aim (DiveSimulation.beam_aim()) in words: how far to the
@@ -359,10 +365,15 @@ func single_pane() -> Vector2:
 
 
 ## The tools' labels on the strip under the views, top line first, each
-## [text, colour]: the Sweep's (green while it runs), then the Beam's.
+## [text, colour]: the Sweep's (green while it runs), then the Beam's, which
+## leaves its next pulse out only where the display is too narrow for it whole
+## at the smallest font.
 func tool_labels() -> Array:
+	var beam := beam_label()
+	if ThemeDB.fallback_font.get_string_size(beam, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE_LEAST).x > size.x - 12.0:
+		beam = beam_label(false)
 	return [[sweep_label(), SWEEP_COLOUR if sim.sweep_running() else StationTheme.SELECTED_COLOUR],
-			[beam_label(), StationTheme.SELECTED_COLOUR]]
+			[beam, StationTheme.SELECTED_COLOUR]]
 
 
 ## The words over the panes, laid out (#151): the caption in the strip over

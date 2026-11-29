@@ -9,8 +9,7 @@ Sections are in the order they were decided.
 Where two disagree, the later one wins; a bullet that has been overtaken ends with a note in italics naming what replaced it.
 Add that note whenever a new decision overtakes an old one.
 
-This file is the index.
-Read it, then only the files for the question in hand.
+This file is the index: read it, then only the files for the question in hand.
 The files are numbered in the order their sections were decided; each line gives the sections a file holds and when to read it.
 
 ## The first design session
@@ -48,6 +47,7 @@ The files are numbered in the order their sections were decided; each line gives
 - [design/25-windows-fore-and-aft.md](design/25-windows-fore-and-aft.md): The windows fore and aft. Read for the Habitat's end-cap windows, the plasma and the funnel as seen, the plasma as a live gauge, the Tail melting the Column, the windows in a Glide and at Quiet Ship, and the room's light.
 - [design/26-station-panels.md](design/26-station-panels.md): The other Stations' panels, grilled by round against the Reactor's prototype. Read for which Stations get panel pairs, the prototype's shape, where power priorities live, and each Station's panels as decided.
 - [design/27-wave-1-as-built.md](design/27-wave-1-as-built.md): Wave 1 of spec #168, as built. Read for how the simulation's main class was split into subsystems (#164) and why, the small fixes from the first full dive (#173: repeating tuning keys, words off the scan's data, the surface on Navigation, the Column on whole pixels, the tunnel panel's axes, mouse sensitivity), and what awaits the developer.
+- [design/28-wave-2-as-built.md](design/28-wave-2-as-built.md): Wave 2 of spec #168, as built. Read for the dropped size limit on the main class (the developer overturning #164's size test), STANDBY after a Glide from the Crawl (#169), power priorities and the noise floor (#176), steps that name their deeds and the Beam's countdown (#171), the Cockpit and its keys (#180), and what awaits the developer.
 
 ## Open
 

@@ -18,8 +18,9 @@ func test_power_drawn_never_exceeds_what_the_reactor_supplies() -> void:
 				sim.set_quiet_ship(quiet)
 				for i in 40:
 					sim.advance(0.5)
+					# The Drive's, Thermal's and Navigation's draws are part of it.
 					var drawn: float = sim.drive_draw() + sim.thermal_draw() + sim.navigation_draw()
-					assert_float(drawn).is_equal_approx(sim.power_drawn(), 1e-9)
+					assert_float(drawn).is_less_equal(sim.power_drawn() + 1e-9)
 					assert_float(sim.power_drawn()).is_less_equal(sim.reactor_output() + 1e-9)
 
 

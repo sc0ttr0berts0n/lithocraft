@@ -114,6 +114,7 @@ static func _intention_arguments(sim: DiveSimulation) -> Dictionary:
 		&"tune_amplitude": [[sim.wobble_amplitude() * 0.5]],
 		&"set_upload_priority": [[DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST]],
 		&"set_beam_width": [[DiveSimulation.BEAM_NARROW], [DiveSimulation.BEAM_WIDE]],
+		&"set_power_priority": [[&"fabricator", 1]],
 	}
 
 
@@ -250,6 +251,118 @@ func test_no_step_ticks_on_what_the_crew_only_intends_but_one_that_asks_for_a_se
 		"Shift drill": [&"read_orders"],
 		"Stranded in the granite": [&"read_orders", &"link", &"cool", &"thermal_autopilot", &"plot_climb", &"drive_autopilot"],
 	})
+
+
+## What each step's text must say of what it waits for (#171), in lower case:
+## the deed it ticks on, or the setting it names. A step missing here fails
+## by name; a new step adds its words.
+const _STEP_WORDS := {
+	&"read_orders": ["read the orders"],
+	&"reactor_autopilot": ["autopilot"],
+	&"thermal_autopilot": ["autopilot"],
+	&"drive_autopilot": ["autopilot"],
+	&"plot_course": ["plot the course"],
+	&"plot_climb": ["plot the course: climb"],
+	&"plot": ["plot the course"],
+	&"plot_glide": ["plot", "glide"],
+	&"quiet_off": ["quiet ship off"],
+	&"quiet_off_target": ["quiet ship off"],
+	&"quiet_off_glide": ["quiet ship off"],
+	&"pretune_standby": ["pretune standby"],
+	&"pretune_standby_granite": ["pretune standby"],
+	&"pretune_standby_sand": ["pretune standby"],
+	&"pretune_standby_sandstone": ["pretune standby"],
+	&"tune_standby_idle": ["tune standby"],
+	&"link": ["up the link"],
+	&"cool": ["cool the hull"],
+	# The deeds: each says what the Lithocraft must do for the step to tick.
+	&"beam_pulsing": ["pulses by itself", "covered"],
+	&"quiet_scan": ["pulse", "quiet ship"],
+	&"observe": ["observe"],
+	&"observe_sandstone": ["observe"],
+	&"observe_granite": ["observe"],
+	&"observe_target": ["observe target a"],
+	&"pulse_boundary": ["pulse until navigation shows the boundary ahead"],
+	&"pulse_boundary_granite": ["pulse until navigation shows the boundary ahead"],
+	&"pulse_boundary_sand": ["pulse until navigation shows the boundary ahead"],
+	&"pulse_sandstone": ["pulse", "boundary above"],
+	&"pulse_sand": ["pulse", "boundary above"],
+	&"shift": ["shift as the head crosses"],
+	&"shift_granite": ["shift into"],
+	&"shift_sand": ["shift into"],
+	&"shift_sandstone": ["shift into"],
+	&"tune_active": ["residual is inside the band"],
+	&"tune_active_granite": ["residual is inside the band"],
+	&"tune_active_sand": ["residual is inside the band"],
+	&"tune_active_idle": ["residual is inside the band"],
+	&"upload": ["up the link"],
+	&"quiet_sweep": ["halt"],
+	&"sweep_target": ["sweep", "finishes", "region narrow"],
+	&"in_column": ["passes into the column"],
+	&"identified": ["record it in full"],
+	&"climbing": ["ticks", "rises"],
+	&"narrow_beam": ["narrow", "pulse at narrow width"],
+	&"straight_on": ["straight onto the climb"],
+	&"quiet_glide_scan": ["halt"],
+	&"pulse_way_home": ["pulse until navigation shows the glide home"],
+	&"start_glide": ["glide"],
+	&"hold_glide": ["to its end"],
+	&"spin_up": ["crawl begins"],
+	&"paid": ["paid"],
+	&"narrow": ["region narrows"],
+	&"aim": ["aim", "pulse again"],
+	&"relight": ["relight"],
+	&"climbed": ["to the surface"],
+	&"rescued": ["rescue"],
+}
+
+
+func test_every_step_names_the_deed_or_the_setting_it_waits_for() -> void:
+	# #171: the play test stalled at a step whose deed it never named.
+	for scenario in Scenario.all():
+		for phase in scenario.phases:
+			for step in phase.steps:
+				var where := "%s, %s" % [scenario.title, step.id]
+				assert_bool(_STEP_WORDS.has(step.id)).override_failure_message(
+						"%s: no words in _STEP_WORDS for what it waits for" % where).is_true()
+				for words: String in _STEP_WORDS.get(step.id, []):
+					assert_str(step.text.to_lower()).override_failure_message(
+							"%s: \"%s\" does not say \"%s\"" % [where, step.text, words]).contains(words)
+
+
+func test_the_beam_s_own_pulsing_step_names_the_ground_it_waits_to_cover() -> void:
+	# The deed is a pulse the Beam sends by itself once the vessel has covered
+	# its ground: the step says how much, so the crew halted at it knows why.
+	var step := _first_dive_step(&"beam_pulsing")
+	assert_str(step.text).contains("%d m" % roundi(Beam.pulse_every()))
+
+
+func test_the_narrow_beam_step_also_names_the_pulse_it_waits_for() -> void:
+	var step := _first_dive_step(&"narrow_beam")
+	assert_str(step.also).is_equal(&"pulse")
+
+
+func test_no_command_ticks_a_step_by_hand() -> void:
+	# #171: steps tick on deeds and settings only. No command names the
+	# Checklist or a step, and the Checklist's own methods beside tend() only
+	# read it.
+	var by_hand := _public_commands().filter(func(command: StringName) -> bool:
+		return "checklist" in command or "tick" in command or "skip_step" in command or "check_off" in command)
+	assert_array(by_hand).is_empty()
+	for method in (Checklist as Script).get_script_method_list():
+		var name: String = method.name
+		if name.begins_with("_") or name == "tend":
+			continue
+		assert_int(method.return.type).override_failure_message(
+				"Checklist.%s() returns nothing: a command that changes the Checklist" % name).is_not_equal(TYPE_NIL)
+
+
+func _first_dive_step(id: StringName) -> Scenario.Step:
+	for phase in Scenario.first_dive().phases:
+		for step in phase.steps:
+			if step.id == id:
+				return step
+	return null
 
 
 func test_every_scenario_opens_with_its_orders_from_surface_control() -> void:

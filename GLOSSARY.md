@@ -84,6 +84,18 @@ _Avoid_: Window, tolerance, margin
 The state in which the Lithocraft halts and idles its Head so Navigation can take a clean scan.
 _Avoid_: Silent running, scan mode
 
+**Power priority**:
+A system's place in the order the Reactor's output is shared, 1 kept longest to 5 shed first; a shortage, or Quiet Ship, sheds the lowest first, and the Drive takes only what the systems leave.
+_Avoid_: Power tier, load class, rank
+
+**Noise floor**:
+The vessel's own noise as Navigation hears it, the sum of everything that runs: the moving Head loudest, then the Reactor and each system by what it draws; every pulse is heard against it.
+_Avoid_: Background noise, self-noise level
+
+**Pulse module grade**:
+How good Navigation's pulse module is, 1 to 3; each grade lowers the margin over the Noise floor an echo needs to be heard clearly, and it is kept between dives.
+_Avoid_: Sonar level, scanner tier, transducer rank
+
 **Course**:
 The heading and pitch Navigation plots for the Lithocraft to follow; the Drive steers toward it.
 _Avoid_: Route, waypoint, path, heading (for the plotted target)

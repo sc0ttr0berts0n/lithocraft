@@ -11,6 +11,7 @@ Its choices and their reasons are in the design record, "The Glide (#123)" (`doc
 - Events: `glide_plotted {length}`, `glide_started {length, distance}`, `glide_ended {by, distance, glided}`; `pulse_sent` gains `drowned`.
 - Calls: the Drive's `glide_ending` and the Reactor's `head_at_idle` are reports (`_REPORTS`): they never drop the time rate.
 - `start_glide()` leaves the Drive's autopilot as it is (#161), the one Drive command that does; `drop_out_of_glide()` and a nudge disengage it.
+- `start_glide()` reads anything that depends on the Wobble on the plasma (`_felt_wobble()`, `wobble_on_plasma()`) before `_glide.start()`: after it the Glide is active and the plasma feels nothing (#169). So a Glide from the Crawl that crosses no Boundary leaves STANDBY with the guess of the rock it began in.
 
 ## Where it meets the rest
 

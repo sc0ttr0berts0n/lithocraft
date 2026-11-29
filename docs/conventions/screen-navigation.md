@@ -34,3 +34,5 @@
   The target depth is `target_depth()`, from the Orders (`Scenario.Goal.target_depth`, NAN for a goal with none).
 - The projected path (`projected_path()`) is a solid cyan line on both of Navigation's displays, beside the Course's dashes: among the points in every candidate view, on the map unrolled onward from the Head (`MovingMap.ahead()`), and the map's scale makes room for it.
 - **The surface (#173)** is drawn on the forward scope as a line with the sky shaded above it, named "surface", and on world-up as a ring over the vessel.
+- **The Beam's countdown (#171):** `ScanDisplay.beam_label()` adds "PULSE IN N m" (rounded up) while `beam_next_pulse_in()` (`Beam.to_next_pulse()`; INF while the switch is off) is finite, falling as the vessel covers ground.
+  `tool_labels()` drops that part (`beam_label(false)`) only when the label will not fit at `FONT_SIZE_LEAST`. Navigation's status line (`habitat.gd::_beam_line()`) still says "pulses as it goes".
