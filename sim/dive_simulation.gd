@@ -9,9 +9,15 @@
 ## Heat (Heat), the plasma and its Counter-wave (Plasma), stranding (Stranding),
 ## the look-ahead (LookAhead), the turning rule and the projected path
 ## (ProjectedPath), the ring of Stations' slide (RingSlide), Navigation's
-## Beam (Beam) and Sweep (Sweep) and the Glide (Glide) are its own
-## subsystems, reached only through this interface; see
-## docs/conventions/simulation-interface.md, "Subsystems".
+## Beam (Beam), Sweep (Sweep) and scan (Scan), the Glide (Glide), Station
+## calls and the time rate (StationCalls), the tunnel and the link's rate
+## (Tunnel), the survey (Survey), the survey aboard, its sending and its
+## payment (SurveyLink), power between the Stations (PowerBudget), what the
+## Drive steers for (DriveSteering) and the debug commands' rules
+## (DebugCommands) are its own subsystems, reached only through this
+## interface; see docs/conventions/simulation-interface.md, "Subsystems".
+## Its size is held (test/dive_simulation_size_test.gd): new work lands in a
+## subsystem.
 class_name DiveSimulation
 extends RefCounted
 
@@ -155,15 +161,6 @@ const _REACH_OFF_LINE_M := 1.0
 ## The ranges a Sweep may be taken to (set_sweep_range()), metres, shortest
 ## first: a longer range takes longer.
 const SWEEP_RANGES: Array[float] = Sweep.RANGES
-## Debug commands (see "Debug commands" below). The hull's wear at the brink
-## of failure, all but worn through. Not tuned for play: a debug setting.
-const _DEBUG_BRINK_WEAR := 0.98
-## How far past a Boundary debug_next_boundary() leaves the Head, in metres of
-## depth, the share of straight down the Head must point for it to jump (less
-## is near level, where no Boundary lies ahead), and the pieces it moves in.
-const _DEBUG_PAST_BOUNDARY_M := 0.5
-const _DEBUG_LEAST_DESCENT := 0.05
-const _DEBUG_TRAVEL_PIECE_M := 1.0
 ## The pieces start_below() moves the Head in, metres: short enough that no
 ## piece crosses two Boundaries. Not tuned for play.
 const _START_PIECE_M := 1.0
@@ -251,9 +248,9 @@ var _reach_on_head := ReachWorked.new()
 var _reach_workings := 0
 ## Navigation's Sweep: its range, and the spiral it is winding, if any.
 var _sweep := Sweep.new()
-## Which of SCAN_VIEWS Navigation's scan display draws: a debug setting
-## (debug_next_scan_view()), nothing of the dive.
-var _scan_view := 0
+## The debug commands' settings and rules, and which of SCAN_VIEWS
+## Navigation's scan display draws (sim/debug_commands.gd).
+var _debug := DebugCommands.new()
 ## Depth at which the Head's line meets the Boundary last announced as
 ## approaching, or NAN for none (from its crossing), and which Boundary that is
 ## (an index of the layout's, -1 for none).
@@ -739,15 +736,7 @@ func start_below(metres: float) -> void:
 		return
 	var raised := _events.size()
 	_direction = Vector3.DOWN
-	var left := metres
-	# In short pieces, each moved as a step moves the Head but taking no time,
-	# so every Boundary and feature on the way is passed in turn.
-	while left > 0.0:
-		var piece := minf(left, _START_PIECE_M)
-		left -= piece
-		var place_before := _position
-		_position += _direction * piece
-		_follow_the_head(place_before, piece, 0.0)
+	_travel(metres, _START_PIECE_M)
 	_events.resize(raised)
 	_announced_boundary = NAN  # A Boundary just ahead is announced on the first step.
 	_announced_index = -1
@@ -944,16 +933,9 @@ func _off_the_crew() -> bool:
 
 
 # --- Debug commands -------------------------------------------------------
-# The developer's shortcuts for testing a dive by hand (the view's numpad
-# debug menu). Not crew controls: no Station works them, they ignore
-# attendance and self-destruct's hold on the Stations, and each reaches the
-# state it names at once rather than on the next step. Every one is named
-# debug_* and returns why it could not act, or &"" when it did, so the menu
-# can say so: &"dive_over" once the dive is over (surfaced() or dead(), for
-# every one of them), &"plasma_lost", &"stranded", &"tail_at_surface",
-# &"self_destructing", &"store_empty", &"level", &"no_boundary_ahead",
-# &"gliding". One
-# is a setting of the view, not of the dive: debug_next_scan_view(). See
+# The developer's shortcuts for testing a dive by hand, each named debug_*
+# and returning why it could not act, or &"" when it did; what they are and
+# their rules are DebugCommands' (sim/debug_commands.gd). See
 # docs/conventions/debug-commands.md.
 
 ## Debug: wears the hull by `amount` (negative mends it), clamped to whole and
@@ -971,7 +953,7 @@ func debug_wear_hull(amount: float) -> StringName:
 func debug_hull_to_brink() -> StringName:
 	if _debug_dive_over():
 		return &"dive_over"
-	_heat.debug_set_wear(maxf(_heat.vessel_wear(), _DEBUG_BRINK_WEAR))
+	_heat.debug_set_wear(DebugCommands.brink(_heat.vessel_wear()))
 	return &""
 
 
@@ -1098,21 +1080,27 @@ func debug_next_boundary() -> StringName:
 	if _glide.active():
 		return &"gliding"
 	var down := -_direction.y
-	if absf(down) < _DEBUG_LEAST_DESCENT:
+	if DebugCommands.level(down):
 		return &"level"
 	var met := _boundary_ahead()
 	if met.is_empty():
 		return &"no_boundary_ahead"
 	# Past where the Head's line meets the surface, by a little depth.
-	var left: float = met[0] + _DEBUG_PAST_BOUNDARY_M / absf(down)
-	# In short pieces, each moved as a step moves the Head but taking no time.
+	_travel(DebugCommands.past_boundary(met[0], down), DebugCommands.travel_piece())
+	return &""
+
+
+## Moves the Head `metres` along the way it points, in pieces no longer than
+## `piece_m`, each moved as a step moves the Head but taking no time, so every
+## Boundary and feature on the way is passed in turn.
+func _travel(metres: float, piece_m: float) -> void:
+	var left := metres
 	while left > 0.0:
-		var piece := minf(left, _DEBUG_TRAVEL_PIECE_M)
+		var piece := minf(left, piece_m)
 		left -= piece
 		var place_before := _position
 		_position += _direction * piece
 		_follow_the_head(place_before, piece, 0.0)
-	return &""
 
 
 ## Debug: Navigation's scan display goes to the next of its candidate views
@@ -1121,7 +1109,7 @@ func debug_next_boundary() -> StringName:
 func debug_next_scan_view() -> StringName:
 	if _debug_dive_over():
 		return &"dive_over"
-	_scan_view = (_scan_view + 1) % SCAN_VIEWS.size()
+	_debug.next_scan_view(SCAN_VIEWS.size())
 	return &""
 
 
@@ -2139,7 +2127,7 @@ func point_age(point: ScanPoint) -> float:
 ## scan_views(), the first when a dive starts. Changed only by the debug
 ## command debug_next_scan_view(); the dive does not depend on it.
 func scan_view() -> StringName:
-	return SCAN_VIEWS[_scan_view]
+	return SCAN_VIEWS[_debug.scan_view()]
 
 
 ## The candidate views of the scan, in the order the debug command cycles
