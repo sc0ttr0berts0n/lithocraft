@@ -65,13 +65,21 @@ var _sim: DiveSimulation
 
 func _initialize() -> void:
 	var seconds := SECONDS
+	# --again <i,j>: this run plays the drill again after one in which only the
+	# worst frames of these conditions (their places in CONDITIONS) went over
+	# (CostBudget.played_again()); cost.sh passes it.
+	var again := []
 	var arguments := OS.get_cmdline_user_args()
-	if arguments.size() == 2 and arguments[0] == "--seconds" and arguments[1].is_valid_float() \
-			and arguments[1].to_float() > 0.0:
-		seconds = arguments[1].to_float()
-	elif not arguments.is_empty():
-		_fail("the only argument is --seconds <dive time for each condition>")
-		return
+	while not arguments.is_empty():
+		var value: String = arguments[1] if arguments.size() > 1 else ""
+		if arguments[0] == "--seconds" and value.is_valid_float() and value.to_float() > 0.0:
+			seconds = value.to_float()
+		elif arguments[0] == "--again" and _conditions_named(value) != null:
+			again = [_conditions_named(value)]
+		else:
+			_fail("the arguments are --seconds <dive time for each condition> and --again <conditions>")
+			return
+		arguments = arguments.slice(2)
 	var scenario := Scenario.shift_drill()
 	var habitat: Node3D = (load("res://view/habitat.tscn") as PackedScene).instantiate()
 	habitat.scenario = scenario
@@ -88,6 +96,8 @@ func _initialize() -> void:
 		await _frame()
 
 	var budget := CostBudget.new()
+	if not again.is_empty():
+		budget.played_again(again[0])
 	var baselines: Array[float] = []
 	var states := PackedStringArray()
 	var frames := roundi(seconds / CostProbe.STEP)
@@ -148,6 +158,13 @@ func _initialize() -> void:
 			CostProbe.queries().size() + CostProbe.argued_queries().size(), CostProbe.argued_queries().size(), QUERY_EVERY])
 	for line in budget.report():
 		print(line)
+	var to_play := budget.to_play_again()
+	if not to_play.is_empty():
+		var places := PackedStringArray()
+		for condition: Dictionary in CONDITIONS:
+			if condition.name in to_play:
+				places.append(str(CONDITIONS.find(condition)))
+		print("PLAY AGAIN %s" % ",".join(places))
 	_probe = null
 	habitat.free()
 	await process_frame
@@ -192,6 +209,17 @@ func _frame() -> Dictionary:
 	var cost: Dictionary = await _probe.frame()
 	await process_frame
 	return cost
+
+
+## The conditions named by their places in CONDITIONS, "0,6", or null for
+## anything else.
+static func _conditions_named(places: String) -> Variant:
+	var names := PackedStringArray()
+	for place in places.split(","):
+		if not place.is_valid_int() or place.to_int() < 0 or place.to_int() >= CONDITIONS.size():
+			return null
+		names.append(CONDITIONS[place.to_int()].name)
+	return names
 
 
 func _fail(why: String) -> void:
