@@ -125,13 +125,64 @@ static func fit(points: Array[ScanPoint]) -> Array[BoundaryPatch]:
 		var cell: Array = cells[key]
 		cell.sort_custom(func(a: ScanPoint, b: ScanPoint) -> bool: return a.position.y < b.position.y)
 		var layer: Array = []
+		var first := patches.size()
 		for point: ScanPoint in cell:
 			if not layer.is_empty() and point.position.y - layer.back().position.y > _LAYER_GAP_M:
 				_add_patch(patches, layer)
 				layer = []
 			layer.append(point)
 		_add_patch(patches, layer)
+		# A cell's patches come lowest first: each pair one above the other
+		# bounds the one layer of rock between them.
+		for i in range(first + 1, patches.size()):
+			var gap := patches[i].centre.y - patches[i - 1].centre.y
+			patches[i - 1].gap_above = gap
+			patches[i].gap_below = gap
 	return patches
+
+
+## The scan's estimate of the rock's density at `place` (the world frame),
+## from these patches alone (#175): Vector3(density g/cm3, spread g/cm3, the
+## confidence of the patches it comes from), or NAN in the first two and 0
+## with none. It is the rock between the nearest patch over the place and
+## the nearest under it, of those whose ground (out to _AHEAD_REACH_M past
+## their edge) the place lies over: the under side of the one over it and
+## the upper side of the one under it, joined weighted by how sure each is
+## (one over its spread squared). Its cost is a pass over the patches.
+static func density_at(patches: Array[BoundaryPatch], place: Vector3) -> Vector3:
+	var over: BoundaryPatch = null
+	var under: BoundaryPatch = null
+	var over_by := INF
+	var under_by := INF
+	for patch in patches:
+		var off := place - patch.centre
+		if absf(off.x) > patch.size.x * 0.5 + _AHEAD_REACH_M \
+				or absf(off.z) > patch.size.y * 0.5 + _AHEAD_REACH_M:
+			continue
+		var height := patch.height_at(place.x, place.z) - place.y
+		if height >= 0.0 and height < over_by:
+			over_by = height
+			over = patch
+		elif height < 0.0 and -height < under_by:
+			under_by = -height
+			under = patch
+	var weight := 0.0
+	var density := 0.0
+	var confidence := 0.0
+	for side: Array in [[over, false], [under, true]]:
+		var patch: BoundaryPatch = side[0]
+		if patch == null:
+			continue
+		var estimate := patch.density_on(side[1])
+		if is_nan(estimate.x):
+			continue
+		var w := 1.0 / maxf(estimate.y * estimate.y, 1e-6)
+		weight += w
+		density += estimate.x * w
+		confidence = maxf(confidence, patch.confidence)
+	if weight <= 0.0:
+		return Vector3(NAN, NAN, 0.0)
+	return Vector3(density / weight, sqrt(1.0 / weight), confidence)
 
 
 ## Fits a plane to one layer of a cell's points and adds its patch, if enough
@@ -186,6 +237,56 @@ static func _add_patch(patches: Array[BoundaryPatch], layer: Array) -> void:
 	var middle := (low + high) * 0.5
 	middle.y = mean.y + rise_x * (middle.x - mean.x) + rise_z * (middle.z - mean.z)
 	var size := Vector2(maxf(high.x - low.x, _MIN_SIDE_M), maxf(high.z - low.z, _MIN_SIDE_M))
-	patches.append(BoundaryPatch.new(middle, Vector3(-rise_x, 1.0, -rise_z).normalized(), size,
+	var patch := BoundaryPatch.new(middle, Vector3(-rise_x, 1.0, -rise_z).normalized(), size,
 			layer.size(), weight / (weight + _HALF_SURE), returned,
-			contrast / told if told > 0.0 else NAN))
+			contrast / told if told > 0.0 else NAN)
+	_estimate_densities(patch, layer)
+	patches.append(patch)
+
+
+## Gives a patch its estimates of the density either side (#175): from each
+## point that carries the speed of the rock its sound came through
+## (ScanPoint.interval_speed), that rock's density by Gardner's rule, on the
+## side the sound came from; each side's mean weighted by the points'
+## confidence, and its spread that of the weighted mean of independent
+## errors (each point's from its speed's, a quarter of it by the rule) and
+## the rule's own scatter (RockSound.rule_scatter()), which no pulse
+## narrows. A side
+## no sound came through is worked out from the other and the patch's
+## contrast (RockSound.density_beyond()), its spread the other's grown by the
+## step across the surface times the patch's doubt.
+static func _estimate_densities(patch: BoundaryPatch, layer: Array) -> void:
+	# Per side, above then below: weight, weighted density, sum of the
+	# squared weighted errors.
+	var sums: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var scatter := RockSound.rule_scatter()
+	for point: ScanPoint in layer:
+		if is_nan(point.interval_speed):
+			continue
+		var density := RockSound.density_of(point.interval_speed)
+		var w := maxf(point.confidence, 0.001)
+		var error := density * 0.25 * (0.0 if is_nan(point.interval_error) else point.interval_error)
+		var side := 0 if point.from_above else 1
+		sums[side] += Vector3(w, w * density, w * w * error * error)
+	var estimates: Array[Vector2] = []
+	for sum in sums:
+		estimates.append(Vector2(NAN, NAN) if sum.x <= 0.0
+				else Vector2(sum.y / sum.x, sqrt(sum.z / (sum.x * sum.x) + scatter * scatter)))
+	patch.sounded_above = not is_nan(estimates[0].x)
+	patch.sounded_below = not is_nan(estimates[1].x)
+	for side in 2:
+		var other := estimates[1 - side]
+		if not is_nan(estimates[side].x) or is_nan(other.x):
+			continue
+		# Contrast is the rock below against the rock above.
+		var across := patch.contrast if side == 1 else -patch.contrast
+		var beyond := RockSound.density_beyond(other.x, across)
+		if is_nan(beyond):
+			continue
+		var scaled := other.y * beyond / other.x
+		var step := (beyond - other.x) * (1.0 - patch.confidence)
+		estimates[side] = Vector2(beyond, sqrt(scaled * scaled + step * step))
+	patch.density_above = estimates[0].x
+	patch.density_spread_above = estimates[0].y
+	patch.density_below = estimates[1].x
+	patch.density_spread_below = estimates[1].y

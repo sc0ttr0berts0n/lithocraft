@@ -179,6 +179,8 @@ var _outcome_lines: Array = []
 var _shake_m := 0.0
 ## The centre dot: marks what the crew is looking at while the mouse looks.
 var _dot: Panel
+## Navigation's point cloud, which the centre dot hovers (#175).
+var _scan_view: ScanDisplay
 
 @onready var _dive_view: DiveView = %DiveView
 ## The F1 controls, built from the key map.
@@ -957,8 +959,29 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	_dot.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var under := under_dot() if _dot.visible else {}
 	if _dot.visible:
-		_dot.self_modulate = DOT_ON_READING if under_dot().get("reading", -1) >= 0 else DOT_OFF_READING
+		_dot.self_modulate = DOT_ON_READING if under.get("reading", -1) >= 0 else DOT_OFF_READING
+	_hover_scan(under)
+
+
+## The centre dot hovers Navigation's point cloud while it is on it (#175):
+## where it lies on the display, in the display's pixels, so the colour of
+## the rock under it lists the rocks it could be (ScanDisplay.hover());
+## nowhere when the dot is elsewhere or hidden. `under` is under_dot().
+func _hover_scan(under: Dictionary) -> void:
+	if _scan_view == null:
+		return
+	var at := Vector2.INF
+	if not under.is_empty() and under.station == _navigation and _navigation.display_index(under.reading) == 0:
+		var face := _navigation.face()
+		var view := _crew.view()
+		var hit := Pointing.on_face(view.origin, -view.basis.z, face)
+		var rect: Rect2 = face.readings[under.reading]
+		if hit.is_finite() and rect.has_area():
+			at = Vector2((hit.x - rect.position.x) / rect.size.x, (rect.end.y - hit.y) / rect.size.y) \
+					* Vector2(_scan_view.size)
+	_scan_view.hover(at)
 
 
 ## What lies under the centre dot: {} for no Station screen, else
@@ -1840,6 +1863,7 @@ func _scan_display() -> Texture2D:
 	display.size = _navigation_display_px()
 	display.sim = _sim
 	add_child(display)
+	_scan_view = display
 	return display.get_texture()
 
 

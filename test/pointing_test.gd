@@ -295,3 +295,16 @@ func test_no_reading_floats_off_the_screen_whatever_a_station_shows() -> void:
 	assert_int(face.readings.size()).is_equal(14 + 3)
 	for reading in face.readings:
 		assert_bool(face.bounds.grow(0.001).encloses(reading)).is_true()
+
+
+func test_the_look_meets_a_screen_where_it_points_on_it() -> void:
+	# What a display reads the dot's place on itself by (#175: Navigation's
+	# point cloud): the look toward a place on the face meets the face there.
+	for up in [LEVEL, DIVING, CLIMBING]:
+		var face := _face(_pivot(1), _cradle(up))
+		var look := _seated_look(1, up)
+		for at: Vector2 in [Vector2.ZERO, face.bounds.size * 0.3, -face.bounds.size * 0.2]:
+			var met := Pointing.on_face(look.origin, _toward(look.origin, face, at), face)
+			assert_vector(met).is_equal_approx(at, Vector2.ONE * 1e-4)
+		# Looking away from the screen meets nothing.
+		assert_bool(Pointing.on_face(look.origin, look.basis.z, face).is_finite()).is_false()

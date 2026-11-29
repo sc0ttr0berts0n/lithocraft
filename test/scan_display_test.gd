@@ -455,32 +455,115 @@ func test_the_scope_s_range_changes_only_on_a_pulse() -> void:
 	assert_float(display.scope_shown().x).is_less(before.x)
 
 
-# --- The rock beyond a Boundary (#122) ----------------------------------------
+# --- The rock's density (#175) -------------------------------------------------
 
-func test_harder_rock_beyond_is_hatched_and_softer_stippled_more_marks_the_stronger() -> void:
-	for contrast in [0.1, 0.3, 0.6]:
-		assert_bool(ScanDisplay.rock_hatched(contrast)).is_true()
-		assert_bool(ScanDisplay.rock_hatched(-contrast)).is_false()
-		assert_int(ScanDisplay.rock_marks(-contrast)).is_equal(ScanDisplay.rock_marks(contrast))
-		assert_str(ScanDisplay.rock_words(contrast)).contains("HARDER")
-		assert_str(ScanDisplay.rock_words(-contrast)).contains("SOFTER")
-	assert_int(ScanDisplay.rock_marks(0.6)).is_greater(ScanDisplay.rock_marks(0.1))
-	assert_str(ScanDisplay.rock_words(0.6)).is_not_equal(ScanDisplay.rock_words(0.1))
-	# Rock that sounds the same, or a patch that says nothing: no band.
-	assert_int(ScanDisplay.rock_marks(0.0)).is_equal(0)
-	assert_int(ScanDisplay.rock_marks(NAN)).is_equal(0)
+## Each pane's density colours as the display has them now: [pane index,
+## the pane's rectangle, its areas (ScanDisplay._density_areas())].
+func _density_panes(display: ScanDisplay) -> Array:
+	display._lay_out_panes()
+	var found := []
+	for index in display._panes.size():
+		var pane: Control = display._panes[index]
+		if not pane.visible:
+			continue
+		var frame: Dictionary = display._frame(index, pane.size)
+		found.append([index, Rect2(pane.position, pane.size), display._density_areas(frame.place, pane.size)])
+	return found
 
 
-func test_navigation_says_what_lies_beyond_the_boundary_ahead() -> void:
-	var into_harder: Array = _boundary_below(30.0)
-	var sim: DiveSimulation = into_harder[0]
-	assert_str(ScanDisplay.rock_label(sim)).contains(ScanDisplay.rock_words(sim.rock_ahead()))
-	assert_str(ScanDisplay.rock_label(sim)).contains("HARDER")
-	assert_str(ScanDisplay.rock_label(sim)).contains("%d%%" % roundi(sim.rock_ahead_confidence() * 100.0))
+## The middle of a polygon, the mean of its corners.
+static func _middle(polygon: PackedVector2Array) -> Vector2:
+	var sum := Vector2.ZERO
+	for corner in polygon:
+		sum += corner
+	return sum / maxf(polygon.size(), 1.0)
+
+
+func test_the_rock_either_side_of_a_boundary_is_coloured_denser_where_it_is_denser_in_every_view() -> void:
+	var staged := _boundary_below(30.0)
+	var sim: DiveSimulation = staged[0]
+	var display: ScanDisplay = staged[1]
+	for view in sim.scan_views():
+		var coloured := 0
+		for pane: Array in _density_panes(display):
+			for rock: Dictionary in pane[2]:
+				coloured += 1
+				# Under the Boundary is the harder, tighter rock: deeper areas
+				# read denser than the shallower above them.
+				if rock.depth > -sim.head_position().y + 30.0:
+					assert_int(DensityPalette.chip(rock.density)) \
+							.is_greater(DensityPalette.chip(sim.density_at(sim.head_position()).x))
+		assert_int(coloured).override_failure_message("%s colours no rock" % view).is_greater(0)
+		sim.debug_next_scan_view()
+		display._process(0.0)
+
+
+func test_the_point_cloud_and_the_ground_report_colour_by_one_palette() -> void:
+	# Denser reads as another chip, and each chip is the palette's one colour.
+	assert_int(DensityPalette.chip(2.7)).is_greater(DensityPalette.chip(1.8))
+	assert_int(DensityPalette.chip(NAN)).is_equal(-1)
+	var seen := {}
+	for i in DensityPalette.chips():
+		seen[StationTheme.DENSITY_COLOURS[i]] = true
+	assert_int(seen.size()).is_equal(DensityPalette.chips())
+	for colour: Color in StationTheme.DENSITY_COLOURS:
+		for meaning in StationTheme.MEANINGS:
+			assert_bool(colour.is_equal_approx(StationTheme.colour(meaning))).is_false()
+	# Both of Navigation's displays take their colours of the rock from it alone.
+	for file in ["res://view/scan_display.gd", "res://view/moving_map.gd"]:
+		var source := (load(file) as GDScript).source_code
+		assert_bool(source.contains("DensityPalette.colour(")) \
+				.override_failure_message("%s does not colour by the density palette" % file).is_true()
+		assert_bool(source.contains("DENSITY_COLOURS")) \
+				.override_failure_message("%s reads the palette's colours past it" % file).is_false()
+
+
+func test_the_centre_dot_on_a_colour_lists_the_rocks_it_could_be_likeliest_first() -> void:
+	var staged := _boundary_below(30.0)
+	var sim: DiveSimulation = staged[0]
+	var display: ScanDisplay = staged[1]
+	var pane: Array = _density_panes(display)[0]
+	var rock: Dictionary = pane[2][0]
+	var at: Vector2 = (pane[1] as Rect2).position + _middle(rock.polygon)
+	display.hover(at)
+
+	var lines := display.hover_lines()
+	var under := display.rock_under(at)
+	assert_bool(under.is_empty()).is_false()
+	var candidates: Array = sim.candidate_rocks(under.density, under.spread, under.depth)
+	assert_int(lines.size()).is_equal(candidates.size() + 1)
+	assert_str(lines[0]).contains(DensityPalette.UNIT)
+	assert_str(lines[1]).starts_with(String(candidates[0].name).to_upper())
+	# The card is laid out with the display's words, whole on the display.
+	var texts := []
+	for word: Array in display.label_boxes().labels:
+		texts.append(word[0])
+		if word[0] in lines:
+			assert_bool(Rect2(Vector2.ZERO, Vector2(display.size)).encloses(word[1])).is_true()
+	for line in lines:
+		assert_array(texts).contains([line])
+
+	# Off the colours, nothing is listed.
+	display.hover(Vector2.INF)
+	assert_array(display.hover_lines()).is_empty()
+
+
+func test_navigation_gives_the_density_beyond_the_boundary_ahead_not_words_of_harder_or_softer() -> void:
+	var staged := _boundary_below(30.0)
+	var sim: DiveSimulation = staged[0]
+	var line := ScanDisplay.rock_label(sim)
+	assert_str(line).contains(DensityPalette.UNIT)
+	assert_str(line).contains("%.2f" % sim.density_ahead().x)
+	assert_str(line).contains("%d%%" % roundi(sim.density_ahead().z * 100.0))
+	for word in ["HARDER", "SOFTER", "DENSER", "POROUS"]:
+		assert_str(line).not_contains(word)
 
 	var unscanned := DiveSimulation.new(MediumLayout.first_dive())
-	assert_str(ScanDisplay.rock_label(unscanned)).not_contains("HARDER")
-	assert_str(ScanDisplay.rock_label(unscanned)).not_contains("SOFTER")
+	assert_str(ScanDisplay.rock_label(unscanned)).not_contains(DensityPalette.UNIT)
+	# The bands of strokes and dots and their words are gone from the display.
+	var source: String = _display_source()
+	for word in ["HARDER", "SOFTER", "rock_hatched", "rock_marks"]:
+		assert_bool(source.contains(word)).override_failure_message("scan_display.gd names %s" % word).is_false()
 
 
 func test_a_rock_is_named_only_as_surface_control_s_expectation_until_the_column_shows_it() -> void:
