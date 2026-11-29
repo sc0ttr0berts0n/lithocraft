@@ -18,7 +18,7 @@ _Avoid_: Drill, bit, nose, cutter
 
 **Habitat**:
 The walkable middle section of the Lithocraft where the crew works at stations.
-_Avoid_: Bridge, cabin, deck, cockpit (which is the Drive's seat)
+_Avoid_: Bridge, cabin, deck
 
 **Tail**:
 The aft section of the Lithocraft, where melt and exhaust leave.
@@ -196,7 +196,7 @@ _Avoid_: Helm, engine
 
 **Cockpit**:
 The Drive's seat, the only one aboard: it always faces the Head, and in it the crew steers with full hands.
-_Avoid_: Seat (alone), chair, helm
+_Avoid_: Chair, helm
 
 **Thermal**:
 The Station that controls where the Lithocraft's heat is sent.
