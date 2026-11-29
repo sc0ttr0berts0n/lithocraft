@@ -436,7 +436,8 @@ static func first_dive() -> Scenario:
 	sand.steps = [
 		# Ticks on a pulse the Beam sends by itself: the switch set is only an
 		# intention until the Lithocraft has covered the ground for one.
-		Step.new(&"beam_pulsing", "Switch on the Beam's own pulsing: it pulses as the Lithocraft covers ground",
+		Step.new(&"beam_pulsing", ("Switch on the Beam's own pulsing and keep under way: it ticks when the Beam "
+				+ "pulses by itself, once %d m of ground is covered") % roundi(Beam.pulse_every()),
 				DiveSimulation.STATION_NAVIGATION, &"beam_pulsing",
 				on_event(&"pulse_sent", func(event: Dictionary, _sim: DiveSimulation) -> bool: return event.by_itself)),
 		Step.new(&"quiet_scan", "Quiet Ship, then pulse by hand: a clean scan", DiveSimulation.STATION_NAVIGATION,
@@ -485,7 +486,8 @@ static func first_dive() -> Scenario:
 	target.steps = [
 		Step.new(&"quiet_sweep", "Quiet Ship: halt for a clean Sweep", DiveSimulation.STATION_NAVIGATION,
 				&"quiet_ship", halted_at_quiet_ship()),
-		Step.new(&"sweep_target", "Sweep for target A, and pulse: the Beam sees ahead, the Sweep round about, and its region narrows",
+		Step.new(&"sweep_target", ("Sweep for target A, and pulse: the Beam sees ahead, the Sweep round about; "
+				+ "it ticks when the Sweep finishes with the region narrowed"),
 				DiveSimulation.STATION_NAVIGATION, &"sweep", swept_for(&"A")).and_also(&"pulse"),
 		Step.new(&"quiet_off_target", "Quiet Ship off, under way again: the Course runs through the region",
 				DiveSimulation.STATION_NAVIGATION, &"quiet_ship", when(func(sim: DiveSimulation) -> bool: return not sim.quiet_ship())),
@@ -506,7 +508,8 @@ static func first_dive() -> Scenario:
 	turn.steps = [
 		Step.new(&"plot_climb", "Plot the Course: climb. The Lithocraft goes forward only, so the way home is a turn",
 				DiveSimulation.STATION_NAVIGATION, &"plot_pitch", course_is_a_climb()),
-		Step.new(&"climbing", "Turn for home: the Drive follows the Course round, and deepens through the turn before it rises",
+		Step.new(&"climbing", ("Turn for home: the Drive follows the Course round, and deepens through the turn; "
+				+ "it ticks as the Lithocraft rises"),
 				DiveSimulation.STATION_DRIVE, &"", climbing()),
 	]
 
@@ -515,8 +518,9 @@ static func first_dive() -> Scenario:
 	# of it: it crosses the Boundary above with no Wobble on the plasma.
 	var glide := Phase.new("Glide home")
 	glide.steps = [
-		Step.new(&"narrow_beam", "Narrow the Beam: it reaches further, to the Boundaries above", DiveSimulation.STATION_NAVIGATION,
-				&"beam_width", pulsed_at_width(DiveSimulation.BEAM_NARROW)),
+		Step.new(&"narrow_beam", ("Narrow the Beam, then pulse: it reaches further, to the Boundaries above; "
+				+ "it ticks on a pulse at narrow width"), DiveSimulation.STATION_NAVIGATION,
+				&"beam_width", pulsed_at_width(DiveSimulation.BEAM_NARROW)).and_also(&"pulse"),
 		Step.new(&"straight_on", "Come round straight onto the climb: a Glide runs only straight along the Course",
 				DiveSimulation.STATION_DRIVE, &"", straight_on_course()),
 		Step.new(&"quiet_glide_scan", "Quiet Ship: halt for a clean scan of the way home", DiveSimulation.STATION_NAVIGATION,

@@ -351,6 +351,36 @@ func test_the_display_names_the_beam_s_width_in_every_view() -> void:
 		sim.debug_next_scan_view()
 
 
+func test_while_the_beam_pulses_by_itself_the_display_counts_down_to_its_next_pulse() -> void:
+	# #171: the deed "Switch on the Beam's own pulsing" waits for, seen coming.
+	var sim := DiveSimulation.new(_banded())
+	sim.set_power(1.0)
+	var display: ScanDisplay = auto_free(ScanDisplay.new())
+	display.sim = sim
+	add_child(display)
+	assert_str(display.beam_label()).not_contains("PULSE IN")
+
+	sim.set_beam_pulsing(true)
+	var first := display.beam_label()
+	assert_str(first).contains("PULSE IN %d m" % ceili(sim.beam_next_pulse_in()))
+	var before := sim.pulses_sent()
+	var half := sim.beam_next_pulse_in() / 2.0
+	while sim.pulses_sent() == before and sim.beam_next_pulse_in() > half:
+		sim.advance(0.1)
+	assert_int(sim.pulses_sent()).is_equal(before)
+	assert_str(display.beam_label()).contains("PULSE IN %d m" % ceili(sim.beam_next_pulse_in()))
+	assert_str(display.beam_label()).is_not_equal(first)
+
+	# At the game's size it fits the strip whole, aimed and narrow too.
+	display.size = _game_display_px()
+	sim.set_beam_width(DiveSimulation.BEAM_NARROW)
+	sim.set_beam_aim(-45.0, -30.0)
+	assert_str(display.tool_labels()[1][0]).contains("PULSE IN")
+
+	sim.set_beam_pulsing(false)
+	assert_str(display.beam_label()).not_contains("PULSE IN")
+
+
 func test_the_display_names_the_sweep_s_range_and_how_far_a_running_one_has_got() -> void:
 	var sim := DiveSimulation.new(_banded())
 	var display: ScanDisplay = auto_free(ScanDisplay.new())
@@ -534,6 +564,7 @@ func _crowded() -> Array[DiveSimulation]:
 	var aimed := _diving()
 	aimed.set_beam_width(&"narrow")
 	aimed.set_beam_aim(45.0, 30.0)
+	aimed.set_beam_pulsing(true)  # The Beam's longest label: its next pulse too.
 	_pulse(aimed)
 	aimed.set_sweep_range(DiveSimulation.SWEEP_RANGES[0])
 	aimed.start_sweep()

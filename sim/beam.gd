@@ -134,6 +134,22 @@ func covered(metres: float) -> bool:
 	return _ground >= _PULSE_EVERY_M
 
 
+## The ground the Beam covers between the pulses it sends by itself, metres:
+## what a Checklist step waiting on such a pulse names.
+static func pulse_every() -> float:
+	return _PULSE_EVERY_M
+
+
+## The ground still to cover before the Beam pulses by itself, metres: falling
+## as the vessel covers ground, never below zero (a pulse due but waiting
+## behind another shows none left). INF while the switch is off: none is
+## coming.
+func to_next_pulse() -> float:
+	if not _pulsing:
+		return INF
+	return maxf(_PULSE_EVERY_M - _ground, 0.0)
+
+
 ## A pulse went out, by hand or by itself: the ground is counted afresh.
 func sent() -> void:
 	_ground = 0.0
