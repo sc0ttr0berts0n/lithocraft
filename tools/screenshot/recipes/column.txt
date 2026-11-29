@@ -13,9 +13,10 @@ quartz vein, in the granite: --look column --time 1 --do "0 start_below 651.8"
 pegmatite, in the granite: --look column --time 1 --do "0 start_below 775.45"
 
 # The Bore Station observing the iron concretions (the second feature found, id 1): the ring round it,
-# then the ring once it is all recorded.
-iron concretions, being observed: --look column --time 2 --do "0 start_below 127.8" --do "0 set_observed_feature 1"
-iron concretions, recorded: --look column --time 30 --do "0 start_below 127.8" --do "0 set_observed_feature 1"
+# then the ring once it is all recorded. Observed from 1 s, not 0: observed in the same step as start_below,
+# the Arm's lock-on (#179) leaves the turned look facing away from the Column.
+iron concretions, being observed: --look column --time 2 --do "0 start_below 127.8" --do "1 set_observed_feature 1"
+iron concretions, recorded: --look column --time 30 --do "0 start_below 127.8" --do "1 set_observed_feature 1"
 
 # The same feature from the outer wall, and on the Bore Station's screen.
 iron concretions, into the Bore: --look bore --time 2 --do "0 start_below 127.8" --do "0 set_observed_feature 1"
