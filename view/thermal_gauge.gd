@@ -19,6 +19,11 @@
 ##              heat_to_column()), with the crew's setting (heat_split()) as
 ##              a cyan mark under it. Starved pumps show as the division
 ##              standing short of the mark.
+##   the Head   a bar filled to the heat Glides have soaked into the Head
+##              (head_heat()), its end the limit at which a Glide is cut:
+##              climbing in a Glide, falling after as the pumps draw it out,
+##              amber near the limit; the reach the heat allows beside it
+##              (glide_reach()), so the crew sees how much Glide is left.
 ##
 ## It reads only the simulation and keeps no state: every frame is drawn from
 ## the queries, so it shows the same in a screenshot as in play. Its colours
@@ -38,10 +43,13 @@ const TICK_EVERY_K := 100.0
 const TREND_AHEAD_S := 30.0
 ## A hull changing slower than this, in kelvin per second, reads as steady.
 const STEADY_K_PER_S := 0.05
+## The Head's heat from Glides, as a share of its limit, past which its bar
+## reads as a caution: little Glide is left.
+const HEAD_CAUTION := 0.8
 
 ## The plain height the gauge is laid out for, in pixels; a taller or
 ## shorter body scales it (within MOST_ZOOM and LEAST_ZOOM).
-const PLAIN_HEIGHT := 206.0
+const PLAIN_HEIGHT := 250.0
 const LEAST_ZOOM := 0.8
 const MOST_ZOOM := 1.5
 const MARGIN_PX := 16.0
@@ -144,6 +152,31 @@ func split_set() -> float:
 	return sim.heat_split()
 
 
+## How full the Head's bar is: its heat from Glides as a share of its limit,
+## 0 to 1.
+func head_fill() -> float:
+	return clampf(sim.head_heat(), 0.0, 1.0)
+
+
+## What the Head's heat means now: a caution near its limit, else simply what
+## is happening.
+func head_meaning() -> StringName:
+	return StationTheme.CAUTION if sim.head_heat() >= HEAD_CAUTION else StationTheme.NOW
+
+
+## The words over the Head's bar: its heat, whether it is climbing in a Glide
+## or cooling, and the reach the heat allows.
+func head_words() -> Array[String]:
+	var heat := "HEAD HEAT %d%%" % roundi(sim.head_heat() * 100.0)
+	if sim.gliding():
+		heat += "  CLIMBING"
+	elif sim.head_heat() > 0.0:
+		heat += "  COOLING"
+	var reach := sim.glide_reach()
+	var metres := "%d m" % roundi(reach) if reach < 1000.0 else "%.1f km" % (reach / 1000.0)
+	return [heat, "GLIDE REACH %s" % metres]
+
+
 # --- Where it draws ---------------------------------------------------------
 
 ## How much larger than its plain size the gauge is drawn, from its height.
@@ -154,13 +187,13 @@ func zoom() -> float:
 ## The gauge's parts, top to bottom, each a rectangle in its own pixels: the
 ## readout (the number and the trend), the lane the trend arrow runs in, the
 ## scale's bar, its marks, the split's captions, its bar and the setting's
-## mark under it.
+## mark under it, then the Head's caption and its bar.
 func parts() -> Array[Rect2]:
 	var z := zoom()
 	var left := MARGIN_PX
 	var wide := size.x - 2.0 * MARGIN_PX
-	var heights := [44.0, 12.0, 26.0, 26.0, 26.0, 22.0, 26.0]
-	var gaps := [2.0, 0.0, 0.0, 10.0, 2.0, 0.0, 0.0]
+	var heights := [44.0, 12.0, 26.0, 26.0, 26.0, 22.0, 26.0, 22.0, 14.0]
+	var gaps := [2.0, 0.0, 0.0, 10.0, 2.0, 0.0, 8.0, 2.0, 0.0]
 	var used := 0.0
 	for i in heights.size():
 		used += (heights[i] + gaps[i]) * z
@@ -180,6 +213,7 @@ func readings() -> Dictionary:
 	return {
 		&"hull_temperature": rects[0].merge(rects[3]),
 		&"heat_split": rects[4].merge(rects[6]),
+		&"head_heat": rects[7].merge(rects[8]),
 	}
 
 
@@ -194,6 +228,29 @@ func _draw() -> void:
 	_draw_scale(rects[2])
 	_draw_marks(rects[3], font)
 	_draw_split(rects[4], rects[5], rects[6], font)
+	_draw_head(rects[7], rects[8], font)
+
+
+## The Head's heat from Glides: its words over a bar filled toward the limit
+## at its right end, in the colour of what it means.
+func _draw_head(caption: Rect2, bar: Rect2, font: Font) -> void:
+	var z := zoom()
+	var small := roundi(StationTheme.FONT_SIZE_SMALL * z)
+	var base := caption.position.y + font.get_ascent(small)
+	var colour := StationTheme.colour(head_meaning())
+	var words := head_words()
+	draw_string(font, Vector2(caption.position.x, base), words[0], HORIZONTAL_ALIGNMENT_LEFT, -1, small, colour)
+	draw_string(font, Vector2(caption.position.x, base), words[1], HORIZONTAL_ALIGNMENT_RIGHT,
+			caption.size.x, small, StationTheme.NOW_COLOUR)
+	draw_rect(bar, StationTheme.faded(StationTheme.RULE_COLOUR, 0.6))
+	var caution := bar.position.x + bar.size.x * HEAD_CAUTION
+	draw_rect(Rect2(caution, bar.position.y, bar.end.x - caution, bar.size.y),
+			StationTheme.faded(StationTheme.CAUTION_COLOUR, 0.3))
+	var at := bar.position.x + bar.size.x * head_fill()
+	if at > bar.position.x:
+		draw_rect(Rect2(bar.position.x, bar.position.y, at - bar.position.x, bar.size.y), colour)
+	draw_line(Vector2(bar.end.x, bar.position.y - 3.0), Vector2(bar.end.x, bar.end.y + 3.0),
+			StationTheme.CAUTION_COLOUR, 2.0)
 
 
 ## "HULL 534 K", the trend beside it, and the Medium round the hull at the

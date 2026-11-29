@@ -129,6 +129,11 @@ const BEAM_ALPHA := 0.45
 const GLIDE_PX := 7.0
 const GLIDE_ALPHA := 0.55
 const GLIDE_END_PX := 10.0
+## The reach the Head's heat allows past the plotted Glide: a thin line on
+## along the Course this opaque, with a shorter bar across where the heat
+## stops it (#172).
+const GLIDE_REACH_ALPHA := 0.35
+const GLIDE_REACH_END_PX := 6.0
 ## The aim's marker, drawn only while the Beam is aimed off the vessel's
 ## axis: a hollow diamond this many pixels from the Head along the aim (at
 ## any view's scale), this many pixels from its centre to a point. Seen
@@ -786,8 +791,17 @@ func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M, collec
 
 ## The Glide (ticket #123): the one plotted, a broad cyan bar along the Course
 ## from the Head as far as it runs, or the running one's range left, a broad
-## green bar to its end; each with a bar across its end. Nothing with neither.
+## green bar to its end; each with a bar across its end. Past a plotted one,
+## a thin line on to the reach the Head's heat allows, the plot's cap (#172).
+## Nothing with neither.
 func _draw_glide(canvas: Control, place: Callable) -> void:
+	if not sim.gliding() and sim.glide_plotted() > 0.0 and sim.glide_reach() > sim.glide_plotted():
+		var on: Vector2 = place.call(sim.course_direction() * sim.glide_plotted())
+		var cap: Vector2 = place.call(sim.course_direction() * sim.glide_reach())
+		var faint := StationTheme.faded(StationTheme.SELECTED_COLOUR, GLIDE_REACH_ALPHA)
+		canvas.draw_line(on, cap, faint, 2.0)
+		var bar := (cap - on).orthogonal().normalized() * GLIDE_REACH_END_PX
+		canvas.draw_line(cap - bar, cap + bar, faint, 2.0)
 	var to := Vector3.ZERO
 	var colour := StationTheme.SELECTED_COLOUR
 	if sim.gliding():
