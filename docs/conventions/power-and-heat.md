@@ -1,9 +1,17 @@
 # Power and heat
 
 **A new power-drawing system.**
-Add its request in `_share_power()`, slotted into the shortfall order (Navigation, then Thermal, then the Drive: each gets all it asks while power lasts), and add its draw to `power_drawn()`.
-Heat follows, since `Heat.step()` makes heat from `power_drawn()`.
-Starvation is `<station>_supplied() < 1`; decide what a starved system does.
+Since #176 every system has a **power priority**, 1 (kept longest) to 5 (shed first), and `PowerBudget.share()` serves the systems in priority order (within one, in `SYSTEMS` order), each given all it asks while power lasts; the Drive has no priority and is served last from what the systems leave.
+Add the system to `PowerBudget.SYSTEMS`, `_DEFAULT_PRIORITIES` (the design's default), its draw (`_STEADY_DRAWS`, or a request worked out in `share()` as Navigation's and Thermal's are) and its loudness to `NoiseFloor._LOUDNESS`; `power_drawn()`, heat (`Heat.step()` makes heat from it) and the noise floor follow.
+Shedding goes through `share(..., powered_to)`: a system of a priority past `powered_to` is switched off, asking and drawing nothing; one shed by a real shortage keeps its ask, so `power_supplied_to(system)` is 0.
+`_share_power()` passes 1 under Quiet Ship and `LOWEST_PRIORITY` otherwise; #177's two-second shedding steps `powered_to` down from 5 to 1 over its two seconds.
+Starvation is `power_supplied_to(system) < 1` (or `<station>_supplied() < 1`); decide what a starved system does.
+Priorities reset each dive (`set_power_priority(system, p)`; the Reactor stays 1).
+
+**The noise floor** (`sim/noise_floor.gd`, `NoiseFloor`): the vessel's own noise, the Head's hum, grip waves and jet (`_HEAD_HUM`, `_DRIVE_NOISE`, moved here from `DiveSimulation`), the Reactor's idle hum and each system's draw times its loudness.
+`noise_floor()` is that sum and is what every pulse is heard against; `noise()` keeps its old meaning, the moving Head's part alone (0 at idle).
+`Scan` is handed the heard noise, `Echoes.heard_noise(noise_floor, grade)`, and a pulse's clarity is `Echoes.clarity(strength, heard)` (`echo_clarity(strength)`); each pulse module grade (1 to 3, `fit_pulse_module(grade)`, kept between dives in `_KEPT_BETWEEN_DIVES`) lowers the margin a pulse needs, and grade 1 hears exactly as before #176.
+#192's transducer heat raises that margin in `Echoes.heard_noise()`.
 Its screen shows `habitat.gd::_power_line(request, draw)` (the Drive's flight display draws the same from `PowerLine.percent()` and `PowerLine.starved()`): `PowerLine` reads set point against actual as shares of `reactor_full_output()` (the Reactor screen uses the same scale), with "starved" only when the actual as shown is below the set point.
 
 **Reactor output.**

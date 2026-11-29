@@ -58,3 +58,11 @@ The review is clean when no finding stands.
 - Finding: a diff that adds a state to a screen, or a new screen, with no tile for it in a recipe; or one that makes a recipe's tile stale and leaves it.
 - Finding: a sheet's PNG committed, or anywhere Godot imports it.
 - Why: nine of round 3's tickets had "checked in screenshots" criteria; the pictures lived in a temporary folder the reviewer could not see, and are gone (ticket #88).
+
+## The simulation's main class stays the interface and the conductor
+
+- Do: read what the diff adds to `sim/dive_simulation.gd` beyond a command, a query, an event or a line of the step's order.
+  Ask whether it is a body of state and rules that stands on its own (`simulation-interface.md`, "Subsystems").
+- Finding: such a body kept in `DiveSimulation` rather than in a subsystem of its own, or a subsystem whose state is read from outside other than through a `DiveSimulation` query.
+- Not a finding: the class's length. There is no line limit; judge whether the class makes sense and stays extensible.
+- Why: the developer dropped #164's size test on 29 November 2026: "lets not put a number on a qualitative goal."

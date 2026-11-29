@@ -18,6 +18,9 @@ The panel, F1 and the dispatch follow with no other change.
 - **Prompts**: `KeyPrompt.texture(code)` finds `assets/prompts/keyboard/<Name>_Key_Light.png` by Godot's key name (exceptions in `KeyPrompt._FILE_NAMES`); a key with no picture is drawn as the blank key with `KeyPrompt.glyph(code)` on it, so a new key shows even before its picture is copied in.
   To give it its own, copy the light image from Xelu's pack (https://thoseawesomeguys.com/prompts/, CC0) into that folder.
   Keys that look the same (Enter, keypad Enter) are drawn once (`KeyPrompt.distinct`).
+- **The Cockpit** (`KeyMap.COCKPIT`, #180) is a place inside the Drive: seated, `_wheres()` is [ANYWHERE, COCKPIT, DRIVE], so its bindings sit early in `BINDINGS` to come first over Esc, A / D and the Drive's E and F, and `places()` moves it after the Drive in F1.
+  No key is bound twice at one place; the Cockpit's F, E, Esc and A / D shadow the Drive's and Anywhere's on purpose while seated, which is why the Drive's autopilot moves to R there.
+  The Beam's aim keys kept their action names (`beam_aim_across`, `beam_aim_up`; Scenario steps name them) and changed only their text, "beam roll" and "beam pitch".
 - **A new place**: give its bindings a new `where`; F1 lists every place in `KeyMap.places()` with its title from `habitat.gd::_build_controls` (except `KeyMap.DEBUG`), and the dispatch runs them once `_wheres()` includes it.
 - **The debug menu** is the place `KeyMap.DEBUG`: its keys run only while the menu shows (`_wheres()` adds it then), and numpad minus (an ANYWHERE binding, `debug_menu`) opens and closes it.
   Each debug binding has one key, so the menu can write its `does` beside it; `DebugPanel.LAYOUT` places each numpad key (`key`, `at`, `span`; Num Lock, which does nothing, is left out), and a key with no debug binding shows what it does anywhere, or is dimmed.
@@ -34,9 +37,10 @@ The panel, F1 and the dispatch follow with no other change.
 | Navigation | The Glide: - / = its plot -/+50 m, M a Glide of all the scan shows (both held to `glide_reach()`) |
 | Navigation | V the Sweep: start, or cut the running one short; G / T the next Sweep's range shorter / longer (100, 200, 300 m; stops at each end; ignored while one runs) |
 | Navigation | (No key: the rock beyond the Boundary ahead and surface control's expected rocks are readings, shown in every scan view and the sixth status line, #122.) |
-| Navigation | The Beam's aim: F / H left / right, K / I down / up (toward the vessel's underside / top), 15 deg a press (`AIM_STEP`), held at square across; R back to dead ahead |
+| Navigation | The Beam's aim: F / H beam roll left / right, K / I beam pitch down / up (toward the vessel's underside / top), 15 deg a press (`AIM_STEP`), held at square across; R back to dead ahead |
 | Drive | T / G power +/-10%; Y / H steering effort +/-10%; Z / X nudge the pitch it steers for up / down, J / L its heading left / right (straight up or down: the lean, the ball's arrow), one nudge (`nudge_degrees()`) a press, off the Course from what the Drive steers for now; O returns to the Course. No key at the Drive plots or sets a pitch outright: 1 / 2 / 3 do nothing there |
-| Drive | V starts the plotted Glide, or drops out of a running one |
+| Drive | V starts the plotted Glide, or drops out of a running one; F into the Cockpit (#180) |
+| Cockpit (seated, #180) | F / Esc out of the Cockpit, to the Arm (Space still lets go of the mouse); W / S pitch down / up, A / D yaw left / right (the Drive's own nudges); Q / E roll left / right, only straight up or down outside a Glide (the lean), else a notice; R the Drive's autopilot on / off (E rolls there). Every other Drive key still works seated |
 | Drive | In a Glide (#126) the same Z / X and J / L nudge the Glide itself, far more finely: shallower / steeper and left / right on the ball's own axes, vertical or not (no lean), one `glide_nudge_degrees()` a press, held until nudged back; what the Drive steers for is untouched. E engages the autopilot, which holds the line loosely |
 | Bore Station | F observe the next feature in the Column; U cycle upload priority; B stop / start the link |
 | Thermal | C / V heat split outward / into the Column, 10% a press; stranded, how hard the pumps cool the hull on the store. Hold K three seconds: self-destruct (the view sends `hold_self_destruct()` each frame while K is held, the simulation counts the hold); K while it runs cancels it |

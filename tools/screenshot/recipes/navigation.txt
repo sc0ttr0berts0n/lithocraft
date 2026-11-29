@@ -136,3 +136,9 @@ section, target beside the rock bands: --scenario "Prospecting drill" --look Nav
 # pane's title or one ring number may lie over a point or a Boundary.
 forward scope, the surface: --look Navigation --time 6 --do "0 set_power 1" --do "2 pulse" --do "5 pulse"
 world-up 3D, the surface: --look Navigation --time 6 --do "0 debug_next_scan_view" --do "0 debug_next_scan_view" --do "0 set_power 1" --do "2 pulse" --do "5 pulse"
+
+# The Beam's countdown on the scan strip (#171): its own pulsing on, under way at full power from the surface,
+# the Beam label reads "BEAM MIDDLE 70 deg  PULSE IN N m", N falling as the vessel covers ground.
+beam strip, pulse countdown: --look Navigation --time 5 --do "0 set_power 1" --do "0 set_beam_pulsing true"
+# The same, narrow and aimed off dead ahead: the crowded label still holds the countdown, no word over another.
+beam strip, aimed narrow with countdown: --look Navigation --time 5 --do "0 set_power 1" --do "0 set_beam_pulsing true" --do "0 set_beam_width narrow" --do "0 set_beam_aim 45 30"

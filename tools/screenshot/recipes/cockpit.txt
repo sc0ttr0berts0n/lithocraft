@@ -1,0 +1,14 @@
+# The Cockpit (#180, view/cockpit.gd): the seat at the Head end cap, facing the Head, the Drive's flight display
+# low in front of the eyes; and the Drive's key to it.
+# From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/cockpit.txt
+
+# Seated in the Cockpit a minute into the First dive, diving: the Head end ahead, the flight display low and readable.
+seated, diving: --scenario "First dive" --look cockpit --time 60
+
+# Level and under way 500 m down: the seat rolled upright toward the felt up, the ball level on the display.
+seated, level: --look cockpit --time 300 --do "0 start_below 500" --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_course 0 0"
+
+# Seated at the Drive: its key panel lists F, into the Cockpit.
+drive keys, into the cockpit: --look Drive --time 3
+
+# (F1's Cockpit section has no tile: the screenshot tool cannot open the F1 controls; key_map_test checks its order.)

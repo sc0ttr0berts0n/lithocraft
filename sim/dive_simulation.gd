@@ -16,8 +16,8 @@
 ## Drive steers for (DriveSteering) and the debug commands' rules
 ## (DebugCommands) are its own subsystems, reached only through this
 ## interface; see docs/conventions/simulation-interface.md, "Subsystems".
-## Its size is held (test/dive_simulation_size_test.gd): new work lands in a
-## subsystem.
+## This class is the one interface and the conductor of the step; a body of
+## state and rules that stands on its own belongs in a subsystem of its own.
 class_name DiveSimulation
 extends RefCounted
 

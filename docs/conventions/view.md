@@ -66,3 +66,4 @@
 - Chance that shows in the picture is repeatable, so two screenshots of one moment match: drawn in the Habitat's physics step from the global generator, which the screenshot tool seeds (the crew's shake, where the sparks spit), or from a generator of the node's own with a fixed seed (a starved screen's flicker).
   Never from the global generator in `_process`, where the sounds draw on it by the clock, nor from one seeded with `randomize()`.
 - Sounds are generated until real assets exist: a looping `AudioStreamGenerator` for continuous sound (`SlipSound`), an `AudioStreamWAV` built once at `_ready` for one-shots (`HullFeel._make_groan`).
+- The Cockpit, the Drive's seat, has its own file: `cockpit.md`.
