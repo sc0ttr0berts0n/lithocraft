@@ -77,26 +77,4 @@ A grill with the developer on the panel pairs of the Stations other than the Rea
   The name says as much as is known: "CORE 1 · SANDSTONE" once its rock is known, "CORE 1 · UNKNOWN ROCK" before.
 - **Until coring is built, CORE PLAN and CHAMBERS sit greyed as NOT FITTED** in the game; the prototype shows them working on made-up data.
 
-## Round 6: the developer's picks from the prototype (#190)
-
-Picked on 29 November 2026 from `prototype/station-panels` (#189); open points grilled below as they settle.
-
-- **Comms: the Packet ribbon** (variant B), with no notes.
-- **The Drive: the Elite console** (variant B): a big nav compass in the middle, throttle and depth as vertical bars beside it, steering effort and the Glide's range as bars below.
-- **The Bore Station: Ride along** (variant B): an overview of the whole Column above a zoomed stretch of it that follows the spot.
-- **The Reactor: PULSE in STANDBY** (variant B): no PULSE strip; the transducer heat and the spot shot sit in STANDBY's lane, so pulsing and watching the guess firm happen in one place. "Overall much improved."
-- **The Bore Station has no reticle on its panels**: the spot is aimed from the Arm (click a feature, ride along, #179/#193), so the panel shows where the Arm is locked on, and marks A and B are placed by clicking the zoomed Column in a MARK A / MARK B click mode; no J/L/Z/X.
-- **CORE PLAN is not a strip; the Bore Station has three: COLUMN, ASSAY, CHAMBERS.** The plan's line (A, B, the length, the chamber) and START CORING sit under the COLUMN close-up; a chamber is allocated by clicking it on CHAMBERS.
-- **The Reactor tunes on one line, on the arrow keys** (the developer): `FREQ ← →  AMP ↓ ↑` as one control line under the channel button; the arrow keys replace N/M and J/K for frequency and amplitude.
-- **Thermal's heat flow: the Column goes through the middle** (the developer): a riff on variant B, Heat flow, with the Head at the top and the Column's branch straight down the centre, its width the share of heat going into it; the hull's share branches either side. The survey value lost drips off the Column's branch.
-- **Navigation's zoom has four fixed steps, 100 m, 500 m, 2 km and 10 km across**, cycled by one key and shared by plan and section, so they always match. The developer's look ahead: later in the game the vessel may jump between worlds, 2,000 to 10,000 km, so the steps must be able to grow.
-- **The section exaggerates its vertical at the wide steps, always labelled** ("V.E. ×5"): true at 100 m, rising with the step. Real basis: geological cross-sections use vertical exaggeration so thin layers stay visible over long distances.
-- **The section's slice runs along the Course's heading and turns as it turns**, with what lies within the Beam's width either side projected faintly onto it, so nearby Boundaries are not lost to the slice.
-- **The developer's question behind Navigation: seeing a direction in three dimensions** ("no great way to visualise a target down and 45° away, rather than directly down"). The answer is the directional driller's: direction is two numbers (pitch and heading), planned on a pair of views, a plan for where the path goes across and a section sliced along its heading for how deep, read together; and a look down the path to stay on it.
-  Real basis: oil wells are steered to targets kilometres off and at steep angles with a plan view, a vertical section along the target's direction, and a traveling cylinder plot looking down the planned path.
-- **No depth ticks on the plan**: depth is read from the section and the other depth labels round it.
-- **The section prints the path's true pitch on the path**, beside the V.E. mark, so exaggeration only stretches the drawing; if in play it stops being fun, the drawing wins (rule of cool).
-- **Pitch stays a signed number** (+10, −45), as today; "45 down" was the developer speaking loosely.
-- **PROSPECT's zoomed Target is a look down the projected path**: the selected Target drawn where it sits off the path, with rings for distance off; a Target dead ahead sits in the bullseye.
-- **PLOT has three strips: SCOPE, BEAM and GLIDE PLOT.** The moving map is the plan zoomed out, with the dive's track and the surface; MAP is dropped.
-- **Navigation keeps the world-up 3D view for looking, not plotting**: dragging orbits its eye round the vessel and it springs back to its default (above the vessel's right side, a little behind, far off) when let go.
+Round 6, the developer's picks from the prototype, is in [32-panel-picks.md](32-panel-picks.md).
