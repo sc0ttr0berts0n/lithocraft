@@ -9,6 +9,12 @@
 ## A new lamp is one line in of(): its label and the query that lights it.
 ## The Reactor's are the causes the simulation names for an unsteady plasma
 ## (DiveSimulation.steadiness_causes()), one lamp each.
+##
+## LOW POWER is lit amber while its Station is short of power, and blue
+## (`planned`) instead while the Lithocraft is at a planned low power
+## (DiveSimulation.planned_low_power(): Quiet Ship, the idle after a Glide),
+## whether or not its own Station is short: the Lithocraft powered down as the crew
+## chose, safe and expected.
 class_name CautionLamps
 extends RefCounted
 
@@ -22,7 +28,8 @@ const TUNNEL_SEALING := "TUNNEL SEALING"
 
 
 ## The lamps of a Station (the simulation's name for it), left to right: each
-## {label = the words on it, lit = whether its cause holds now}.
+## {label = the words on it, lit = whether its cause holds now, planned =
+## whether it is lit for a planned low power, so drawn blue}.
 static func of(sim: DiveSimulation, station: StringName) -> Array[Dictionary]:
 	match station:
 		DiveSimulation.STATION_REACTOR:
@@ -31,16 +38,24 @@ static func of(sim: DiveSimulation, station: StringName) -> Array[Dictionary]:
 					_lamp(HOT, DiveSimulation.CAUSE_HOT in causes),
 					_lamp(OUT_OF_BAND, DiveSimulation.CAUSE_OUT_OF_BAND in causes)]
 		DiveSimulation.STATION_DRIVE:
-			return [_lamp(SLIPPING, sim.slip() > 0.0), _lamp(LOW_POWER, sim.drive_supplied() < 1.0)]
+			return [_lamp(SLIPPING, sim.slip() > 0.0), _low_power(sim, sim.drive_supplied())]
 		DiveSimulation.STATION_THERMAL:
-			return [_lamp(HULL_HOT, sim.heat_warning()), _lamp(LOW_POWER, sim.thermal_supplied() < 1.0)]
+			return [_lamp(HULL_HOT, sim.heat_warning()), _low_power(sim, sim.thermal_supplied())]
 		DiveSimulation.STATION_NAVIGATION:
-			return [_lamp(LOW_POWER, sim.navigation_supplied() < 1.0)]
+			return [_low_power(sim, sim.navigation_supplied())]
 		DiveSimulation.STATION_BORE:
 			return [_lamp(TUNNEL_SEALING,
-					sim.call_reason(DiveSimulation.STATION_BORE) == &"tunnel_about_to_seal")]
+					sim.call_reason(DiveSimulation.STATION_BORE) == &"tunnel_about_to_seal"),
+					_low_power(sim, sim.power_supplied_to(PowerBudget.BORE))]
 	return []
 
 
-static func _lamp(label: String, lit: bool) -> Dictionary:
-	return {label = label, lit = lit}
+static func _lamp(label: String, lit: bool, planned := false) -> Dictionary:
+	return {label = label, lit = lit, planned = planned}
+
+
+## The LOW POWER lamp of a Station given `supplied` of what it asks: blue
+## through a planned low power, amber while short otherwise.
+static func _low_power(sim: DiveSimulation, supplied: float) -> Dictionary:
+	var planned := sim.planned_low_power()
+	return _lamp(LOW_POWER, planned or supplied < 1.0, planned)

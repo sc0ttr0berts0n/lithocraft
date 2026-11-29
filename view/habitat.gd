@@ -187,6 +187,10 @@ var _controls := ControlsPanel.new()
 var _debug_menu := DebugPanel.new()
 ## The checklist (Tab): the Orders, the next step, surface control's messages.
 var _checklist := ChecklistPanel.new()
+## The room's lamps and ambient light, dimming to blue as Quiet Ship sheds
+## them, and the sound of each step of the shed and restore.
+var _room_lights := HabitatLights.new()
+var _power_steps := PowerStepSound.new()
 
 
 func _ready() -> void:
@@ -210,6 +214,9 @@ func _ready() -> void:
 	var jet_roar := JetRoar.new()
 	jet_roar.sim = _sim
 	add_child(jet_roar)
+	_room_lights.sim = _sim
+	add_child(_room_lights)
+	add_child(_power_steps)
 	_hull_feel.sim = _sim
 	_hull_feel.ring_radius = OUTER_RADIUS
 	_hull_feel.length = LENGTH
@@ -256,6 +263,11 @@ func column_strip() -> ColumnStrip:
 ## The Glide's melt in the Bore, where it has no Column, and its light.
 func bore_melt() -> BoreMelt:
 	return _bore_melt
+
+
+## The room's lights (HabitatLights), dimming to blue as Quiet Ship sheds them.
+func room_lights() -> HabitatLights:
+	return _room_lights
 
 
 ## Where the Bore Station hangs now (Habitat frame): the side of the Column
@@ -781,6 +793,7 @@ func _physics_process(delta: float) -> void:
 			&"self_destruct_started": _on_self_destruct_started(event)
 			&"self_destruct_cancelled": _on_self_destruct_cancelled(event)
 			&"autopilot_off": _on_autopilot_off(event)
+			&"power_stepped": _power_steps.play_step(event)
 	_fade_notice(delta)
 	_show_calls()
 	_place_ring()
@@ -1568,16 +1581,16 @@ func _build_room() -> void:
 	while lamp_z < LENGTH / 2.0:
 		var light := OmniLight3D.new()
 		light.omni_range = 8.0
-		light.light_energy = 1.2
 		light.position = Vector3(0, 0, lamp_z)
 		add_child(light)
+		_room_lights.add_lamp(light)
 		lamp_z += LAMP_SPACING
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color.BLACK
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.5, 0.55, 0.6)
-	environment.ambient_light_energy = 0.6
+	_room_lights.set_environment(environment)
 	# Glow only while a Glide's melt is lit (BoreMelt): it blooms only what is
 	# brighter than the screens' white, which only the melt is.
 	environment.glow_hdr_threshold = 1.1
