@@ -69,7 +69,10 @@ const SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
-uniform sampler2D column : source_color, filter_linear;
+uniform sampler2D column : source_color, filter_linear, repeat_disable;
+// How far up the strip to sample, a share of its height: the part of a
+// pixel the Column strip, drawn on whole pixels, is behind (ColumnStrip.shift()).
+uniform float shift;
 // The melt's colour at its hottest and in its cooler filaments, brightness
 // folded in (above 1 blooms).
 uniform vec3 hot;
@@ -113,8 +116,19 @@ float fbm(vec3 p) {
 	return 0.55 * noise(p) + 0.3 * noise(p * 2.03 + 7.1) + 0.15 * noise(p * 4.1 + 3.7);
 }
 
+// The Column's texture over this fragment's footprint, four taps across it:
+// a viewport's texture has no mipmaps, and one tap of a strip seen at a
+// slant along the Bore shimmers as the grains slide under it (#173).
+vec4 column_over(vec2 uv) {
+	vec2 spread = fwidth(uv) * 0.25;
+	return 0.25 * (texture(column, uv + vec2(-spread.x, -spread.y))
+			+ texture(column, uv + vec2(spread.x, -spread.y))
+			+ texture(column, uv + vec2(-spread.x, spread.y))
+			+ texture(column, uv + vec2(spread.x, spread.y)));
+}
+
 void fragment() {
-	vec4 rock = texture(column, UV);
+	vec4 rock = column_over(UV + vec2(0.0, shift));
 	if (rock.a > 0.5) {
 		ALBEDO = rock.rgb;
 	} else {

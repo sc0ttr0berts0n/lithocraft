@@ -35,3 +35,11 @@ iron concretions, the call acknowledged: --look "Bore Station" --time 2 --do "0 
 # About a minute to stage.
 target A, in the Column: --scenario "Prospecting drill" --look column --time 1034 --do "0 set_quiet_ship false" --do "0 set_course 90 75" --do "0 set_autopilot drive true" --do "995 set_observed_feature 10"
 target A, the Bore Station's screen: --scenario "Prospecting drill" --look "Bore Station" --time 1034 --do "0 set_quiet_ship false" --do "0 set_course 90 75" --do "0 set_autopilot drive true" --do "995 set_observed_feature 10"
+
+# The Column drawn on whole pixels (#173): the grain crisp, no shimmer or doubled rows, still and under way.
+# A still cannot show flicker; the looker confirms it from a live burst at a raised time rate.
+Column on whole pixels, still: --look column --time 1 --do "0 start_below 127.8"
+Column on whole pixels, under way: --look column --time 20 --do "0 start_below 127.8" --do "0 set_power 1"
+
+# The Bore Station's tunnel panel (#173): the porosity trend with labelled axes (time across, porosity up).
+tunnel panel, labelled axes: --look "Bore Station" --time 20 --do "0 set_power 0.5" --do "10 pulse"

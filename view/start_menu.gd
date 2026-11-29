@@ -3,7 +3,8 @@
 ## Habitat comes back here once a dive is over. Its keys are its own, not the
 ## key map's (view/key_map.gd is the Habitat's): 1 to 9 down the list, on the
 ## main keys or the keypad. Enter does nothing here, so the Enter that ended a
-## dive cannot start the next one.
+## dive cannot start the next one. Under the list, the mouse's sensitivity
+## (#173): a slider, kept between runs (PlayerSettings).
 class_name StartMenu
 extends Control
 
@@ -43,6 +44,40 @@ func _ready() -> void:
 		button.add_theme_font_size_override(&"font_size", FONT_SIZE)
 		button.pressed.connect(_start.bind(i))
 		list.add_child(button)
+	list.add_child(_sensitivity_row())
+
+
+## The mouse's sensitivity: its name, a slider and the value it is at, kept
+## (PlayerSettings) as the slider moves.
+func _sensitivity_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 14)
+	var called := Label.new()
+	called.text = "Mouse sensitivity"
+	called.add_theme_font_size_override(&"font_size", FONT_SIZE)
+	row.add_child(called)
+	var slider := HSlider.new()
+	slider.min_value = PlayerSettings.SENSITIVITY_LEAST
+	slider.max_value = PlayerSettings.SENSITIVITY_MOST
+	slider.step = PlayerSettings.SENSITIVITY_STEP
+	slider.value = PlayerSettings.mouse_sensitivity()
+	# Clicked and dragged only: the arrow keys stay off it.
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(slider)
+	var shown := Label.new()
+	shown.text = sensitivity_words(slider.value)
+	shown.add_theme_font_size_override(&"font_size", FONT_SIZE)
+	row.add_child(shown)
+	slider.value_changed.connect(func(value: float) -> void:
+		shown.text = sensitivity_words(PlayerSettings.set_mouse_sensitivity(value)))
+	return row
+
+
+## The sensitivity as the menu writes it: "x1.00".
+static func sensitivity_words(sensitivity: float) -> String:
+	return "x%.2f" % sensitivity
 
 
 func _unhandled_input(event: InputEvent) -> void:

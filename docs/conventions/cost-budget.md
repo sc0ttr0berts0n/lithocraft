@@ -10,6 +10,7 @@ Tests assert relationships, so a query that is correct but slow passes them all;
   The Sweep is at its shortest range (its rays and batches come quickest), started on that full cloud and left running through the rest.
   The seventh seats the crew at the Reactor instead, so its screen is timed watched as well as unwatched.
   The eighth has the hull at its worst: heated at full power until it takes damage (`debug_skip`), then worn (`debug_wear_hull`) until it would fail within `HULL_WORST_S`, so every spark emitter spits and the groans come thick; the run fails if the sparks are short of their fullest as it ends.
+  It is the dearest condition and close to its limit: after #173 its mean frame is about 12.8 baselines against 13, most of it Navigation's `ScanDisplay`, so new per-frame work on the scan display must pay for itself.
   A new way to be slow gets a line in `tools/cost/cost.gd::CONDITIONS`.
 - A frame is one Habitat step (the simulation's step, then every Station's status lines), one `_process` of every node that has one, and every redraw those ask for.
   `CostProbe` (`tools/cost/cost_probe.gd`) calls each itself and times it, and charges each cost to a Station by the name on its screen and to the part of the screen it was (the nearest named class: `Reactor / PlasmaDisplay`); a display that hangs off the Habitat itself names its Station in `CostProbe.SHOWN_AT`.

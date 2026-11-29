@@ -47,6 +47,7 @@ The files are numbered in the order their sections were decided; each line gives
 - [design/24-after-first-full-dive.md](design/24-after-first-full-dive.md): The grill on the play test of 28 November 2026, by round. Read for steps that name their deed, STANDBY's guess drawn as a trace and the Residual as odds, the Glide freed from the scan's Boundaries, the density palette, the Shift's window, planned low power, upload as one transmission, observing by hand, Stations as panels, the Drive's seat, and the Reactor panels' variant picked (A, Two lanes).
 - [design/25-windows-fore-and-aft.md](design/25-windows-fore-and-aft.md): The windows fore and aft. Read for the Habitat's end-cap windows, the plasma and the funnel as seen, the plasma as a live gauge, the Tail melting the Column, the windows in a Glide and at Quiet Ship, and the room's light.
 - [design/26-station-panels.md](design/26-station-panels.md): The other Stations' panels, grilled by round against the Reactor's prototype. Read for which Stations get panel pairs, the prototype's shape, where power priorities live, and each Station's panels as decided.
+- [design/27-wave-1-as-built.md](design/27-wave-1-as-built.md): Wave 1 of spec #168, as built. Read for how the simulation's main class was split into subsystems (#164) and why, the small fixes from the first full dive (#173: repeating tuning keys, words off the scan's data, the surface on Navigation, the Column on whole pixels, the tunnel panel's axes, mouse sensitivity), and what awaits the developer.
 
 ## Open
 

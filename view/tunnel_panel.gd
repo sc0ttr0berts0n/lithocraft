@@ -21,6 +21,12 @@ const BEHIND_TAIL_M := 30.0
 const HEADER_PX := 94.0
 ## Porosity at the top of the graph.
 const GRAPH_TOP_POROSITY := 0.5
+## The graph's axes are labelled (#173, the play test's finding 16): porosity
+## up the left, in per cent at its top and foot, named along the axis; metres
+## behind the Head along the foot, at the Head, the Tail and the graph's end.
+## Their size at zoom 1, and the room between a label and the graph.
+const AXIS_FONT := 10
+const AXIS_GAP_PX := 3.0
 
 const PRIORITY_NAMES := {
 	DiveSimulation.UPLOAD_OLDEST_FIRST: "oldest first",
@@ -77,7 +83,84 @@ func _draw() -> void:
 	var trend := _trend_line()
 	draw_string(font, Vector2(8.0, 84.0) * z, trend[0], HORIZONTAL_ALIGNMENT_LEFT,
 			wide, roundi(12 * z), trend[1])
-	_draw_trend(Rect2(8.0 * z, HEADER_PX * z, wide, size.y - (HEADER_PX + 8.0) * z), font)
+	_draw_trend(graph_rect(), font)
+	_draw_axes(font)
+
+
+## The trend's graph in the panel's pixels: under the header, with room at its
+## left for the porosity's scale and at its foot for the distance's.
+func graph_rect() -> Rect2:
+	var z := zoom
+	var font := get_theme_default_font()
+	var points := roundi(AXIS_FONT * z)
+	var left := 8.0 * z + font.get_height(points) + AXIS_GAP_PX * z \
+			+ font.get_string_size(_top_words(), HORIZONTAL_ALIGNMENT_LEFT, -1, points).x + AXIS_GAP_PX * z
+	var top := HEADER_PX * z
+	var foot := size.y - 8.0 * z - font.get_height(points) - AXIS_GAP_PX * z
+	return Rect2(left, top, maxf(size.x - 8.0 * z - left, 1.0), maxf(foot - top, 1.0))
+
+
+## The words on the graph's axes, each {text, box (the panel's pixels), up
+## (written up the screen, along the porosity's axis)}: the porosity at the
+## graph's top and foot and the axis's name between; the metres behind the
+## Head at the Head and the Tail (each left out where it would crowd the
+## others) and the graph's end, which names the axis.
+func axis_labels() -> Array:
+	var z := zoom
+	var font := get_theme_default_font()
+	var points := roundi(AXIS_FONT * z)
+	var high := font.get_height(points)
+	var graph := graph_rect()
+	var words := func(text: String) -> float:
+		return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
+	var labels := []
+	for at in [[_top_words(), graph.position.y], ["0%", graph.end.y - high]]:
+		var wide: float = words.call(at[0])
+		labels.append({text = at[0], box = Rect2(graph.position.x - AXIS_GAP_PX * z - wide, at[1], wide, high),
+				up = false})
+	var name := "porosity"
+	var along: float = minf(words.call(name), graph.size.y)
+	labels.append({text = name, box = Rect2(8.0 * z, graph.get_center().y - along * 0.5, high, along), up = true})
+	var foot := graph.end.y + AXIS_GAP_PX * z
+	var length := sim.vessel_length() if sim != null else 0.0
+	var span := length + BEHIND_TAIL_M
+	var head_words := "0 m"
+	var end_words := "%d m behind the Head" % roundi(span)
+	var head := Rect2(graph.position.x, foot, words.call(head_words), high)
+	var end := Rect2(graph.end.x - words.call(end_words), foot, words.call(end_words), high)
+	# Where the graph is too narrow for both, the Head's 0 gives way to the
+	# axis's name (the graph names the Head at its left).
+	if not head.grow(AXIS_GAP_PX * z).intersects(end):
+		labels.append({text = head_words, box = head, up = false})
+	var tail_words := "%d m" % roundi(length)
+	var tail_x := graph.position.x + graph.size.x * length / span
+	var tail := Rect2(tail_x - words.call(tail_words) * 0.5, foot, words.call(tail_words), high)
+	if not tail.grow(AXIS_GAP_PX * z).intersects(head) and not tail.grow(AXIS_GAP_PX * z).intersects(end):
+		labels.append({text = tail_words, box = tail, up = false})
+	labels.append({text = end_words, box = end, up = false})
+	return labels
+
+
+## The porosity at the graph's top, in per cent.
+static func _top_words() -> String:
+	return "%d%%" % roundi(GRAPH_TOP_POROSITY * 100.0)
+
+
+func _draw_axes(font: Font) -> void:
+	var points := roundi(AXIS_FONT * zoom)
+	var ascent := font.get_ascent(points)
+	for label: Dictionary in axis_labels():
+		var box: Rect2 = label.box
+		if label.up:
+			# Turned a quarter left: the words run up the screen, their tops
+			# toward the panel's left edge.
+			draw_set_transform(Vector2(box.position.x + ascent, box.end.y), -PI / 2.0)
+			draw_string(font, Vector2.ZERO, label.text, HORIZONTAL_ALIGNMENT_LEFT, box.size.y, points,
+					StationTheme.LEGEND_COLOUR)
+			draw_set_transform(Vector2.ZERO)
+			continue
+		draw_string(font, box.position + Vector2(0.0, ascent), label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				points, StationTheme.LEGEND_COLOUR)
 
 
 ## Porosity of the Column against distance behind the Head: the Head at the

@@ -43,6 +43,14 @@ The shape is in the class's header comment; copy it.
 
 Heat, the plasma, stranding, the look-ahead, the ring of Stations' slide and Navigation's Beam and Sweep each live in their own plain class in `sim/`, owned by `DiveSimulation` (`_heat`, `_plasma`, `_stranding`, `_look`, `_ring`, `_beam`, `_sweep`: `Heat`, `Plasma`, `Stranding`, `LookAhead`, `RingSlide`, `Beam`, `Sweep`).
 How an echo is heard, whichever tool sent it, is `Echoes` (`sim/echoes.gd`): static functions with no state, as `ProjectedPath` is.
+Since #164 the rest of what was in the main class is in eight more, each owned the same way:
+`PowerBudget` (`_budget`: power between Stations and the shortfall rule), `DriveSteering` (`_drive`: the Course, the override, the lean, steering effort and the nudge rules), `StationCalls` (`_calls`: Station calls, the master acknowledge, the time rate and the fast step), `Tunnel` (`_tunnel`: the walls, the seal, the seal-coming call's share, the link's capacity and light share),
+`SurveyLink` (`_link`: the survey aboard, the priority and switch, sending, what was paid and uploaded, `Repairs` and the paid event), `Survey` (`_survey`: the Column's record, features, observing, worth and identified targets), `Scan` (`_scan`: the point cloud, survey soundings and target reports, pulses and Sweep batches, Inferred Boundaries and target regions) and `DebugCommands` (`_debug`).
+`SurveyLink` is the one subsystem kept between dives, since what was paid is kept: `_KEPT_BETWEEN_DIVES` names `_link`, and `_start_fresh()` calls `_link.begin_dive()`.
+The `debug_*` commands themselves stay methods on `DiveSimulation` (tests and the view find them by reflection, and they act on the other subsystems); `DebugCommands` holds their constants, rules and the scan view's index.
+Casting a ray through the rock reads the layout, so it is `MediumLayout`'s (`echoes_along()`, `boundary_seed()`, the static `contrast_between()`); `Scan` is scan side (`scan.md`) and is only handed echoes.
+A new call reason needs its urgency range in `StationCalls._RANGES`.
+`test/dive_simulation_size_test.gd` fails once `sim/dive_simulation.gd` passes its set size: new work goes into a subsystem, never into a raised limit.
 The turning rule and the projected path are a sixth, `ProjectedPath` (`sim/projected_path.gd`): it keeps no state, so it is static functions and the simulation owns no instance; the Head's place, direction, bearing and steering stay the simulation's, handed over as a `ProjectedPath.Turning`.
 They are not seams: tests never build or read them, only `DiveSimulation`'s interface.
 The one exception is the look-ahead, which is also tested on patches alone (`look_ahead_test.gd`), as `BoundaryFit` is on points alone: a scan that shows a Boundary where none is cannot be made through a layout.

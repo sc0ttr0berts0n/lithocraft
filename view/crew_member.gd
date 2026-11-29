@@ -13,12 +13,17 @@ const EYE := 1.35
 const WALK_SPEED := 3.0
 ## How quickly the body turns to a new "up", per second.
 const UPRIGHT_RATE := 6.0
+## How far the look turns per pixel of mouse travel, radians, at a
+## sensitivity of 1.
 const MOUSE_SENSITIVITY := 0.0025
 const LOOK_LIMIT := 1.5
 
 var bore_radius := 0.8
 var outer_radius := 3.3
 var length := 2.4
+## The player's mouse sensitivity, a multiple of MOUSE_SENSITIVITY
+## (PlayerSettings.mouse_sensitivity(), which the Habitat hands it).
+var sensitivity := 1.0
 
 var _velocity := Vector3.ZERO
 var _look := 0.0
@@ -54,12 +59,13 @@ func _unhandled_input(event: InputEvent) -> void:
 ## crew member's own up, down lowers the look. On foot it turns the body;
 ## held by the Arm it turns them in the harness, the same in every "down".
 func look(relative: Vector2) -> void:
-	var turn := -relative.x * MOUSE_SENSITIVITY
+	var per_pixel := MOUSE_SENSITIVITY * sensitivity
+	var turn := -relative.x * per_pixel
 	if _held:
 		_held_turn += turn
 		_look_is_own = true
 	basis = basis * Basis(Vector3.UP, turn)
-	_look = clampf(_look - relative.y * MOUSE_SENSITIVITY, -LOOK_LIMIT, LOOK_LIMIT)
+	_look = clampf(_look - relative.y * per_pixel, -LOOK_LIMIT, LOOK_LIMIT)
 	_camera.rotation = Vector3(_look, 0, 0)
 
 
@@ -69,7 +75,7 @@ func look_onto(point: Vector3) -> void:
 	var toward := eye().affine_inverse() * point
 	var turn := atan2(-toward.x, -toward.z)
 	var raised := atan2(toward.y, Vector2(toward.x, toward.z).length())
-	look(Vector2(-turn, _look - raised) / MOUSE_SENSITIVITY)
+	look(Vector2(-turn, _look - raised) / (MOUSE_SENSITIVITY * sensitivity))
 
 
 ## One physics step. felt is the felt acceleration in the Habitat frame.

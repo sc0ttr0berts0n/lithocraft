@@ -43,6 +43,7 @@
   The Bore's glass (`BoreGlass`, `view/bore_glass.gd`) covers nothing where a sight line meets the Column and shows only toward the tube's edges, so a colour painted on the Column is the colour seen in the Bore.
   Never lay a see-through tint over the Column: it adds its own lit colour, which is all that shows on anything near-black (#95).
   `Habitat.column_z(behind_head)` (and `behind_head_at(z)`, its inverse) is the one account of where the Habitat sits along the vessel: place anything in the Bore from the simulation's distance behind the Head through it, never from the Habitat's length.
+  The Column is drawn on whole pixels and interpolated between steps (#173): `glide-look.md`, "The Column on whole pixels".
 - A feature of interest is drawn by `FeatureLook` (`view/feature_look.gd`) on the Column strip, in metres, at the row of its `ColumnFeature.at` (`ColumnStrip.feature_box()`).
   A new kind adds its line to `FeatureLook.LOOKS` (how wide across the Column, and its paint function); `feature_look_test` fails on a kind any Scenario's layout holds that has none.
   A look must read from across the Habitat against the grain speckle: a backing or a rim, pieces several grains wide.
@@ -50,6 +51,7 @@
 - Controls that sit over the Habitat set `mouse_filter = 2` so clicks reach the mouse capture.
   An `HSlider` sets `focus_mode = 0` so arrow keys reach `_unhandled_input`.
 - The start menu (`StartMenu`, `view/start_menu.gd`) lists `Scenario.all()` and starts the chosen one in a fresh Habitat (`habitat.scenario`, set before it enters the tree; the First dive when the Habitat runs on its own).
+  Its mouse sensitivity slider (#173, x0.2 to x2.0, x1.00 the old feel) is kept in `user://settings.cfg` by `PlayerSettings` (`view/player_settings.gd`), whose calls take the file's path so tests use their own.
   Its keys (1 to 9, main keys or keypad) are its own, outside the key map, and Enter does nothing there, so the Enter that ended a dive cannot start another.
   Enter at a dive's end changes scene back to the menu, so every dive is a fresh `DiveSimulation` from its Scenario (`new_dive()` stays on the simulation, but the view no longer calls it).
   The Habitat reads its copies of the Station settings (power, effort, heat split) from the simulation at `_ready`, never sends its own, since a Scenario may start with them set.

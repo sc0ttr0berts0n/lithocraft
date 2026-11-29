@@ -35,3 +35,8 @@ The simulation's side is `glide.md`; this file is the view's.
 - `tools/screenshot/recipes/glide.txt` is the evidence; it has no climbing tile until a Scenario can plot a Glide up (#128).
 - `test/glide_look_test.gd` stages Glides as the screenshot tool does and reads `BoreMelt`, `JetRoar` and `TunnelLook`, never pixels.
 - The cost budget's Glide condition covers the melt, the lights and the roar; `glide_thrust()` is O(1).
+
+**The Column on whole pixels (#173).**
+The Column in the Bore is drawn on whole pixels (`ColumnStrip.snap_to_pixels`), its `shift()` passed to `BoreMelt`'s shader, which samples four taps over each pixel's footprint, and it is interpolated between physics steps: so the grain does not flicker as it scrolls (#173).
+The Habitat calls `_column_strip.stepped()` after each `advance()`, and interpolation is on only while `is_physics_processing()`, so shots and tests (stepped by hand) stay exact.
+Anything placed along the Column from the strip uses `ColumnStrip.shown_distance()` and `feature_box()`, never `sim.distance()`, since the strip shown is interpolated and snapped.
