@@ -32,6 +32,10 @@ _Avoid_: Terrain, environment, material
 The uncut Medium that slides through the Bore as the Lithocraft advances.
 _Avoid_: Core, sample, plug
 
+**Core sample**:
+A length of the Column cut off at the Tail and kept in a chamber of the revolver round the Bore; always said in full, since a core alone is a planet's or the plasma's.
+_Avoid_: Slab, plug
+
 **Feedstock**:
 A store of a single element, sorted out of the Medium by the Head and used to make parts.
 _Avoid_: Ore, resource, ink, cargo
@@ -206,8 +210,17 @@ _Avoid_: Cooling
 The Station that senses the Medium ahead and plots the Course.
 _Avoid_: Sonar, radar, helm
 
+**Assay**:
+The Bore Station's reading of a spot on the Column through the glass: a laser's flash read as element lines; it pays the least of what the Bore Station can do.
+_Avoid_: Spot scan, spot sample
+
 **Bore Station**:
-The Station that surveys and samples the Column.
+The Station that faces the Column wherever the crew rides the Arm along the Bore: it analyses the Column through the glass and takes core samples.
+_Avoid_: Column Station, lab
+
+**Comms**:
+The Station that runs the link to the surface: the transmission of survey records, which goes first, the link's mode and surface control's messages.
+_Avoid_: Link Station, radio room
 
 **Fabricator**:
 The Station that makes parts from Feedstock.

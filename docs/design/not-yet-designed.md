@@ -17,3 +17,6 @@
 - A fibre line paid out in the glass of the bore, carrying light past the sealed tunnel; a later upgrade (developer's idea, 28 November play test). Real basis: fibre-guided drones and wire-guided torpedoes pay out tens of kilometres from a spool.
 - Radiation, and whether it drives the window shutters (developer's idea, 28 November grill).
 - The screen on which the crew reorders power priorities: the priorities are modelled, not shown.
+- Ejected core samples left in the tunnel as a depot a later dive collects (agent's idea, 29 November 2026; real basis: Perseverance's Three Forks depot).
+- A hot core sample's heat inside the vessel, and whether core samples come aboard slowly or at a cost (developer's idea, 29 November 2026).
+- The core analysis Station: working with core samples once aboard, their science and the revolver's contents (developer's idea, 29 November 2026).
