@@ -1,6 +1,8 @@
 ## The Bore Station's survey: the Column recorded as it passes through the
 ## Bore, stretch by stretch, and the features of interest found in it, the one
-## observed recorded for as long as it stays between the Head and the Tail.
+## the crew locked on to recorded for as long as it stays between the Head and
+## the Tail with the crew alongside it (riding along the Bore with it on the
+## Arm, #179).
 ##
 ## Observing records; nothing is ever cut out of the Column. A feature recorded
 ## in full is worth its own entry, and one that came from a target identifies
@@ -27,6 +29,10 @@ const _FEATURE_RECORD_S := 20.0
 ## How good the survey record is while Quiet Ship shutters the Bore
 ## instruments, 0 to 1. Tuned for play (ADR 0001).
 const _SHUTTERED_QUALITY := 0.2
+## How near along the Bore the crew must be to the feature they locked on to
+## for it to be observed, metres either way: near enough to read it through
+## the glass. Tuned for play (ADR 0001).
+const _ALONGSIDE_M := 1.0
 
 ## Completed survey entries, oldest first.
 var _survey: Array[SurveyStretch] = []
@@ -47,8 +53,12 @@ var _found_targets := {}
 ## Labels of the targets identified this dive, in the order their features
 ## were recorded in full.
 var _identified_targets: Array[StringName] = []
-## The id of the feature the Bore Station is observing, or -1 for none.
+## The id of the feature the Bore Station is observing (the crew locked on
+## to it), or -1 for none.
 var _observed := -1
+## Where along the Column the crew are, metres behind the Head, or NAN while
+## nobody has said: then they keep alongside whatever they lock on to.
+var _crew_behind_head := NAN
 ## Running total of what the recorded survey is worth (completed stretches and
 ## features recorded in full), so value() never scans the whole survey.
 var _survey_value := 0.0
@@ -159,11 +169,13 @@ func _add(feature: ColumnFeature, at: float) -> void:
 
 
 ## Records the observed feature for as much of this step as it spends between
-## the Head and the Tail: `dt` seconds over which the Head, at `distance` as the
-## step began, travelled `travelled` metres, the Tail `vessel_length` behind
-## it, at this recording `quality`; `in_column(feature)` says whether a
-## feature is in the Column now. The slower the vessel, the longer it stays.
-## Returns the feature if it was recorded in full in this step, else null.
+## the Head and the Tail alongside the crew (set_crew_behind_head()): `dt`
+## seconds over which the Head, at `distance` as the step began, travelled
+## `travelled` metres, the Tail `vessel_length` behind it, at this recording
+## `quality`; `in_column(feature)` says whether a feature is in the Column now.
+## The slower the vessel, the longer it stays; the crew riding along with it
+## keep it alongside. Returns the feature if it was recorded in full in this
+## step, else null.
 func observe(dt: float, travelled: float, distance: float, quality: float, vessel_length: float,
 		in_column: Callable) -> ColumnFeature:
 	if _observed < 0:
@@ -171,11 +183,19 @@ func observe(dt: float, travelled: float, distance: float, quality: float, vesse
 	var feature := _features[_observed]
 	var behind_before := distance - feature.at
 	var behind_after := behind_before + travelled
+	# Where along the Column it can be observed from: between the Head and the
+	# Tail, and near the crew.
+	var nearest := 0.0
+	var furthest := vessel_length
+	if not is_nan(_crew_behind_head):
+		nearest = maxf(nearest, _crew_behind_head - _ALONGSIDE_M)
+		furthest = minf(furthest, _crew_behind_head + _ALONGSIDE_M)
 	var seconds_inside := 0.0
 	if travelled <= 0.0:
-		seconds_inside = dt if in_column.call(feature) else 0.0
+		var seen: bool = in_column.call(feature) and behind_before >= nearest and behind_before <= furthest
+		seconds_inside = dt if seen else 0.0
 	else:
-		var inside := minf(behind_after, vessel_length) - maxf(behind_before, 0.0)
+		var inside := minf(behind_after, furthest) - maxf(behind_before, nearest)
 		seconds_inside = maxf(inside, 0.0) / travelled * dt
 	var was_recorded := feature.is_recorded()
 	feature.recorded = minf(1.0, feature.recorded + seconds_inside * quality / _FEATURE_RECORD_S)
@@ -183,6 +203,22 @@ func observe(dt: float, travelled: float, distance: float, quality: float, vesse
 	if behind_after > vessel_length:
 		_observed = -1
 	return done
+
+
+## Where along the Column the crew are now, metres behind the Head; NAN for
+## nobody saying, when they keep alongside whatever they lock on to.
+func set_crew_behind_head(metres: float) -> void:
+	_crew_behind_head = metres
+
+
+## Whether the crew are near enough along the Bore to the feature they locked
+## on to, with the Head at `distance`, to observe it; false with none locked.
+func alongside(distance: float) -> bool:
+	if _observed < 0:
+		return false
+	if is_nan(_crew_behind_head):
+		return true
+	return absf(distance - _features[_observed].at - _crew_behind_head) <= _ALONGSIDE_M
 
 
 ## A feature's record has joined the data aboard: what it is worth counts, and

@@ -30,3 +30,10 @@ A target the Head cuts into becomes a feature of its own kind (`ColumnFeature.ta
 
 **New features of interest.**
 Add the kind's maker to `ColumnFeature` (kind, size, worth), place it in a layout with `with_features()`, and give it a look in `FeatureLook.LOOKS` (see `view.md`).
+
+**The transmission** (#178).
+Each survey record goes up the link as one transmission (`SurveyLink.transmission()`, `transmission_sent()`), paid only once all of it is up.
+Anything that ends the light up the tunnel must call `_link.lose_transmission()` (today `_update_tunnel()` and `_seal_all()`); stopping the link (`set_uploading(false)`) is a cut too, losing what was sent of the record, which stays aboard.
+A priority change or a new record sets the one in flight aside keeping its progress (a hold).
+The step syncs the pause from `transmission_paused()` (`_link.set_paused()`), and `link_rate()` reads the same, so it is 0 while paused; the pause is Comms shed by Quiet Ship (`power-and-heat.md`).
+The Bore Station's `TunnelPanel` draws the transmission line (cyan while held) and `seal_warning()`'s "Last chance for a fast transmission"; `TunnelPanel.HEADER_PX` is 110.

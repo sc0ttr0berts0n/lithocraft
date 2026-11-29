@@ -1,10 +1,12 @@
 # Power and heat
 
 **A new power-drawing system.**
-Since #176 every system has a **power priority**, 1 (kept longest) to 5 (shed first), and `PowerBudget.share()` serves the systems in priority order (within one, in `SYSTEMS` order), each given all it asks while power lasts; the Drive has no priority and is served last from what the systems leave.
+Since #176 every system has a **power priority**, 1 (kept longest) to 5 (shed first), and `PowerBudget.share()` serves the systems in priority order (within one, in `SYSTEMS` order), each given all it asks while power lasts; the Drive (`PowerBudget.DRIVE`, not in `SYSTEMS`) has a priority too, default 2 (#177), and is served last within it, from what the systems of its priority and above leave.
 Add the system to `PowerBudget.SYSTEMS`, `_DEFAULT_PRIORITIES` (the design's default), its draw (`_STEADY_DRAWS`, or a request worked out in `share()` as Navigation's and Thermal's are) and its loudness to `NoiseFloor._LOUDNESS`; `power_drawn()`, heat (`Heat.step()` makes heat from it) and the noise floor follow.
 Shedding goes through `share(..., powered_to)`: a system of a priority past `powered_to` is switched off, asking and drawing nothing; one shed by a real shortage keeps its ask, so `power_supplied_to(system)` is 0.
-`_share_power()` passes 1 under Quiet Ship and `LOWEST_PRIORITY` otherwise; #177's two-second shedding steps `powered_to` down from 5 to 1 over its two seconds.
+`_share_power()` passes `_shed.powered_to()`: `PowerShed` (`sim/power_shed.gd`, #177) steps it from 5 down to 1 over about two seconds while Quiet Ship is set and back in reverse, raising `&"power_stepped"` at each step; a priority nobody holds (`PowerBudget.occupied_priorities()`) is skipped silently.
+`PowerBudget.habitat_need()` is the switched-on systems' asks with only Thermal's base draw; `planned_low_power()` is `PowerShed.planned()` while the Reactor gives at least that, and a Station starved under it reports (`call_warns` false) in blue, not amber.
+The link's pause is Comms switched off by the shed (`transmission_paused()` reads `power_switched_on(PowerBudget.COMMS)`), so it follows the shed's order and Comms' priority; stranded, the link is never paused (wave 3).
 Starvation is `power_supplied_to(system) < 1` (or `<station>_supplied() < 1`); decide what a starved system does.
 Priorities reset each dive (`set_power_priority(system, p)`; the Reactor stays 1).
 

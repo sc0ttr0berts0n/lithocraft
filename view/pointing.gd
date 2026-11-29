@@ -55,14 +55,15 @@ static func under(eyes: Vector3, direction: Vector3, faces: Array[Face], bore_ra
 			continue
 		nearest = along
 		best = {face = i, reading = reading}
-	if not best.is_empty() and _into_bore(eyes, direction, bore_radius) < nearest:
+	if not best.is_empty() and into_bore(eyes, direction, bore_radius) < nearest:
 		return {}
 	return best
 
 
 ## How far along the look it first enters the Bore (the Habitat's z axis),
-## or INF if it never does.
-static func _into_bore(eyes: Vector3, direction: Vector3, radius: float) -> float:
+## or INF if it never does: where it meets the Column, for one that fills the
+## Bore out to `radius` (the Habitat finds a feature there, #179).
+static func into_bore(eyes: Vector3, direction: Vector3, radius: float) -> float:
 	var o := Vector2(eyes.x, eyes.y)
 	var d := Vector2(direction.x, direction.y)
 	var a := d.length_squared()

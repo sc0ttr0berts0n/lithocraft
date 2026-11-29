@@ -23,10 +23,10 @@ func _surveyed(layout := _layers()) -> DiveSimulation:
 	return sim
 
 
-## Plots the whole of what the scan shows (or `metres`, held to it) and starts
-## it on the next step.
+## Plots a Glide of `metres` (held to its reach), or with none given as far
+## as the scan shows the way, and starts it on the next step.
 func _glide(sim: DiveSimulation, metres := INF) -> void:
-	sim.plot_glide(minf(metres, 100000.0))
+	sim.plot_glide(sim.glide_scan_shows() if is_inf(metres) else metres)
 	sim.start_glide()
 
 
@@ -235,64 +235,60 @@ func test_the_beam_pulses_by_itself_in_the_crawl_but_not_in_a_glide() -> void:
 
 # --- Criterion 5: no longer than the scan shows -----------------------------
 
-func test_with_no_scan_there_is_no_glide() -> void:
+func test_with_no_scan_a_glide_is_still_plotted_and_started() -> void:
+	# The scan no longer gates a Glide (#172): unscanned rock allows one.
 	var sim := DiveSimulation.new(_layers())
 	sim.advance(0.1)
 
 	sim.plot_glide(100.0)
 
-	assert_float(sim.glide_reach()).is_equal(0.0)
-	assert_float(sim.glide_plotted()).is_equal(0.0)
+	assert_float(sim.glide_scan_shows()).is_equal(0.0)
+	assert_float(sim.glide_reach()).is_greater(100.0)
+	assert_float(sim.glide_plotted()).is_equal(100.0)
 	sim.start_glide()
-	assert_str(sim.glide_refusal()).is_equal(&"not_plotted")
-	assert_bool(sim.gliding()).is_false()
+	assert_str(sim.glide_refusal()).is_equal(&"gliding")
+	sim.advance(0.1)
+	assert_bool(sim.gliding()).is_true()
 
 
-func test_a_glide_cannot_be_plotted_longer_than_the_scan_has_shown() -> void:
+func test_the_scan_shows_the_way_as_far_as_its_furthest_boundary_no_further() -> void:
 	var sim := _surveyed()
 
-	sim.plot_glide(100000.0)
-
-	assert_float(sim.glide_reach()).is_greater(0.0)
-	assert_float(sim.glide_plotted()).is_equal(sim.glide_reach())
-	# The scan shows the rock as far as its furthest Boundary, no further.
-	assert_float(sim.glide_reach()).is_less(HARD_TO)
-	assert_float(sim.glide_reach()).is_greater(SOFT_TO)
-	_glide_to_end(sim)
-	assert_float(sim.depth()).is_less(HARD_TO)
+	assert_float(sim.glide_scan_shows()).is_less(HARD_TO)
+	assert_float(sim.glide_scan_shows()).is_greater(SOFT_TO)
 
 
-func test_a_better_scan_allows_a_longer_glide() -> void:
+func test_a_better_scan_shows_the_way_further() -> void:
 	var sim := DiveSimulation.new(_layers())
 	sim.advance(0.1)
 	sim.set_beam_width(DiveSimulation.BEAM_WIDE)
 	DiveTestKit.quiet_scan(sim, 1)
-	var rough := sim.glide_reach()
+	var rough := sim.glide_scan_shows()
 	sim.set_beam_width(DiveSimulation.BEAM_NARROW)
 	DiveTestKit.quiet_scan(sim, 6)
-	var better := sim.glide_reach()
+	var better := sim.glide_scan_shows()
 
 	assert_float(better).is_greater(rough)
 
 
-func test_the_reach_shrinks_as_the_vessel_runs_toward_the_edge_of_the_scan() -> void:
+func test_what_the_scan_shows_shrinks_as_the_vessel_runs_toward_its_edge() -> void:
 	var sim := _surveyed()
-	var at_start := sim.glide_reach()
+	var at_start := sim.glide_scan_shows()
 	sim.set_power(1.0)
 	DiveTestKit.run(sim, 20.0, 0.5)
 
-	assert_float(sim.glide_reach()).is_less(at_start)
-	assert_float(sim.glide_reach() + sim.distance()).is_equal_approx(at_start, 0.5)
+	assert_float(sim.glide_scan_shows()).is_less(at_start)
+	assert_float(sim.glide_scan_shows() + sim.distance()).is_equal_approx(at_start, 0.5)
 
 
 func test_a_climbing_glide_ends_short_of_the_surface() -> void:
-	var far_below := 1000.0
+	var far := 10000.0
 	for depth in [50.0, 200.0]:
-		var reach := Glide.reach(far_below, depth, Vector3.UP)
+		var reach := Glide.reach(far, depth, Vector3.UP)
 		assert_float(reach).is_greater(0.0)
 		assert_float(reach).is_less(depth)
 	# Diving, the surface does not hold it back.
-	assert_float(Glide.reach(far_below, 50.0, Vector3.DOWN)).is_greater(50.0)
+	assert_float(Glide.reach(far, 50.0, Vector3.DOWN)).is_greater(50.0)
 
 
 # --- Criterion 6: how a Glide ends ------------------------------------------
@@ -656,11 +652,10 @@ func test_a_glide_through_a_thin_layer_in_one_step_holds_the_guess_of_the_rock_i
 	assert_float(absf(guessed - soft)).is_less(absf(guessed - hard))
 
 
-func test_a_plotted_glide_waiting_works_its_reach_out_once_for_each_way_it_is_asked() -> void:
-	# glide_refusal() asks along the Head, glide_reach() along the Course; a
-	# screen polls both every frame while a Glide waits to start. Halted with
-	# the Course a little off the Head (still straight enough to start), the
-	# two ways differ, and neither is worked out again while nothing changes.
+func test_a_plotted_glide_waiting_works_out_what_the_scan_shows_only_once() -> void:
+	# A screen polls the reach, what the scan shows and the refusal every
+	# frame while a Glide waits to start; halted with nothing changing, what
+	# the scan shows is never worked out from its patches again.
 	var sim := _surveyed()
 	sim.set_power(0.0)
 	DiveTestKit.run(sim, 5.0, 0.1)
@@ -668,11 +663,12 @@ func test_a_plotted_glide_waiting_works_its_reach_out_once_for_each_way_it_is_as
 	sim.plot_glide(100.0)
 	assert_bool(sim.straight_on_course()).is_true()
 	assert_str(sim.glide_refusal()).is_equal(&"")
-	sim.glide_reach()
+	sim.glide_scan_shows()
 	var worked := sim.glide_reach_workings()
 
 	for i in 10:
 		sim.glide_reach()
+		sim.glide_scan_shows()
 		sim.glide_refusal()
 
 	assert_int(sim.glide_reach_workings()).is_equal(worked)

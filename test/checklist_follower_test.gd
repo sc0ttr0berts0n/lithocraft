@@ -71,8 +71,9 @@ static func _quiet_off(sim: DiveSimulation) -> void:
 		sim.set_quiet_ship(false)
 
 
-## F at the Bore Station: observe the next feature in the Column not yet
-## recorded, once one is there and none is being observed.
+## A click from the Arm on the Column: lock on to the next feature in it not
+## yet recorded, once one is there and none is locked on to. Nobody says where
+## the crew are, so they keep alongside it, as the Arm rides along with it.
 static func _observe(sim: DiveSimulation) -> void:
 	if sim.observed_feature() >= 0:
 		return
@@ -165,18 +166,19 @@ static func _sweep_and_pulse(sim: DiveSimulation) -> void:
 	sim.start_sweep()
 
 
-## F at the Bore Station: observe target A once it is in the Column, unless it
-## is already observed.
+## A click from the Arm on the Column: lock on to target A once it is in the
+## Column, unless it is already locked on to.
 static func _observe_target(sim: DiveSimulation) -> void:
 	for feature in sim.features_in_column():
 		if feature.target == &"A" and sim.observed_feature() != feature.id:
 			sim.set_observed_feature(feature.id)
 
 
-## M at Navigation: a Glide of all the scan shows along the Course.
+## M at Navigation: a Glide of all the scan shows along the Course (or all
+## the heat allows), pressed only with none plotted: a second press clears it.
 static func _plot_glide_all(sim: DiveSimulation) -> void:
 	if sim.glide_plotted() <= 0.0:
-		sim.plot_glide(sim.glide_reach())
+		sim.plot_glide(_Habitat.glide_plot_all(sim))
 
 
 ## = at Navigation, a press each look: the Glide's plot one step longer.
@@ -248,23 +250,23 @@ static func _first_dive_table() -> Dictionary:
 		&"beam_pulsing": {action = &"beam_pulsing", follow = _beam_pulsing_on},
 		&"quiet_scan": {action = &"quiet_ship", follow = _quiet_scan},
 		&"quiet_off": {action = &"quiet_ship", follow = _quiet_off},
-		&"observe": {action = &"observe", follow = _observe},
+		&"observe": {action = &"click", follow = _observe},
 		&"pulse_boundary": {action = &"pulse", follow = _pulse},
 		&"pretune_standby": {action = &"tune_frequency", follow = _pretune, fast = false},
 		&"shift": {action = &"shift", follow = _shift_in.bind(middle)},
 		&"tune_active": {action = &"tune_frequency", follow = _tune_active, fast = false},
-		&"observe_sandstone": {action = &"observe", follow = _observe},
+		&"observe_sandstone": {action = &"click", follow = _observe},
 		&"upload": {action = &"link", follow = _link},
 		&"pulse_boundary_granite": {action = &"pulse", follow = _pulse},
 		&"pretune_standby_granite": {action = &"tune_frequency", follow = _pretune, fast = false},
 		&"shift_granite": {action = &"shift", follow = _shift_in.bind(bottom)},
 		&"tune_active_granite": {action = &"tune_frequency", follow = _tune_active, fast = false},
-		&"observe_granite": {action = &"observe", follow = _observe},
+		&"observe_granite": {action = &"click", follow = _observe},
 		&"quiet_sweep": {action = &"quiet_ship", follow = _quiet},
 		&"sweep_target": {action = &"sweep", follow = _sweep_and_pulse},
 		&"quiet_off_target": {action = &"quiet_ship", follow = _quiet_off},
 		&"in_column": {action = &"", follow = _wait},
-		&"observe_target": {action = &"observe", follow = _observe_target},
+		&"observe_target": {action = &"click", follow = _observe_target},
 		&"identified": {action = &"", follow = _wait},
 		&"plot_climb": {action = &"plot_pitch", follow = _plot_pitch.bind(_Habitat.PITCHES[2])},
 		&"climbing": {action = &"", follow = _wait},
@@ -377,7 +379,7 @@ static func _follow(sim: DiveSimulation, table: Dictionary) -> Dictionary:
 ## Column at the normal rate.
 static func _observing_ahead(sim: DiveSimulation) -> bool:
 	var steps: Array = sim.checklist()[sim.checklist_phase()].steps
-	return steps.any(func(step: Dictionary) -> bool: return step.action == &"observe" and step.state == DiveSimulation.STEP_PENDING)
+	return steps.any(func(step: Dictionary) -> bool: return step.action == &"click" and step.state == DiveSimulation.STEP_PENDING)
 
 
 ## The First dive followed from its start, after `first` (the one wrong key,
@@ -438,6 +440,20 @@ func _assert_finished_from_the_checklist_alone(dive: Dictionary, named: String) 
 		assert_bool(goal.achieved).override_failure_message("%s: the goal \"%s\" was not achieved" % [named, goal.id]).is_true()
 
 
+## Reports, never asserts, each Glide this followed dive made: its length
+## as started, how far it ran, how it ended and the Head's heat after, with
+## the dive's time, wear and pay, for the design record (#172).
+static func _report_glides(named: String, dive: Dictionary) -> void:
+	var sim: DiveSimulation = dive.sim
+	var started: Array = dive.events.filter(func(e: Dictionary) -> bool: return e.type == &"glide_started")
+	var ended: Array = dive.events.filter(func(e: Dictionary) -> bool: return e.type == &"glide_ended")
+	for i in mini(started.size(), ended.size()):
+		print("%s: Glide %d started %.0f m, glided %.0f m, ended by %s" % [named, i + 1,
+				started[i].length, ended[i].glided, ended[i].by])
+	print("%s: dive %.0f s, Head wear %.3f, hull wear %.3f, paid %.0f" % [named, sim.dive_time(),
+			sim.head_wear(), sim.vessel_wear(), sim.paid()])
+
+
 # --- The Course keys the Checklist does not ask for ------------------------
 #
 # At Navigation on the surface the Checklist asks for one Course key, dive.
@@ -471,6 +487,7 @@ static func _unasked_course_keys() -> Dictionary:
 
 func test_following_the_checklist_and_nothing_else_the_first_dive_ends_surfaced_and_paid() -> void:
 	_assert_finished_from_the_checklist_alone(_followed_dive(), "Following the Checklist alone")
+	_report_glides("First dive", _followed_dive())
 
 
 func test_one_unasked_course_key_at_the_surface_first_and_the_checklist_still_finishes_the_dive() -> void:
@@ -499,6 +516,7 @@ func test_following_the_checklist_and_nothing_else_the_glide_drill_is_finished()
 	# A Glide was made, and its rough tunnel through the porous rock dims the
 	# link up it.
 	assert_array(DiveTestKit.types(dive.events)).contains([&"glide_started", &"glide_ended"])
+	_report_glides("Glide drill", dive)
 	assert_int(sim.rough_tunnel_runs()).is_greater(0)
 	assert_float(sim.link_light_share()).is_less(1.0)
 	assert_bool(sim.tunnel_sealed()).is_false()

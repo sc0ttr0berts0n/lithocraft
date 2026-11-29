@@ -18,3 +18,8 @@ heat sent to the Column: --look Thermal --time 75 --do "0 set_power 1" --do "60 
 # The Glide (#123), on the First dive from the surface, started at 1 s: "GLIDE: the jet carries the heat
 # away, no Column" under the power line; the hull a little warmer than at rest, far from amber.
 gliding: --look Thermal --time 4 --do "1 plot_glide 600" --do "1 start_glide"
+
+# The Head heat bar (#172): a 2000 m Glide from 1 s, the Head's heat CLIMBING, GLIDE REACH beside it.
+Head heat climbing in a Glide: --look Thermal --time 20 --do "1 set_autopilot reactor true" --do "1 plot_glide 2000" --do "1 start_glide"
+# After a shorter Glide (1500 m), the jet off: the Head's heat COOLING (the Head cools in about five minutes).
+Head cooling after a Glide: --look Thermal --time 40 --do "1 set_autopilot reactor true" --do "1 plot_glide 1500" --do "1 start_glide"

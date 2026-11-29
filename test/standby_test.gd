@@ -16,15 +16,12 @@ func _one_boundary(at := 60.0) -> DiveSimulation:
 	return sim
 
 
-## The &"shift_result" the next step raises after a swap, or {}.
+## The &"shift_result" a swap raises once it is judged (at the swap, or
+## within the confinement time after it), or {}.
 func _swap(sim: DiveSimulation) -> Dictionary:
 	sim.take_events()
 	sim.shift()
-	sim.advance(0.1)
-	for event in sim.take_events():
-		if event.type == &"shift_result":
-			return event
-	return {}
+	return DiveTestKit.run_until(sim, &"shift_result", 1.0)
 
 
 # --- The selector and the two controls ---------------------------------------

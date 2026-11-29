@@ -142,3 +142,7 @@ world-up 3D, the surface: --look Navigation --time 6 --do "0 debug_next_scan_vie
 beam strip, pulse countdown: --look Navigation --time 5 --do "0 set_power 1" --do "0 set_beam_pulsing true"
 # The same, narrow and aimed off dead ahead: the crowded label still holds the countdown, no word over another.
 beam strip, aimed narrow with countdown: --look Navigation --time 5 --do "0 set_power 1" --do "0 set_beam_pulsing true" --do "0 set_beam_width narrow" --do "0 set_beam_aim 45 30"
+
+# The Glide's heat reach (#172): a 300 m plot, well short of the heat reach; the Glide line shows the heat
+# reach and the scan's extent, and the scan view draws the reach as a cap line.
+Glide plotted short of its heat reach: --look Navigation --time 3 --do "1 plot_glide 300"

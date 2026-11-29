@@ -150,8 +150,9 @@ const _GLIDE_PUSH_SEED := 53
 ## its unit direction) has a heading of its own that the push may turn; nearer
 ## vertical the heading stays the line's. Not tuned for play.
 const _GLIDE_OWN_HEADING := 0.05
-## Metres off its line, across it, the Head may have moved before the Glide's
-## reach along the Course is worked out afresh (glide_reach()). Not tuned.
+## Metres off its line, across it, the Head may have moved before how far the
+## scan shows the way along it is worked out afresh (glide_scan_shows()).
+## Not tuned.
 const _REACH_OFF_LINE_M := 1.0
 ## The ranges a Sweep may be taken to (set_sweep_range()), metres, shortest
 ## first: a longer range takes longer.
@@ -172,7 +173,9 @@ const _KEPT_BETWEEN_DIVES: Array[StringName] = [&"_layout", &"_events",
 		# The Scenario being played; each new dive starts its Checklist afresh.
 		&"_scenario",
 		# The pulse module fitted, an upgrade.
-		&"_pulse_module"]
+		&"_pulse_module",
+		# The cooling grade fitted, an upgrade.
+		&"_cooling_grade"]
 
 var _layout: MediumLayout
 var _power := 0.0
@@ -220,8 +223,14 @@ var _head_activity := 1.0
 var _noise := NoiseFloor.new()
 ## The grade of the pulse module fitted (Echoes.heard_noise()).
 var _pulse_module := Echoes.FIRST_GRADE
+## The grade of Thermal's pumps fitted (fit_cooling()): how fast they draw a
+## Glide's heat out of the Head, and so how far a Glide reaches.
+var _cooling_grade := Heat.FIRST_COOLING_GRADE
 ## Power between the systems during the last step (sim/power_budget.gd).
 var _budget := PowerBudget.new()
+## Quiet Ship's ordered shed and restore, and whether the low power is
+## planned (sim/power_shed.gd).
+var _shed := PowerShed.new()
 ## The Head's plasma, its Counter-waves and the Head's wear (sim/plasma.gd).
 var _plasma: Plasma
 ## Navigation's scan: the point cloud, surface control's survey, the Inferred
@@ -238,10 +247,10 @@ var _glide := Glide.new()
 ## True while the last step's Glide slapped its sheath's wall, wearing the
 ## hull (hull_taking_damage()).
 var _glide_slapping := false
-## The Glide's reach as last worked out along each way it is asked (#159):
-## the Course's (glide_reach(), the Checklist) and the Head's
-## (glide_refusal(), start_glide()), so screens polling both never work it
-## out afresh by turns. How many times it has been (glide_reach_workings()).
+## How far the scan shows the way for a Glide, as last worked out along each
+## way it is asked (#159): the Course's (glide_scan_shows(), the Checklist)
+## and the Head's (start_glide()), so screens polling both never work it out
+## afresh by turns. How many times it has been (glide_reach_workings()).
 var _reach_on_course := ReachWorked.new()
 var _reach_on_head := ReachWorked.new()
 var _reach_workings := 0
@@ -399,8 +408,8 @@ func end_override() -> void:
 
 ## Drive: starts the Glide Navigation plotted (plot_glide()), on the next
 ## step: the jet builds over a few seconds and the vessel runs dead straight
-## along the way the Head points for the plotted length, or as far as the
-## scan shows from here if that is less. Refused (glide_refusal() says why)
+## along the way the Head points for the plotted length, or as far as its
+## reach from here (glide_reach()) if that is less. Refused (glide_refusal() says why)
 ## unless a Glide is plotted, the plasma lit, Quiet Ship off and the vessel
 ## straight on the Course (not turning toward it, nor nudged off it); from
 ## the idle a Glide ends in it needs no tuning. The one Drive command that
@@ -424,7 +433,8 @@ func start_glide() -> void:
 	# Glide begins and the plasma feels none (#169). Never the layout's word
 	# for rock the plasma has not felt (#159).
 	var began_in := _look.guess() if _look.holding() else WobbleGuess.of(_felt_wobble(), 1.0, 0)
-	_glide.start(_position, _direction, _glide_reach_along(_direction, _reach_on_head), _distance,
+	_glide.start(_position, _direction, _glide_reach_along(_direction),
+			_scan_shows_along(_direction, _reach_on_head), _distance,
 			_bearing, _GLIDE_PUSH_SEED * 1009 + _glide.stretches().size())
 	_glide.began_in(began_in)
 	_steering = 0.0
@@ -444,8 +454,10 @@ func drop_out_of_glide() -> void:
 	_glide.drop_out()
 
 
-## Bore Station: which feature in the Column to observe and record, by id
-## (see features_in_column()). -1, or a feature not now in the Column, observes
+## Bore Station: the crew lock on to this feature in the Column, by id (see
+## features_in_column()), to observe and record it; it is observed only while
+## they are alongside it (set_crew_behind_head()), riding along the Bore with
+## it on the Arm (#179). -1, or a feature not now in the Column, observes
 ## nothing. Observing records; nothing is ever cut out of the Column. A
 ## reading, not a setting: it leaves the Bore Station's autopilot as it is.
 func set_observed_feature(id: int) -> void:
@@ -453,9 +465,28 @@ func set_observed_feature(id: int) -> void:
 	_survey.set_observed(id if observable else -1)
 
 
+## Where along the Column the crew are, metres behind the Head: told every
+## step, as set_attended() is, from where the Arm carries them along the Bore.
+## A feature locked on to is observed only while they are alongside it. Until
+## anything says (NAN), they keep alongside whatever they lock on to.
+func set_crew_behind_head(metres: float) -> void:
+	_survey.set_crew_behind_head(metres)
+
+
+## Bore Station: the Drive halt, so the crew can stop the vessel to look. The
+## Drive's throttle goes to nothing, as set_power(0.0) does, and its autopilot
+## lets go; the Drive's own throttle sets it going again. Ignored while a
+## Glide runs: there is no Column to look at, and the Drive drops out.
+func halt_drive() -> void:
+	if _off_the_crew() or gliding():
+		return
+	_disengage_on_command(STATION_DRIVE)
+	_power = 0.0
+
+
 ## Bore Station: which waiting survey data goes up the link first, one of the
-## UPLOAD_* priorities. Anything else is ignored. Data part-way up keeps what
-## it has sent.
+## UPLOAD_* priorities. Anything else is ignored. A transmission set aside
+## part-way up keeps what it has sent.
 func set_upload_priority(priority: StringName) -> void:
 	if SurveyLink.is_priority(priority):
 		_disengage_on_command(STATION_BORE)
@@ -463,8 +494,10 @@ func set_upload_priority(priority: StringName) -> void:
 
 
 ## Bore Station: whether the link sends the survey aboard up to the surface.
-## On at the start of a dive. While stranded the link runs on the emergency
-## store, so stopping it keeps the store for a relight.
+## On at the start of a dive. Stopping it cuts the link: the transmission in
+## flight is lost, paid nothing, and goes again from its start. While stranded
+## the link runs on the emergency store, so stopping it keeps the store for a
+## relight.
 func set_uploading(on: bool) -> void:
 	_disengage_on_command(STATION_BORE)
 	_link.set_uploading(on)
@@ -569,8 +602,12 @@ func set_sweep_range(metres: float) -> void:
 
 ## Navigation: Quiet Ship on or off. On, the Head spins down to idle and the
 ## vessel halts whatever the Drive asks, so a pulse is not drowned by the
-## vessel's own noise; the Bore instruments are shuttered while it lasts. Off,
-## the Head spins back up and the Drive's power setting applies again. In a
+## vessel's own noise, and the systems below priority 1 are switched off one
+## priority at a time over about two seconds (PowerShed: by default the
+## Fabricator, the Habitat lights, the Bore Station's shutters, Comms), each
+## raising &"power_stepped". Off, they come back in reverse, the Head spins
+## back up and the Drive's power setting applies again. A Station short of
+## power meanwhile only reports (planned_low_power()). In a
 ## Glide, Quiet Ship drops out of it (drop_out_of_glide()), and the idle the
 ## Glide ends in is held by Quiet Ship once a Shift ends it.
 func set_quiet_ship(on: bool) -> void:
@@ -583,8 +620,8 @@ func set_quiet_ship(on: bool) -> void:
 
 
 ## Navigation: plots a Glide of `metres` along the Course from where the Head
-## is, held to glide_reach(), the most the scan has shown along it (0 clears
-## the plot). The Drive starts it (start_glide()); plotting a new Course gives
+## is, held to glide_reach(), the most the Head's heat allows along it (0
+## clears the plot). The Drive starts it (start_glide()); plotting a new Course gives
 ## it up. Ignored while a Glide runs. A setting: it disengages Navigation's
 ## autopilot. Raises &"glide_plotted".
 func plot_glide(metres: float) -> void:
@@ -851,7 +888,9 @@ func tune_amplitude(amplitude: float) -> void:
 ## so a second Shift swaps back. The swap itself costs nothing: what tells is
 ## the Residual the new ACTIVE leaves of the Wobble from then on, so a swap
 ## made early, still in the old Medium, puts the Residual outside the Band
-## until the Boundary. Raises &"shift_result". In a Glide no Shift is due (no
+## until the Boundary; within the confinement time of the crossing, either
+## side, the plasma rides that out (confinement_time()). Raises
+## &"shift_result", once the Shift is judged. In a Glide no Shift is due (no
 ## Wobble reaches the plasma) and it is ignored. At the idle a Glide ends in
 ## it also spins the Head up: the Wobble of the rock round the vessel reaches
 ## the plasma again, read against the new ACTIVE, and the Crawl can begin
@@ -996,7 +1035,7 @@ func debug_strand() -> StringName:
 		return &"stranded"
 	if _tunnel.tail_at() <= 0.0:
 		return &"tail_at_surface"
-	_tunnel.seal_all(_events)
+	_seal_all()
 	return debug_lose_plasma()
 
 
@@ -1172,8 +1211,9 @@ func _step(dt: float) -> void:
 	_relight_asked = false  # Only a lost plasma can be relit.
 	if _self_destructing:
 		_mismanage()
-	var head_target := 0.0 if (_quiet_ship or _glide.idle()) and not _glide.active() else 1.0
-	_head_activity = move_toward(_head_activity, head_target, _HEAD_SPIN_RATE * dt)
+	var idle_held := (_quiet_ship or _glide.idle()) and not _glide.active()
+	_head_activity = move_toward(_head_activity, 0.0 if idle_held else 1.0, _HEAD_SPIN_RATE * dt)
+	_shed.step(dt, _quiet_ship, idle_held, _head_activity, _budget.occupied_priorities(), _events)
 	if _wobble_on_plasma():
 		_plasma.tend(dt, _wobble(), autopilot(STATION_REACTOR) or _self_destructing,
 				_heat.hull_heat_share(surroundings_temperature()), _events, depth(), _distance)
@@ -1185,6 +1225,7 @@ func _step(dt: float) -> void:
 		_glide_on(dt)
 	else:
 		_crawl(dt)
+	_link.set_paused(transmission_paused())
 	_link.send(link_rate() * dt)
 	# A hull that fails on the step the Head surfaces is death all the same
 	# (_check_stranded() below), not a surfacing.
@@ -1226,6 +1267,7 @@ func _crawl(dt: float) -> void:
 	_heat.step(power_drawn(), _plasma.grind_heat(), _heat_split, thermal_supplied(),
 			surroundings_temperature(), depth(), dt)
 	_hull_warming = (_heat.vessel_temperature() - hull_before) / dt
+	_heat.step_head(0.0, _head_cooling(), dt)  # Out of a Glide the Head cools.
 	_noise.crawl(_head_activity, power, _slip, _budget)
 	var place_before := _position
 	# The Head moves along its arc, turning toward the Drive's settings.
@@ -1252,6 +1294,11 @@ func _glide_on(dt: float) -> void:
 	_heat.step(power_drawn(), 0.0, 0.0, 0.0, surroundings_temperature(), depth(), dt,
 			1.0 - Glide.hull_share())
 	_hull_warming = (_heat.vessel_temperature() - hull_before) / dt
+	# The jet's melt soaks into the Head faster than Thermal draws it out; at
+	# its limit the jet is cut, a halt that wears nothing more.
+	_heat.step_head(power, _head_cooling(), dt)
+	if _heat.head_at_limit():
+		_glide.cut_by_heat()
 	_noise.glide(Glide.jet_noise() * _glide.thrust(), _budget)
 	var travel := minf(_speed * dt, _glide.left(_position))
 	while travel > 0.0 and not _plasma.lost():
@@ -1318,7 +1365,9 @@ func _end_glide() -> void:
 	_direction = _glide.direction()
 	if Vector2(_direction.x, _direction.z).length() > _GLIDE_OWN_HEADING:
 		_bearing = fposmod(rad_to_deg(atan2(_direction.x, -_direction.z)), 360.0)
-	_look.hold(_glide.rock_entered())
+	# Past what the scan showed, the guess is unsure: a Boundary may have been
+	# crossed there with nothing to feel it by.
+	_look.hold(_glide.rock_stopped_in())
 	_announced_boundary = NAN
 	_announced_index = -1
 	_events.append({type = &"glide_ended", by = by, distance = _distance,
@@ -1410,8 +1459,9 @@ func call_sounding(station: StringName) -> bool:
 
 ## True while this Station's call is a warning, the vessel at risk: every call
 ## but those that only report (a feature in the Column, a Glide ending, the
-## Head at idle, and a Glide off its line while the Drive's autopilot holds
-## it, #161). A sounding warning holds the time rate at 1 (set_time_rate()); a
+## Head at idle, a Glide off its line while the Drive's autopilot holds it,
+## #161, and a Station starved through a planned low power,
+## planned_low_power(), #177). A sounding warning holds the time rate at 1 (set_time_rate()); a
 ## report that becomes a warning sounds again. False when not calling.
 func call_warns(station: StringName) -> bool:
 	return _calls.warns(station)
@@ -1622,9 +1672,10 @@ func quiet_ship() -> bool:
 	return _quiet_ship
 
 
-## Whether the Bore instruments are shuttered now (while Quiet Ship lasts).
+## Whether the Bore instruments are shuttered now: the Bore Station switched
+## off, as Quiet Ship's shed reaches its priority, until its restore does.
 func shuttered() -> bool:
-	return _quiet_ship
+	return not _budget.switched_on(PowerBudget.BORE)
 
 
 ## The moving Head's noise in the last step, the loudest part of
@@ -1782,6 +1833,15 @@ func band_widest() -> float:
 	return Plasma.band_widest()
 
 
+## The plasma's energy confinement time, in seconds of the dive (dive_time(),
+## whatever the time rate): how long its stored heat rides out a Residual
+## outside the Band before the Head wears, grinds or unsteadies. So a Shift
+## within it of the Head's crossing, either side, is on time (&"shift_result"
+## `on_time`). Shorter as the Head wears, as the Band narrows.
+func confinement_time() -> float:
+	return _plasma.confinement_time()
+
+
 ## True from the step the Head crosses a Boundary until ACTIVE's Residual is
 ## inside the Band in the Medium entered (a Shift, tuning ACTIVE, or the
 ## Reactor's autopilot): the Reactor screen's "crossed, swap now". False for
@@ -1790,9 +1850,10 @@ func settling_in() -> bool:
 	return _look.holding() and out_of_band()
 
 
-## True while ACTIVE's Residual, at its fullest, is outside the Band: the
-## Head wears, grinds and shudders, and the plasma is less steady, for as
-## long as it lasts. After crossing a Boundary it is so until ACTIVE's
+## True while ACTIVE's Residual, at its fullest, is outside the Band: once
+## the plasma's stored heat has ridden it out (confinement_time()), the Head
+## wears, grinds and shudders, and the plasma is less steady, for as long as
+## it lasts. After crossing a Boundary it is so until ACTIVE's
 ## Counter-wave cancels the new Wobble (a Shift, or tuning ACTIVE).
 func out_of_band() -> bool:
 	return _wobble_on_plasma() and _plasma.out_of_band(_wobble())
@@ -1900,6 +1961,33 @@ func set_power_priority(system: StringName, priority: int) -> void:
 ## The share of what a system asks it was given in the last step, 0 when shed.
 func power_supplied_to(system: StringName) -> float:
 	return _budget.supplied(system)
+
+
+## Whether a system was switched on in the last step: false once Quiet Ship's
+## shed has reached its priority, until the restore does.
+func power_switched_on(system: StringName) -> bool:
+	return _budget.switched_on(system)
+
+
+## The lowest power priority kept switched on now: 5 with nothing shed, 1 once
+## Quiet Ship's shed is done.
+func powered_to() -> int:
+	return _shed.powered_to()
+
+
+## What the systems switched on must have to keep the crew and the vessel
+## going, in the units of set_power(): their asks, Thermal's base draw alone.
+func habitat_power_need() -> float:
+	return _budget.habitat_need()
+
+
+## Whether the low power now is planned and safe: Quiet Ship, its restore, the
+## Head held at idle (Quiet Ship, the idle after a Glide) or spinning back up
+## from it, with the Reactor still giving at least habitat_power_need(). A
+## Station starved meanwhile only reports, and its Caution lamp shows the
+## planned state.
+func planned_low_power() -> bool:
+	return _shed.planned() and not stranded() and _budget.reactor_output() >= _budget.habitat_need()
 
 
 ## Power every system asked for in the last step. May exceed reactor_output().
@@ -2295,27 +2383,76 @@ func glide_plotted() -> float:
 	return _glide.plotted()
 
 
-## The longest Glide the scan has shown along the Course from here, metres:
-## short of the furthest Inferred Boundary the Course's line meets
-## (BoundaryFit.furthest()), held below the surface on a climb, and 0 with no
-## Boundary on the line. A better scan of the rock ahead (a narrower Beam's
-## further reach, a pulse at Quiet Ship) hears a further Boundary and allows a
-## longer Glide. From the scan alone. Worked out afresh only when the fit, the
-## Course or the Head's line change, so a view may read it every frame.
+## The longest Glide the Head's heat allows along the Course from here,
+## metres: how far it runs in the rock round the Head at full thrust before
+## the melt's heat soaking into it reaches its limit (Heat), Thermal's pumps
+## drawing heat out meanwhile at the cooling grade fitted (fit_cooling()) and
+## as far as they are powered; held below the surface on a climb. Never
+## further than a Glide flown along it reaches: a Glide at less than full
+## thrust takes the same heat a metre and is cooled for longer. Shorter just
+## after a Glide, until the Head cools. Not gated by the scan
+## (glide_scan_shows()). Constant work, so a view may read it every frame.
 func glide_reach() -> float:
-	return _glide_reach_along(course_direction(), _reach_on_course)
+	return _glide_reach_along(course_direction())
 
 
-## How many times a Glide's reach has been worked out from the scan's patches
-## this dive (BoundaryFit.furthest()), along either way it is asked: what
-## keeps glide_reach() and glide_refusal() cheap to poll. Constant work.
+## How far along the Course from here the scan shows the way, metres: short
+## of the furthest Inferred Boundary the Course's line meets
+## (BoundaryFit.furthest()), 0 with none on it. A Glide may run past it, but
+## one that stops past it leaves the guess of the rock it stops in unsure. A
+## better scan of the rock ahead (a narrower Beam's further reach, a pulse at
+## Quiet Ship) shows further. From the scan alone. Worked out afresh only
+## when the fit, the Course or the Head's line change, so a view may read it
+## every frame.
+func glide_scan_shows() -> float:
+	return _scan_shows_along(course_direction(), _reach_on_course)
+
+
+## The Head's heat from Glides, as a share of the most it can take: 0 cool,
+## 1 at the limit at which a Glide is cut. It climbs in a Glide and falls
+## after, as Thermal's pumps draw it out. O(1).
+func head_heat() -> float:
+	return _heat.head_heat()
+
+
+## The grade of Thermal's pumps fitted, Heat.FIRST_COOLING_GRADE to
+## Heat.BEST_COOLING_GRADE.
+func cooling_grade() -> int:
+	return _cooling_grade
+
+
+## Fits Thermal's pumps of this cooling grade (Heat.FIRST_COOLING_GRADE to
+## Heat.BEST_COOLING_GRADE): an upgrade, kept. A better grade draws a Glide's
+## heat out of the Head faster, so a Glide reaches further.
+func fit_cooling(grade: int) -> void:
+	_cooling_grade = clampi(grade, Heat.FIRST_COOLING_GRADE, Heat.BEST_COOLING_GRADE)
+
+
+## How many times how far the scan shows the way has been worked out from
+## the scan's patches this dive (BoundaryFit.furthest()), along either way it
+## is asked: what keeps glide_scan_shows() cheap to poll. Constant work.
 func glide_reach_workings() -> int:
 	return _reach_workings
 
 
-## glide_reach() along `direction` (unit length) from the Head, kept in
+## Heat per second Thermal's pumps draw out of the Head now.
+func _head_cooling() -> float:
+	return Heat.head_cooling(_cooling_grade, thermal_supplied())
+
+
+## glide_reach() along `direction` (unit length) from the Head: the metres a
+## Glide at full thrust in the rock here runs before the Head's heat limit,
+## held short of the surface on a climb.
+func _glide_reach_along(direction: Vector3) -> float:
+	var full := Glide.full_output()
+	var seconds := _heat.head_seconds_left(full, _head_cooling())
+	var metres := seconds * Glide.speed(full, _medium_here().hardness) if seconds > 0.0 else 0.0
+	return Glide.reach(metres, depth(), direction)
+
+
+## glide_scan_shows() along `direction` (unit length) from the Head, kept in
 ## `worked` (one for each way it is asked, so neither undoes the other).
-func _glide_reach_along(direction: Vector3, worked: ReachWorked) -> float:
+func _scan_shows_along(direction: Vector3, worked: ReachWorked) -> float:
 	var inferred := _scan.inferred()
 	var offset := _position - worked.from
 	var along := offset.dot(direction)
@@ -2330,27 +2467,31 @@ func _glide_reach_along(direction: Vector3, worked: ReachWorked) -> float:
 		_reach_workings += 1
 		along = 0.0
 	var furthest := worked.metres - along if worked.metres > 0.0 else 0.0
-	return Glide.reach(furthest, depth(), direction)
+	return Glide.shown(furthest)
 
 
-## Why start_glide() would be refused now, or &"" if it would start: &"dive_over",
-## &"stranded", &"plasma_lost", &"gliding" (one runs), &"not_plotted",
-## &"quiet_ship", &"off_the_course" (the Drive overriding, or the Head more
-## than Glide.straight_degrees() off the Course: turns are the Crawl's) or
-## &"no_range" (the scan shows nothing along the Course). Its reach along the
-## Head's line is worked out afresh only as glide_reach()'s is, kept apart
-## from it, so a view may read both every frame.
+## Why start_glide() would be refused now, or &"" if it would start, the
+## first that holds of: &"dive_over", &"stranded", &"plasma_lost", &"gliding"
+## (one runs), &"head_too_hot" (the Head has taken all the heat a Glide may
+## give it and must cool first, so nothing can be plotted), &"near_the_surface"
+## (a climb too near the surface to glide up), &"not_plotted", &"quiet_ship",
+## &"off_the_course" (the Drive overriding, or the Head more than
+## Glide.straight_degrees() off the Course: turns are the Crawl's). Never the
+## scan: a Glide needs no Boundary ahead. Constant work, so a view may read it
+## every frame.
 func glide_refusal() -> StringName:
 	var off_course := not straight_on_course()
 	var refusals := [
 		[_surfaced or dead(), &"dive_over"], [stranded(), &"stranded"], [plasma_lost(), &"plasma_lost"],
-		[_glide.active(), &"gliding"], [_glide.plotted() <= 0.0, &"not_plotted"],
+		[_glide.active(), &"gliding"], [_heat.head_at_limit(), &"head_too_hot"],
+		[Glide.near_the_surface(depth(), _direction), &"near_the_surface"],
+		[_glide.plotted() <= 0.0, &"not_plotted"],
 		[_quiet_ship, &"quiet_ship"], [off_course, &"off_the_course"],
 	]
 	for refusal: Array in refusals:
 		if refusal[0]:
 			return refusal[1]
-	return &"no_range" if _glide_reach_along(_direction, _reach_on_head) <= 0.0 else &""
+	return &""
 
 
 ## True while the Head points straight along the Course, as near as a Glide
@@ -2471,6 +2612,12 @@ func observed_feature() -> int:
 	return _survey.observed()
 
 
+## Whether the crew are near enough along the Bore to the feature they locked
+## on to for it to be observed now (set_crew_behind_head()); false with none.
+func observing_alongside() -> bool:
+	return _survey.alongside(_distance)
+
+
 ## What the survey recorded so far is worth, aboard or already up: every
 ## completed stretch's SurveyStretch.value(), plus the worth of every feature
 ## recorded in full. A feature only part recorded adds nothing. What is
@@ -2486,10 +2633,15 @@ func survey_value() -> float:
 ##   &"boundary_approaching", &"boundary_crossed",
 ##       &"plasma_lost" {cause, depth, distance}: see ticket #11
 ##       (shift_test.gd); `cause` as outcome()'s plasma_lost_by.
-##   &"shift_result" {clean, residual, band}: the crew made a Shift (the
-##       swap). `residual` is the new ACTIVE's Residual at its fullest
-##       against the Wobble at that moment, `band` the Band, `clean` whether
-##       the Residual is inside it.
+##   &"shift_result" {clean, on_time, residual, band}: the crew made a
+##       Shift (the swap), judged at the swap when the new ACTIVE's Residual
+##       is inside the Band then or the old Counter-wave no longer fits the
+##       rock; otherwise (perhaps early) once the Head crosses within the
+##       confinement time after it, or once that has passed with no crossing.
+##       `residual` is the new ACTIVE's Residual at its fullest against the
+##       Wobble when judged, `band` the Band, `clean` whether the Residual is
+##       inside it; `on_time` when clean and made within the confinement time
+##       of the crossing, either side, so no mismatch took hold.
 ##   &"station_call" {station, reason, urgency}: a Station has begun calling,
 ##       or calls for a new reason (see call_reason()), and sounds. A
 ##       warning returns the time rate to normal (see call_warns()).
@@ -2557,7 +2709,8 @@ func survey_value() -> float:
 ##   &"glide_started" {length, distance}: the Drive started a Glide of
 ##       `length` metres at path distance `distance`.
 ##   &"glide_ended" {by, distance, glided}: the Glide halted, the Head at
-##       idle, `by` &"plotted_length" or &"crew", at path distance
+##       idle, `by` &"plotted_length", &"crew" or &"heat_limit" (the
+##       Head's heat cut the jet), at path distance
 ##       `distance` after `glided` metres.
 ##   &"pulse_sent" {quiet_ship, width, by_itself}: Navigation's Beam pulsed,
 ##       under Quiet Ship or not, at its width (one of BEAM_WIDTHS), sent by
@@ -2569,6 +2722,10 @@ func survey_value() -> float:
 ##   &"orders_read": see read_orders().
 ##   &"checklist_step", &"checklist_phase", &"goal_achieved",
 ##       &"surface_message": the Scenario's progress; see Checklist.tend().
+##   &"power_stepped" {powered_to, shedding, priority}: a step of Quiet
+##       Ship's shed (`shedding`) or its restore switched the systems of
+##       `priority` off or on; `powered_to` is the lowest priority now kept
+##       switched on (powered_to()).
 ##   &"self_destruct_started" {stranded}, &"self_destruct_cancelled"
 ##       {stranded}: the crew held the command long enough at Thermal, or
 ##       cancelled it (see hold_self_destruct()); `stranded` whether with the
@@ -2746,11 +2903,34 @@ func seal_porosity() -> float:
 ## Glide left rough (link_light_share()); once sealed, it is sound through the
 ## rock: a trickle that follows how well the Medium the Lithocraft is in
 ## carries sound. 0 while the link is stopped
-## (set_uploading()), or stranded with the emergency store spent.
+## (set_uploading()), paused (transmission_paused()), or stranded with the
+## emergency store spent.
 func link_rate() -> float:
-	if not _link.uploading() or (stranded() and _stranding.store() <= 0.0):
+	if not _link.uploading() or transmission_paused() or (stranded() and _stranding.store() <= 0.0):
 		return 0.0
 	return link_capacity()
+
+
+## The survey record going up the link now, as one transmission: it is paid
+## for only once all of it (its `length`, in metres of survey) is up. Held
+## where it is while paused. Null with nothing aboard or the link stopped.
+func transmission() -> SurveyStretch:
+	return _link.transmission()
+
+
+## Metres of transmission() that have reached the surface, 0 to its length.
+## A cut link (set_uploading() off, or the tunnel sealing, which ends the
+## light up it) sets it back to 0.
+func transmission_sent() -> float:
+	return _link.transmission_sent()
+
+
+## Whether the link holds its transmission where it is, losing nothing: while
+## Quiet Ship's shed has switched Comms off (power_switched_on()), under way, so
+## the pause follows the shed's order and Comms' power priority. Stranded, the
+## link runs on the emergency store instead, never paused.
+func transmission_paused() -> bool:
+	return not power_switched_on(PowerBudget.COMMS) and not stranded()
 
 
 ## How fast the link could carry, in metres of survey per second, whether or
@@ -3102,7 +3282,7 @@ func _place_at_distance(along_path: float) -> Vector3:
 ## Shares the Reactor's output among the Stations for this step, by the
 ## shortfall rule (PowerBudget); in a Glide the jet takes nearly all of it.
 func _share_power() -> void:
-	var powered_to := 1 if _quiet_ship else PowerBudget.LOWEST_PRIORITY
+	var powered_to := _shed.powered_to()
 	if _glide.active():
 		_budget.share_in_glide(_plasma.stability() * _glide.output(PowerBudget.full_output()), powered_to)
 	else:
@@ -3284,13 +3464,16 @@ func _update_calls() -> void:
 		StationCalls.offer(calls, STATION_DRIVE, &"off_glide_line", _glide.contact_share(),
 				autopilot(STATION_DRIVE))
 	if _glide.active():
-		var seconds_left := _glide.left(_position) / maxf(_speed, 1e-6)
+		var seconds_left := minf(_glide.left(_position) / maxf(_speed, 1e-6),
+				_heat.head_seconds_left(_budget.drive_draw(), _head_cooling()))
 		if _glide.dropping_out() or seconds_left <= Glide.ending_call_seconds():
 			StationCalls.offer(calls, STATION_DRIVE, &"glide_ending",
 					1.0 - seconds_left / Glide.ending_call_seconds())
+	# A planned low power is the crew's choice: a Station short under it only
+	# reports, until the Reactor gives less than the Habitat needs.
 	for starved in [[STATION_THERMAL, thermal_supplied()], [STATION_NAVIGATION, navigation_supplied()]]:
 		if starved[1] < 1.0:
-			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1])
+			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1], planned_low_power())
 	var tail_to_go := _tunnel.seal_call(_distance, _VESSEL_LENGTH_M)
 	if not is_nan(tail_to_go):
 		StationCalls.offer(calls, STATION_BORE, &"tunnel_about_to_seal", tail_to_go)
@@ -3544,7 +3727,8 @@ func _sell_aboard() -> float:
 	return _link.sell_aboard()
 
 
-## A Glide's reach as last worked out along one way (_glide_reach_along()):
+## How far the scan shows the way for a Glide, as last worked out along one
+## way (_scan_shows_along()):
 ## from where, along which way, against which fit of the scan, and how far
 ## (BoundaryFit.furthest(); below 0 never worked out).
 class ReachWorked:
@@ -3570,7 +3754,18 @@ func _pay_for_repairs(rescue_seconds := 0.0) -> SurveyLink.Repairs:
 func _update_tunnel() -> void:
 	var tail := _distance - _VESSEL_LENGTH_M
 	if tail > _tunnel.tail_at():
+		var was_sealed := _tunnel.sealed()
 		_tunnel.leave(tail, _medium_at_distance(tail).porosity, _glide.glided_within, _events)
+		if _tunnel.sealed() and not was_sealed:
+			_link.lose_transmission()  # The light up the tunnel is gone.
+
+
+## Seals the whole tunnel behind (Tunnel.seal_all()), losing the transmission
+## the light up it was carrying.
+func _seal_all() -> void:
+	if not _tunnel.sealed():
+		_link.lose_transmission()
+	_tunnel.seal_all(_events)
 
 
 # --- Survey ---------------------------------------------------------------

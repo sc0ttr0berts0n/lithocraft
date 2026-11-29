@@ -144,3 +144,27 @@ func test_the_thermal_station_shows_the_gauge_as_its_instrument() -> void:
 	assert_str(texts).contains("creep")
 	assert_str(texts).not_contains("[#")
 	assert_str(texts).not_contains("bears")
+
+
+func test_the_heads_bar_climbs_in_a_glide_and_falls_after() -> void:
+	var sim := DiveSimulation.new(MediumLayout.first_dive())
+	sim.set_autopilot(DiveSimulation.STATION_REACTOR, true)
+	sim.advance(0.1)
+	var gauge: ThermalGauge = auto_free(ThermalGauge.new())
+	gauge.sim = sim
+	var cool := gauge.head_fill()
+	sim.plot_glide(2000.0)
+	sim.start_glide()
+	DiveTestKit.run(sim, 4.0, 0.05)
+	var gliding := gauge.head_fill()
+	var words := gauge.head_words()
+	DiveTestKit.fly_glide(sim, true)
+	var after := gauge.head_fill()
+	DiveTestKit.run(sim, 30.0, 0.5)
+
+	assert_float(gliding).is_greater(cool)
+	assert_float(after).is_greater(gliding)
+	assert_float(gauge.head_fill()).is_less(after)
+	assert_str(words[0]).contains("CLIMBING")
+	assert_str(gauge.head_words()[0]).contains("COOLING")
+	assert_str(gauge.head_words()[1]).contains("GLIDE REACH")

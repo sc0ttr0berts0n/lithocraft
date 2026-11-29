@@ -2,20 +2,25 @@
 ## step, and what each asked for and was given, in the units of set_power().
 ##
 ## Every system has a power priority from 1 (kept longest) to 5 (shed first):
-## by default 1 the Reactor at idle, the Arm, Navigation and Thermal, 2 Comms,
-## 3 the Bore Station, 4 the Habitat lights and 5 the Fabricator. The Reactor
-## is the supply, so its priority is only that it is never shed.
+## by default 1 the Reactor at idle, the Arm, Navigation and Thermal, 2 Comms
+## and the Drive (the developer's "very high priority, 2", #177), 3 the Bore
+## Station, 4 the Habitat lights and 5 the Fabricator. The Reactor is the
+## supply, so its priority is only that it is never shed.
 ##
 ## The shortfall rule: the systems are served in priority order, each given
 ## all it asks for while power lasts, the next whatever is left, so a shortage
 ## sheds the lowest priority first. Within a priority the order is fixed (the
-## Arm, Navigation, Thermal, then the rest as listed). The Drive is served
-## last, from whatever the systems leave: asking more of the Drive only
-## throttles the Drive, while a system asking more takes power from the
-## Drive, and only a Reactor short of even the systems' needs starves them.
+## Arm, Navigation, Thermal, then the rest as listed, the Drive last). So
+## asking more of the Drive only throttles the Drive and the systems below
+## it, while a system above it asking more takes power from the Drive.
 ## Systems of a priority past the one the simulation keeps powered (Quiet Ship
-## keeps priority 1 alone, keep_powered_to()) are switched off: they draw
+## steps it down to priority 1 alone, PowerShed) are switched off: they draw
 ## nothing and ask nothing.
+##
+## The Habitat's need is what the systems switched on must have to keep the
+## crew and the vessel going: each one's ask, but Thermal's base draw alone
+## (its pumps running, none of the extra for the Column). A Reactor giving
+## less than that is a shortage no plan excuses.
 ##
 ## In a Glide the jet takes the whole output, which builds with its thrust far
 ## past the Crawl's, but for the systems' base loads: Navigation keeps its
@@ -41,13 +46,20 @@ const BORE := &"bore"
 const HABITAT_LIGHTS := &"habitat_lights"
 const FABRICATOR := &"fabricator"
 const REACTOR := &"reactor"
+## The Drive: it has a priority as the systems do, but is not one of SYSTEMS
+## (its noise and heat are its own, the Head's).
+const DRIVE := &"drive"
 const SYSTEMS: Array[StringName] = [ARM, NAVIGATION, THERMAL, COMMS, BORE, HABITAT_LIGHTS, FABRICATOR]
 ## The lowest priority, shed first; 1 is kept longest.
 const LOWEST_PRIORITY := 5
 ## Each system's priority until the crew reorders them. The design's defaults
 ## (docs/design/24-after-first-full-dive.md, round 3), not tuned.
-const _DEFAULT_PRIORITIES := {REACTOR: 1, ARM: 1, NAVIGATION: 1, THERMAL: 1, COMMS: 2, BORE: 3,
-		HABITAT_LIGHTS: 4, FABRICATOR: 5}
+const _DEFAULT_PRIORITIES := {REACTOR: 1, ARM: 1, NAVIGATION: 1, THERMAL: 1, COMMS: 2, DRIVE: 2,
+		BORE: 3, HABITAT_LIGHTS: 4, FABRICATOR: 5}
+## The order of service within a priority: the systems', then the Drive, so
+## a system given the Drive's priority is fed before it.
+const _SERVICE_ORDER: Array[StringName] = [ARM, NAVIGATION, THERMAL, COMMS, BORE, HABITAT_LIGHTS,
+		FABRICATOR, DRIVE]
 ## Navigation's power request: the scanner's draw while it listens, with the
 ## cost of its pulses averaged in. Tuned for play (ADR 0001).
 const _NAVIGATION_DRAW := 0.05
@@ -73,8 +85,9 @@ const _STEER_HEAT := 0.5
 
 ## Each system's priority now (1 to LOWEST_PRIORITY).
 var _priorities := _DEFAULT_PRIORITIES.duplicate()
-## The systems in the order they are served: by priority, then SYSTEMS' order.
-var _order: Array[StringName] = SYSTEMS.duplicate()
+## The systems and the Drive in the order they are served: by priority, then
+## _SERVICE_ORDER.
+var _order: Array[StringName] = []
 ## The budget during the last step: the Reactor's output, what each system
 ## would ask if switched on, what it was given, and what the Drive asked for
 ## and was given.
@@ -82,11 +95,16 @@ var _reactor_output := 0.0
 var _asks := {}
 var _draws := {}
 var _powered_to := LOWEST_PRIORITY
+var _habitat_need := 0.0
 var _drive_request := 0.0
 var _drive_draw := 0.0
 ## What the Reactor had left for the Drive in the last step, once the systems
 ## were served: the most the Drive could have drawn.
 var _drive_supply := 0.0
+
+
+func _init() -> void:
+	_sort()
 
 
 ## Shares the Reactor's output for a step of the Crawl: the plasma's
@@ -96,45 +114,66 @@ var _drive_supply := 0.0
 func share(stability: float, head_activity: float, drive_power: float, steering: float,
 		heat_split: float, powered_to := LOWEST_PRIORITY) -> void:
 	_reactor_output = stability * lerpf(_REACTOR_IDLE_OUTPUT, _REACTOR_FULL_OUTPUT, head_activity)
-	_drive_supply = _serve(_THERMAL_BASE_DRAW + _THERMAL_COLUMN_DRAW * heat_split, powered_to)
 	_drive_request = drive_power * head_activity * (1.0 + _STEER_HEAT * steering)
-	_drive_draw = minf(_drive_request, _drive_supply)
+	_serve(_THERMAL_BASE_DRAW + _THERMAL_COLUMN_DRAW * heat_split, powered_to)
 
 
 ## Shares the Reactor's output for a step of a Glide, `output` all the Reactor
 ## gives with the jet as it is (the plasma's steadiness taken in).
 func share_in_glide(output: float, powered_to := LOWEST_PRIORITY) -> void:
 	_reactor_output = output
-	_drive_supply = _serve(_THERMAL_BASE_DRAW, powered_to)
-	_drive_request = _drive_supply
-	_drive_draw = _drive_supply
+	# The jet takes all the systems leave, so in a Glide the Drive is served
+	# last whatever its priority: its ask is whatever is left.
+	_serve(_THERMAL_BASE_DRAW, powered_to, NAN)
 
 
 ## Gives this system the priority (clamped to 1 to LOWEST_PRIORITY), from the
 ## next share. The Reactor's stays 1.
 func set_priority(system: StringName, priority: int) -> void:
-	if not system in SYSTEMS:
+	if not system in _SERVICE_ORDER:
 		return
 	_priorities[system] = clampi(priority, 1, LOWEST_PRIORITY)
-	_order = SYSTEMS.duplicate()
+	_sort()
+
+
+## Puts the order of service right: by priority, then _SERVICE_ORDER.
+func _sort() -> void:
+	_order = _SERVICE_ORDER.duplicate()
 	_order.sort_custom(func(a: StringName, b: StringName) -> bool:
 		return _priorities[a] < _priorities[b] or (_priorities[a] == _priorities[b]
-				and SYSTEMS.find(a) < SYSTEMS.find(b)))
+				and _SERVICE_ORDER.find(a) < _SERVICE_ORDER.find(b)))
 
 
-## The systems their asks in priority order from the Reactor's output,
-## Thermal asking `thermal_ask`; those past `powered_to` are switched off.
-## Gives back what is left for the Drive.
-func _serve(thermal_ask: float, powered_to: int) -> float:
+## Serves the systems and the Drive their asks in priority order from the
+## Reactor's output, Thermal asking `thermal_ask` and the Drive
+## _drive_request (or, with that NAN, all the systems leave, served last);
+## those past `powered_to` are switched off.
+func _serve(thermal_ask: float, powered_to: int, drive_ask := 0.0) -> void:
 	_powered_to = powered_to
+	_habitat_need = 0.0
+	var jet := is_nan(drive_ask)
 	var left := _reactor_output
 	for system in _order:
+		var on: bool = _priorities[system] <= powered_to
+		if system == DRIVE:
+			_drive_supply = left if on else 0.0
+			if not on:
+				_drive_request = 0.0  # Switched off, it asks nothing.
+			if not jet:
+				_drive_draw = minf(_drive_request, _drive_supply)
+				left -= _drive_draw
+			continue
 		var ask: float = thermal_ask if system == THERMAL else _NAVIGATION_DRAW if system == NAVIGATION \
 				else _STEADY_DRAWS[system]
 		_asks[system] = ask
-		_draws[system] = minf(ask, left) if _priorities[system] <= powered_to else 0.0
+		_draws[system] = minf(ask, left) if on else 0.0
 		left -= _draws[system]
-	return left
+		if on:
+			_habitat_need += _THERMAL_BASE_DRAW if system == THERMAL else ask
+	if jet:
+		_drive_supply = left
+		_drive_request = left
+		_drive_draw = left
 
 
 ## The Reactor's output with its plasma steady and the Head running.
@@ -175,6 +214,21 @@ func drawn() -> float:
 	return total
 
 
+## What the systems switched on in the last step must have (see the header):
+## their asks, with Thermal's base draw alone.
+func habitat_need() -> float:
+	return _habitat_need
+
+
+## The priorities some system holds now, each once, lowest number first.
+func occupied_priorities() -> Array[int]:
+	var occupied: Array[int] = []
+	for system in _order:
+		if not _priorities[system] in occupied:
+			occupied.append(_priorities[system])
+	return occupied
+
+
 ## This system's priority, 1 (kept longest) to LOWEST_PRIORITY (shed first).
 func priority(system: StringName) -> int:
 	return _priorities.get(system, LOWEST_PRIORITY)
@@ -188,7 +242,7 @@ func switched_on(system: StringName) -> bool:
 
 ## What this system drew in the last step.
 func draw(system: StringName) -> float:
-	return _draws.get(system, 0.0)
+	return _drive_draw if system == DRIVE else _draws.get(system, 0.0)
 
 
 ## The share of what this system asks that it was given in the last step, 0
@@ -196,6 +250,8 @@ func draw(system: StringName) -> float:
 func supplied(system: StringName) -> float:
 	if system == REACTOR:
 		return 1.0
+	if system == DRIVE:
+		return drive_supplied()
 	return _supplied(draw(system), _asks.get(system, 0.0))
 
 

@@ -6,9 +6,12 @@
 ## nearest Station, the rail running back to the ring with them; left and
 ## right carry them on to the next Station that side; pressed again it lets
 ## go. From the Drive it carries them into the Cockpit, the one seat off the
-## ring, and back (sit(), stand()). Works whatever "down" is, because it is
-## told only where the crew member's eyes are, where each Station is worked
-## from and where the seat holds them.
+## ring, and back (sit(), stand()). Facing the Column, it carries them round
+## the Bore and along it (ride()), or rides along with a feature they locked
+## on to (follow()), off every Station (#179). Works whatever "down" is,
+## because it is told only where the crew member's eyes are, where each
+## Station is worked from, where the seat holds them and, riding, which way
+## is up.
 ##
 ## Plain data in the Habitat frame, no scene: the Habitat steps it and draws
 ## it, and holds the crew member where held_eye() says while is_holding().
@@ -41,6 +44,15 @@ const PARKED_REACH := 0.3
 const CHAIN_LINKS := 18
 ## Metres: two neighbours closer than this to the same side count as level.
 const SIDE_TIE := 0.1
+## Riding round and along the Bore: metres a second.
+const RIDE_SPEED := 1.2
+## Riding, the eyes keep this far along the Bore short of either end of the
+## rail's run, so the body hanging below them stays in the room.
+const RIDE_END_GAP := 1.4
+## Gravity's up this near square across the Bore (the share of it along the
+## axis) leaves W and S the way they last went, so they never flip under
+## the crew member.
+const SQUARE_ACROSS := 0.03
 
 ## The rail: its radius round the Bore's axis, its place along it now (z),
 ## where the ring of Stations is, which it keeps level with unless it is
@@ -75,6 +87,17 @@ var _last_round := 0
 ## set_seat()). While seated, _to is the Station the seat belongs to.
 var _in_seat := false
 var _seat := Transform3D.IDENTITY
+## Riding: held off every Station, carried round and along the Bore. What is
+## asked for the next step (ride(), follow()), and which way along the Bore
+## is up (+1 toward the Tail, -1 toward the Head) and which way round is the
+## crew member's right (+1 the way angles grow), as last seen.
+var _riding := false
+var _ride_round := 0
+var _ride_along := 0
+var _ride_look := Basis.IDENTITY
+var _follow_z := NAN
+var _along_sense := 1.0
+var _round_sense := 1.0
 
 
 ## rail_z: where the ring of Stations is, and the rail with it, to begin
@@ -100,6 +123,7 @@ func press() -> void:
 	_last_side = 0
 	_came_from = -1
 	_in_seat = false
+	_riding = false
 	_t = 0.0
 	_hand_from = _hand
 
@@ -127,6 +151,7 @@ func sit(station: int) -> void:
 	if _state == State.PARKED or _state == State.RETURNING:
 		press()
 	_in_seat = true
+	_riding = false
 	_to = station
 	_from = _held
 	_u = 0.0 if is_holding() else 1.0
@@ -169,9 +194,46 @@ func seat(station: int, pose: Transform3D, in_seat := false) -> void:
 	_last_side = 0
 	_came_from = -1
 	_in_seat = in_seat
+	_riding = false
 	if in_seat:
 		_seat = pose
 		_rail_z = clampf(pose.origin.z, _run_from, _run_to)
+
+
+## Facing the Column, the keys held this step: `round_way` -1 or +1 carries the
+## crew member round the Bore toward their left or right, `along` +1 or -1
+## along it up or down, up being toward the Head or the Tail as gravity's
+## `up` (Habitat frame) has it, the way it last had while gravity is square
+## across the Bore. `look` is where their eyes look (their turn in the harness
+## with it), which says which way is their right. Any key held takes them off
+## their Station; 0 and 0 only tells the Arm which way is up. Ignored unless
+## holding, and in the seat.
+func ride(round_way: int, along: int, up: Vector3, look: Basis) -> void:
+	if absf(up.normalized().z) > SQUARE_ACROSS:
+		_along_sense = signf(up.z)
+	if not is_holding() or _in_seat:
+		return
+	_ride_round = signi(round_way)
+	_ride_along = signi(along)
+	_ride_look = look
+	if _ride_round != 0 or _ride_along != 0:
+		_start_riding()
+
+
+## Rides along the Bore to keep level with `z` (Habitat frame), told every
+## step: a feature the crew locked on to, as it slides through the Bore. Off
+## their Station, as ride() takes them; NAN follows nothing. Ignored unless
+## holding, and in the seat.
+func follow(z: float) -> void:
+	_follow_z = z
+	if not is_nan(z) and is_holding() and not _in_seat:
+		_start_riding()
+
+
+func _start_riding() -> void:
+	if not _riding:
+		_riding = true
+		_shift = 0
 
 
 func _take_shift(stations: Array[Transform3D]) -> void:
@@ -203,13 +265,14 @@ func _take_shift(stations: Array[Transform3D]) -> void:
 				pick = ahead if _shift > 0 else behind
 		else:
 			pick = ahead if lead >= 0.0 else behind
-	_came_from = _to
+	_came_from = -1 if _riding else _to
 	_last_side = _shift
 	_last_round = 1 if pick == ahead else -1
 	_from = _held
 	_to = pick
 	_u = 0.0
 	_shift = 0
+	_riding = false
 
 
 # --- Time step ------------------------------------------------------------
@@ -239,6 +302,11 @@ func step(dt: float, eye: Transform3D, stations: Array[Transform3D]) -> void:
 				_u = 0.0
 		State.HOLDING:
 			_take_shift(stations)
+			if _riding:
+				_ride(dt)
+				_body = _held
+				_hand = _harness(_held)
+				return
 			var to := _seat if _in_seat else stations[_to]
 			_carry(dt, to)
 			if _in_seat:
@@ -341,9 +409,15 @@ func chain(links := CHAIN_LINKS) -> PackedVector3Array:
 	return points
 
 
-## True once a carry has reached its Station.
+## True once a carry has reached its Station (never while riding).
 func arrived() -> bool:
-	return is_holding() and _u >= 1.0
+	return is_holding() and _u >= 1.0 and not _riding
+
+
+## True while the Arm carries the crew member round or along the Bore, off
+## every Station (ride(), follow()); left or right carries them back to one.
+func riding() -> bool:
+	return is_holding() and _riding
 
 
 # --- Inside ---------------------------------------------------------------
@@ -363,6 +437,32 @@ func _carry(dt: float, to: Transform3D) -> void:
 	var turned := _from.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), e)
 	_held = Transform3D(Basis(turned), Vector3(cos(angle) * r, sin(angle) * r, z))
 	_turn_carriage_toward(angle, dt)
+
+
+## One step of riding: along the Bore toward what it follows, or up or down as
+## asked, and round it as asked, the crew member turning with the Arm so they
+## keep facing the Column; the rail keeps level with them.
+func _ride(dt: float) -> void:
+	var z := _held.origin.z
+	if not is_nan(_follow_z):
+		z = move_toward(z, _follow_z, RUN_SPEED * dt)
+	else:
+		z += _ride_along * _along_sense * RIDE_SPEED * dt
+	z = clampf(z, _run_from + RIDE_END_GAP, _run_to - RIDE_END_GAP)
+	if _ride_round != 0:
+		var angle := _angle_of(_held.origin)
+		var their_right := _ride_look.x.dot(Vector3(-sin(angle), cos(angle), 0))
+		if absf(their_right) > SIDE_TIE:
+			_round_sense = signf(their_right)
+		var radius := maxf(_radius_of(_held.origin), 0.3)
+		var turn := _ride_round * _round_sense * RIDE_SPEED / radius * dt
+		_held = Transform3D(Basis(Vector3.BACK, turn), Vector3.ZERO) * _held
+	_held.origin.z = z
+	_ride_round = 0
+	_ride_along = 0
+	_follow_z = NAN
+	_run_rail_toward(z, dt)
+	_turn_carriage_toward(_angle_of(_held.origin), dt)
 
 
 func _nearest(point: Vector3, stations: Array[Transform3D]) -> int:

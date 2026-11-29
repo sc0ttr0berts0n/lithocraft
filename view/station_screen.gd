@@ -121,8 +121,9 @@ func set_autopilot(caption: String, meaning: StringName) -> void:
 
 
 ## The Station's Caution lamps at the right of the header strip, left to
-## right: each {label, lit}, as CautionLamps.of() gives them. A lamp is drawn
-## lit or not, so each keeps its place.
+## right: each {label, lit, planned}, as CautionLamps.of() gives them. A lamp
+## is drawn lit or not, so each keeps its place; lit for a planned low power
+## it is blue, not amber.
 func show_lamps(lamps: Array[Dictionary]) -> void:
 	while _lamps.get_child_count() > lamps.size():
 		var spare := _lamps.get_child(_lamps.get_child_count() - 1)
@@ -136,7 +137,8 @@ func show_lamps(lamps: Array[Dictionary]) -> void:
 		var lamp := _lamps.get_child(i) as PanelContainer
 		var label := lamp.get_child(0) as Label
 		label.text = lamps[i].label
-		lamp.theme_type_variation = StationTheme.LAMP_LIT if lamps[i].lit else StationTheme.LAMP_UNLIT
+		lamp.theme_type_variation = StationTheme.LAMP_UNLIT if not lamps[i].lit \
+				else StationTheme.LAMP_PLANNED if lamps[i].get("planned", false) else StationTheme.LAMP_LIT
 		label.theme_type_variation = StationTheme.LAMP_LIT_TEXT if lamps[i].lit \
 				else StationTheme.LAMP_UNLIT_TEXT
 
@@ -287,6 +289,15 @@ func lit_lamps() -> PackedStringArray:
 	return _lamp_labels(true)
 
 
+## The lamps' labels lit blue, for a planned low power.
+func planned_lamps() -> PackedStringArray:
+	var labels := PackedStringArray()
+	for lamp in _lamps.get_children():
+		if (lamp as Control).theme_type_variation == StationTheme.LAMP_PLANNED:
+			labels.append((lamp.get_child(0) as Label).text)
+	return labels
+
+
 ## The font size the status lines are written at now.
 func status_font_size() -> int:
 	return _status_font_size
@@ -303,7 +314,7 @@ func root() -> Control:
 func _lamp_labels(only_lit: bool) -> PackedStringArray:
 	var labels := PackedStringArray()
 	for lamp in _lamps.get_children():
-		if not only_lit or (lamp as Control).theme_type_variation == StationTheme.LAMP_LIT:
+		if not only_lit or (lamp as Control).theme_type_variation != StationTheme.LAMP_UNLIT:
 			labels.append((lamp.get_child(0) as Label).text)
 	return labels
 

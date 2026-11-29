@@ -1,4 +1,4 @@
-# The Station screens' one Theme and colour language (StationTheme): five
+# The Station screens' one Theme and colour language (StationTheme): six
 # colours, each with one meaning, and the check that no Station screen uses
 # a colour from anywhere else.
 extends GdUnitTestSuite
@@ -11,6 +11,7 @@ const NOT_ON_A_SCREEN: Array[String] = [
 	"station_theme.gd",  # the one place the colours are written
 	"habitat.gd", "gimballed_station.gd", "gimbal.gd", "crew_member.gd", "arm.gd", "arm_view.gd",
 	"hull_feel.gd", "hull_groans.gd", "slip_sound.gd",
+	"habitat_lights.gd", "power_step_sound.gd",  # the room's lamps and the shed's sound
 	"column_look.gd", "column_strip.gd", "feature_look.gd", "bore_glass.gd",
 	"bore_melt.gd", "jet_roar.gd",  # the Glide's melt and roar, in the room, not on a screen
 	"cockpit.gd",  # the Drive's seat in the room; the flight display it shows draws in the Theme
@@ -25,7 +26,7 @@ func test_each_meaning_has_its_own_colour() -> void:
 		var colour := StationTheme.colour(meaning)
 		assert_bool(seen.has(colour)).override_failure_message("%s shares a colour" % meaning).is_false()
 		seen[colour] = true
-	assert_int(seen.size()).is_equal(5)
+	assert_int(seen.size()).is_equal(StationTheme.MEANINGS.size())
 
 
 func test_the_theme_gives_a_label_each_meaning_by_its_type_variation() -> void:

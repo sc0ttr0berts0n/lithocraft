@@ -559,3 +559,121 @@ func test_in_the_cockpit_the_button_lets_go() -> void:
 
 	assert_bool(arm.is_holding()).is_false()
 	assert_bool(arm.seating()).is_false()
+
+
+# --- Riding the Arm along and round the Bore (#179) ---------------------------
+
+## Seated at the Bore Station with the ring of Stations part way along (so the
+## rail can run either way), the look turned round to face the Column: square
+## onto the Bore's axis, upright to gravity's up.
+func _facing_the_column(up: Vector3) -> Dictionary:
+	var poses := _poses(up, MID_SLIDE)
+	var arm := _new_arm(MID_SLIDE)
+	var index := _index_of("Bore Station")
+	arm.seat(index, poses[index])
+	var eye := arm.held_eye().origin
+	var look := Basis.looking_at(-Vector3(eye.x, eye.y, 0.0), up)
+	return {arm = arm, poses = poses, look = look}
+
+
+## Rides the Arm for this long with these keys held, gravity's up `up`, the
+## look turned as it was on the held pose. Returns the held eyes.
+func _ride(seated: Dictionary, round: int, along: int, up: Vector3, seconds := 1.0) -> Transform3D:
+	var arm: Arm = seated.arm
+	var turn: Basis = arm.held_eye().basis.inverse() * seated.look
+	for i in int(seconds * 60.0):
+		arm.ride(round, along, up, arm.held_eye().basis * turn)
+		arm.step(1.0 / 60.0, arm.held_eye(), seated.poses)
+	return arm.held_eye()
+
+
+func test_facing_the_column_a_and_d_carry_the_player_round_it_toward_that_side() -> void:
+	for up in [LEVEL, DIVING, CLIMBING]:
+		for side in [-1, 1]:
+			var seated := _facing_the_column(up)
+			var before: Transform3D = seated.arm.held_eye()
+			var right: Vector3 = (seated.look as Basis).x
+
+			var after := _ride(seated, side, 0, up)
+
+			assert_bool(seated.arm.riding()).is_true()
+			var moved := after.origin - before.origin
+			assert_float(moved.length()).is_greater(0.1)
+			# Toward that side wherever the crew's right goes round the Bore at
+			# all: level, it lies along the Bore, and round is up or down.
+			var round_there := Vector3(-before.origin.y, before.origin.x, 0.0).normalized()
+			if absf(right.dot(round_there)) > 0.5:
+				assert_float(moved.dot(right) * side).is_greater(0.1)
+			# Round the Bore: neither along it nor nearer or further from it.
+			assert_float(after.origin.z).is_equal_approx(before.origin.z, 0.001)
+			assert_float(Vector2(after.origin.x, after.origin.y).length()).is_equal_approx(
+					Vector2(before.origin.x, before.origin.y).length(), 0.001)
+
+
+func test_facing_the_column_w_carries_the_player_up_along_it_toward_whichever_end_is_up() -> void:
+	for up in [DIVING, CLIMBING, SHALLOW_DIVE, SHALLOW_CLIMB]:
+		var seated := _facing_the_column(up)
+		var before: Transform3D = seated.arm.held_eye()
+
+		var after := _ride(seated, 0, 1, up)
+
+		assert_float((after.origin.z - before.origin.z) * signf(up.z)).is_greater(0.1)
+		var down := _ride(_facing_the_column(up), 0, -1, up)
+		assert_float((down.origin.z - before.origin.z) * signf(up.z)).is_less(-0.1)
+
+
+func test_with_gravity_square_across_the_bore_w_keeps_the_way_it_last_had() -> void:
+	for last in [DIVING, CLIMBING]:
+		var seated := _facing_the_column(last)
+		_ride(seated, 0, 1, last, 0.1)
+		var before: Transform3D = seated.arm.held_eye()
+
+		var after := _ride(seated, 0, 1, LEVEL)
+
+		assert_float((after.origin.z - before.origin.z) * signf(last.z)).is_greater(0.1)
+
+
+func test_riding_the_rail_keeps_level_with_the_player_and_the_player_stays_in_the_room() -> void:
+	for up in [DIVING, CLIMBING]:
+		var seated := _facing_the_column(up)
+
+		var held := _ride(seated, 0, 1, up, PLENTY)
+
+		var arm: Arm = seated.arm
+		assert_float(arm.rail_z()).is_equal_approx(held.origin.z, 0.01)
+		assert_float(absf(held.origin.z)).is_less(Habitat.LENGTH / 2.0)
+
+
+func test_riding_the_player_is_at_no_station() -> void:
+	var seated := _facing_the_column(DIVING)
+
+	_ride(seated, 1, 0, DIVING)
+
+	assert_bool(seated.arm.arrived()).is_false()
+	assert_bool(seated.arm.is_holding()).is_true()
+
+
+func test_locked_on_the_arm_rides_along_the_bore_with_what_it_follows() -> void:
+	var seated := _facing_the_column(DIVING)
+	var arm: Arm = seated.arm
+	var z := arm.held_eye().origin.z - 0.5
+	for i in 240:
+		z += 0.3 / 60.0
+		arm.follow(z)
+		arm.step(1.0 / 60.0, arm.held_eye(), seated.poses)
+
+	assert_bool(arm.riding()).is_true()
+	assert_float(arm.held_eye().origin.z).is_equal_approx(z, 0.01)
+
+
+func test_after_riding_left_or_right_carries_the_player_back_to_a_station() -> void:
+	var seated := _facing_the_column(DIVING)
+	var arm: Arm = seated.arm
+	_ride(seated, 1, 1, DIVING)
+
+	arm.shift(1)
+	var eye := _run(arm, arm.held_eye(), seated.poses)
+
+	assert_bool(arm.riding()).is_false()
+	assert_bool(arm.arrived()).is_true()
+	_assert_seated_at(eye, (seated.poses as Array[Transform3D])[arm.station()])

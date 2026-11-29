@@ -48,12 +48,12 @@ Vocabulary follows `GLOSSARY.md`.
 
 ## For the developer
 
-- Should the Beam's countdown also replace "pulses as it goes" on Navigation's status line (`habitat.gd::_beam_line()`)? Left unchanged (#171).
-- Is the Drive outside the power priorities right, or should it have one (#176)?
+- Should the Beam's countdown also replace "pulses as it goes" on Navigation's status line (`habitat.gd::_beam_line()`)? Left unchanged (#171). Answered: yes, one wording everywhere (the orchestrator's call), wave 4 with #201 (`29-wave-3-as-built.md`).
+- Is the Drive outside the power priorities right, or should it have one (#176)? Answered: priority 2, built in #177.
 - `set_power_priority` and `fit_pulse_module` exist with no key or screen: a model only, as #176 asked (#176).
-- Roll is dead off vertical and in a Glide, since the vessel cannot roll; #180's "Q/E steer" holds only straight up or down (#180).
-- Which way W pitches: down, toward diving, as built (#180).
-- Where the seat sits on the end cap once the front window (#181) is in (#180).
+- Roll is dead off vertical and in a Glide, since the vessel cannot roll; #180's "Q/E steer" holds only straight up or down (#180). Answered: it should roll in any attitude, upright to gravity by default (#204).
+- Which way W pitches: down, toward diving, as built (#180). Answered: yes.
+- Where the seat sits on the end cap once the front window (#181) is in (#180). Answered: right in front of the front window, with a good view of it, with #181.
 
 ## Notes for later tickets
 

@@ -77,3 +77,39 @@ func test_stepped_by_hand_or_not_told_of_a_step_the_column_shown_is_the_simulati
 	sim.advance(STEP)
 	# The simulation stepped with no word to the strip: it shows the step's own.
 	assert_float(strip.shown_distance()).is_equal(sim.distance())
+
+
+# --- Finding a feature on the Column from the Arm (#179) ----------------------
+
+## A strip of the Bore's kind over a dive stopped with a feature in the
+## Column, every feature turned to a quarter of the way round.
+func _strip_with_a_feature() -> ColumnStrip:
+	var layout := MediumLayout.uniform(DiveTestKit.rock(1.0)).with_features(
+			[[5.0, ColumnFeature.new(&"fulgurite", 0.3, 50.0)]])
+	var sim := DiveSimulation.new(layout)
+	sim.set_power(0.5)
+	# On until it is well into the Habitat's stretch of the Bore, then stopped.
+	while sim.features_in_column().is_empty() or sim.distance() - sim.features_in_column()[0].at < 6.0:
+		sim.advance(0.1)
+	sim.set_power(0.0)
+	DiveTestKit.run(sim, 5.0, 0.1)
+	var strip: ColumnStrip = auto_free(ColumnStrip.new())
+	strip.sim = sim
+	strip.pixels_per_metre = 125.0
+	strip.size = Vector2(560.0, 1200.0)
+	strip.behind_head_m = 3.0
+	strip.features_face = 0.25
+	return strip
+
+
+func test_a_feature_is_found_where_it_is_drawn_round_and_along_the_column() -> void:
+	var strip := _strip_with_a_feature()
+	var feature: ColumnFeature = strip.sim.features_in_column()[0]
+	var behind := strip.sim.distance() - feature.at
+	assert_float(behind).is_greater(strip.behind_head_m)
+
+	assert_int(strip.feature_under(0.25, behind)).is_equal(feature.id)
+	# The other side of the Column, or well along it, is not the feature.
+	assert_int(strip.feature_under(0.75, behind)).is_equal(-1)
+	assert_int(strip.feature_under(0.25, behind + 1.0)).is_equal(-1)
+	assert_int(strip.feature_under(0.25, behind - 1.0)).is_equal(-1)

@@ -5,8 +5,8 @@ Its choices and their reasons are in the design record, "The Glide (#123)" (`doc
 
 ## The interface
 
-- Commands: `plot_glide(metres)` (Navigation; held to `glide_reach()`, 0 clears), `start_glide()` and `drop_out_of_glide()` (the Drive). `set_course()` gives up a plot; `set_quiet_ship(true)` drops out; `shift()` ends the idle after a Glide.
-- Queries: `gliding()`, `glide_state()`, `glide_thrust()` (`GLIDE_NONE`, `GLIDE_GLIDING`, `GLIDE_DROPPING_OUT`, `GLIDE_IDLE`), `glide_plotted()`, `glide_reach()`, `glide_refusal()`, `glide_range_left()`, `glide_end()`, `glided_stretches()`, `column_absent(behind_head)`, `wobble_on_plasma()`, `heat_carried_aft()`.
+- Commands: `plot_glide(metres)` (Navigation; held to `glide_reach()`, 0 clears), `fit_cooling(grade)` (the cooling grade, kept between dives, #172), `start_glide()` and `drop_out_of_glide()` (the Drive). `set_course()` gives up a plot; `set_quiet_ship(true)` drops out; `shift()` ends the idle after a Glide.
+- Queries: `gliding()`, `glide_state()`, `glide_thrust()` (`GLIDE_NONE`, `GLIDE_GLIDING`, `GLIDE_DROPPING_OUT`, `GLIDE_IDLE`), `glide_plotted()`, `glide_reach()`, `glide_scan_shows()`, `head_heat()`, `cooling_grade()`, `glide_refusal()`, `glide_range_left()`, `glide_end()`, `glided_stretches()`, `column_absent(behind_head)`, `wobble_on_plasma()`, `heat_carried_aft()`.
   The tunnel's (#125): `link_light_share()`, `rough_tunnel_metres()`, `rough_tunnel_runs()`, `tunnel_walls()`, `tunnel_wall_count()`.
 - Events: `glide_plotted {length}`, `glide_started {length, distance}`, `glide_ended {by, distance, glided}`; `pulse_sent` gains `drowned`.
 - Calls: the Drive's `glide_ending` and the Reactor's `head_at_idle` are reports (`_REPORTS`): they never drop the time rate.
@@ -17,8 +17,12 @@ Its choices and their reasons are in the design record, "The Glide (#123)" (`doc
 
 - **The step.** `_step()` runs `_glide_on()` in place of `_crawl()` while `gliding()`; everything after the move (the link, surfacing, pulses, autopilots, stranding, calls) is shared.
   A Glide moves in pieces of `Glide.piece()` metres through `_glided()`, so a long step at a raised time rate meets both surfaces of a thin layer, and never past its end.
-- **What it was shown.** `glide_reach()` reads the scan alone, `BoundaryFit.furthest()` along the Course's line from the Head, worked out again only when the fit, the line or the Course changes; never read the layout for it.
-  `glide_refusal()` and `start_glide()` ask along the Head's line instead: each way keeps its own `ReachWorked`, so polling both costs no more than one (`glide_reach_workings()` counts the workings for the tests; #159).
+- **What it was shown.** Since #172 `glide_reach()` is the heat reach: how far the Head runs before the jet's heat (`Heat.step_head()`, heat per second = jet power times its soak share less the cooling grade's) reaches its limit, worked out at full output in the rock round the Head (it errs short), constant work; still 20 m below the surface on a climb.
+  `glide_scan_shows()` alone reads the scan, `BoundaryFit.furthest()` along the Course's line from the Head, cached in `ReachWorked` and worked out again only when the fit, the line or the Course changes; never read the layout for it, and `glide_reach_workings()` counts only its workings (#159).
+  `glide_refusal()` no longer reads the scan: `head_too_hot` and `near_the_surface` replaced `no_range` and are checked before `not_plotted`.
+  Head heat steps in `_crawl()` (cooling) and `_glide_on()` (the jet in); at the limit `Glide.cut_by_heat()` cuts the jet like a drop out, end reason `&"heat_limit"`, wearing nothing; the `glide_ending` call counts the seconds of heat left.
+  A Glide stopping past `glide_scan_shows()` hands STANDBY a guess no surer than 0.25 (`Glide.rock_stopped_in()`).
+  Glide tests wanting the old length plot `glide_scan_shows()`.
 - **The rock it ends in.** `start_glide()` hands `Glide.began_in()` what the crew knows of the rock it starts in: the guess held (at a Glide's idle, or settling after a crossing), else the Wobble felt on the plasma. Each crossing replaces it (`Glide.crossed()`) and `_end_glide()` holds the last; the layout's Wobble is never handed to the scan side (#159).
   In a Glide `_watch_boundaries()` looks ahead again at each crossing, so two Boundaries met in one long step hand on the guess of the rock beyond the second.
 - **The Wobble.** Everything that reads the Wobble on the plasma goes through `_wobble_on_plasma()`: false in a Glide and at the idle after it, so `out_of_band()` is false, `tend_off_rock()` replaces `Plasma.tend()`, `wobble_frequency()` reads 0 and ACTIVE's Residual is NAN (the Reactor screen says NO WOBBLE ON THE PLASMA).

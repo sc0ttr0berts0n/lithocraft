@@ -26,7 +26,10 @@ extends RefCounted
 ## can. A Glide ending and the Head waiting at idle after one put the vessel at
 ## no risk, so both only report. A Glide off its line wears the Head and the
 ## hull, so it warns; while the Drive's autopilot holds the Glide, whose loose
-## rule lets it past the slack as it holds, it only reports (#161). Tuned for
+## rule lets it past the slack as it holds, it only reports (#161). A Station
+## starved through a planned low power (Quiet Ship, the idle after a Glide)
+## only reports too, until the Reactor gives less than the Habitat needs
+## (#177; the simulation says which, through offer()'s `reports`). Tuned for
 ## play (ADR 0001).
 const _RANGES := {
 	&"heat_warning": Vector2(0.5, 1.0),

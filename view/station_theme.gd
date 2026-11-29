@@ -11,8 +11,13 @@
 ##   amber  CAUTION   a caution: something is pulling a system down and wants
 ##                    attention (a lit Caution lamp)
 ##   red    WARNING   a warning: what is about to kill the crew
+##   blue   PLANNED   a planned low power: a system down because the crew
+##                    chose it (Quiet Ship, the idle after a Glide), safe and
+##                    expected; a cooling blue, deeper than SELECTED's cyan.
+##                    Real basis: an airliner's overhead panel lights blue for
+##                    a system in normal, temporary use (#177)
 ##
-## Beside the five there are only the screen's own neutrals, which say
+## Beside the six there are only the screen's own neutrals, which say
 ## nothing: its background, the grey of a legend (a title, a unit, a scale)
 ## and the darker grey of a rule or an unlit lamp; and two backdrops for a
 ## picture of the world (toward the surface, toward the rock).
@@ -24,13 +29,14 @@
 class_name StationTheme
 extends RefCounted
 
-## The five meanings, as show_lines() and variation() take them.
+## The six meanings, as show_lines() and variation() take them.
 const NOW := &"now"
 const SELECTED := &"selected"
 const ENGAGED := &"engaged"
 const CAUTION := &"caution"
 const WARNING := &"warning"
-const MEANINGS: Array[StringName] = [NOW, SELECTED, ENGAGED, CAUTION, WARNING]
+const PLANNED := &"planned"
+const MEANINGS: Array[StringName] = [NOW, SELECTED, ENGAGED, CAUTION, WARNING, PLANNED]
 ## A legend: a title, a unit, a scale. Not a meaning: it says nothing changes.
 const LEGEND := &"legend"
 
@@ -39,6 +45,7 @@ const SELECTED_COLOUR := Color("35d4ff")
 const ENGAGED_COLOUR := Color("3fe36c")
 const CAUTION_COLOUR := Color("ffb000")
 const WARNING_COLOUR := Color("ff3b30")
+const PLANNED_COLOUR := Color("4f7cff")
 
 ## The screen's neutrals.
 const SCREEN_COLOUR := Color("05080a")
@@ -60,6 +67,8 @@ const FONT_SIZE_SMALL := 20
 ## lamp lit and unlit (a PanelContainer and the Label in it), and a rule.
 const HEADER := &"StationHeader"
 const LAMP_LIT := &"CautionLampLit"
+## A Caution lamp lit for a planned low power: blue, not amber.
+const LAMP_PLANNED := &"CautionLampPlanned"
 const LAMP_UNLIT := &"CautionLampUnlit"
 const LAMP_LIT_TEXT := &"CautionLampLitText"
 const LAMP_UNLIT_TEXT := &"CautionLampUnlitText"
@@ -75,6 +84,7 @@ static func colour(meaning: StringName) -> Color:
 		ENGAGED: return ENGAGED_COLOUR
 		CAUTION: return CAUTION_COLOUR
 		WARNING: return WARNING_COLOUR
+		PLANNED: return PLANNED_COLOUR
 		LEGEND: return LEGEND_COLOUR
 	return NOW_COLOUR
 
@@ -92,7 +102,7 @@ static func faded(of: Color, alpha: float) -> Color:
 ## Whether a colour is one of the Theme's, at any alpha.
 static func has(candidate: Color) -> bool:
 	for own: Color in [NOW_COLOUR, SELECTED_COLOUR, ENGAGED_COLOUR, CAUTION_COLOUR, WARNING_COLOUR,
-			SCREEN_COLOUR, LEGEND_COLOUR, RULE_COLOUR, SURFACEWARD_COLOUR, ROCKWARD_COLOUR]:
+			PLANNED_COLOUR, SCREEN_COLOUR, LEGEND_COLOUR, RULE_COLOUR, SURFACEWARD_COLOUR, ROCKWARD_COLOUR]:
 		if is_equal_approx(own.r, candidate.r) and is_equal_approx(own.g, candidate.g) \
 				and is_equal_approx(own.b, candidate.b):
 			return true
@@ -132,6 +142,8 @@ static func theme() -> Theme:
 	# its label still readable while not.
 	t.set_type_variation(LAMP_LIT, &"PanelContainer")
 	t.set_stylebox(&"panel", LAMP_LIT, _box(CAUTION_COLOUR, CAUTION_COLOUR, 2, 8))
+	t.set_type_variation(LAMP_PLANNED, &"PanelContainer")
+	t.set_stylebox(&"panel", LAMP_PLANNED, _box(PLANNED_COLOUR, PLANNED_COLOUR, 2, 8))
 	t.set_type_variation(LAMP_UNLIT, &"PanelContainer")
 	t.set_stylebox(&"panel", LAMP_UNLIT, _box(SCREEN_COLOUR, RULE_COLOUR, 2, 8))
 	t.set_type_variation(LAMP_LIT_TEXT, &"Label")

@@ -36,3 +36,5 @@
 - **The surface (#173)** is drawn on the forward scope as a line with the sky shaded above it, named "surface", and on world-up as a ring over the vessel.
 - **The Beam's countdown (#171):** `ScanDisplay.beam_label()` adds "PULSE IN N m" (rounded up) while `beam_next_pulse_in()` (`Beam.to_next_pulse()`; INF while the switch is off) is finite, falling as the vessel covers ground.
   `tool_labels()` drops that part (`beam_label(false)`) only when the label will not fit at `FONT_SIZE_LEAST`. Navigation's status line (`habitat.gd::_beam_line()`) still says "pulses as it goes".
+
+**The Glide's heat reach** (#172): Navigation's Glide line shows the heat reach and the scan's extent, PAST SCAN when the plot runs beyond the scan, and the scan view draws the reach as a cap line (`habitat.gd::_glide_plot_line`, `glide_metres()`, `glide_refusal_words()`).

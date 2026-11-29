@@ -187,6 +187,10 @@ var _controls := ControlsPanel.new()
 var _debug_menu := DebugPanel.new()
 ## The checklist (Tab): the Orders, the next step, surface control's messages.
 var _checklist := ChecklistPanel.new()
+## The room's lamps and ambient light, dimming to blue as Quiet Ship sheds
+## them, and the sound of each step of the shed and restore.
+var _room_lights := HabitatLights.new()
+var _power_steps := PowerStepSound.new()
 
 
 func _ready() -> void:
@@ -210,6 +214,9 @@ func _ready() -> void:
 	var jet_roar := JetRoar.new()
 	jet_roar.sim = _sim
 	add_child(jet_roar)
+	_room_lights.sim = _sim
+	add_child(_room_lights)
+	add_child(_power_steps)
 	_hull_feel.sim = _sim
 	_hull_feel.ring_radius = OUTER_RADIUS
 	_hull_feel.length = LENGTH
@@ -256,6 +263,11 @@ func column_strip() -> ColumnStrip:
 ## The Glide's melt in the Bore, where it has no Column, and its light.
 func bore_melt() -> BoreMelt:
 	return _bore_melt
+
+
+## The room's lights (HabitatLights), dimming to blue as Quiet Ship sheds them.
+func room_lights() -> HabitatLights:
+	return _room_lights
 
 
 ## Where the Bore Station hangs now (Habitat frame): the side of the Column
@@ -342,6 +354,67 @@ func look_onto(point: Vector3) -> void:
 	_crew.look_onto(point)
 
 
+## A click from the Arm on the Column (#179): on a feature in it, locks on to
+## it, and the Arm rides along the Bore with it; on the one locked on to, lets
+## go of it; anywhere else, nothing. Only while the Arm holds the crew, out of
+## the Cockpit. What a click does once the mouse looks; for a tool or a test
+## that clicks, as look_onto() points.
+func lock_on_under_dot() -> void:
+	if not _arm.is_holding() or _arm.seating():
+		return
+	var id := _feature_under_dot()
+	if id >= 0:
+		_sim.set_observed_feature(-1 if id == _sim.observed_feature() else id)
+
+
+## The feature in the Column under the centre dot, or -1: where the look meets
+## the Column, round it and along it, as the Bore's strip draws it.
+func _feature_under_dot() -> int:
+	var view := _crew.view()
+	var direction := -view.basis.z
+	var along := Pointing.into_bore(view.origin, direction, COLUMN_RADIUS)
+	if is_inf(along):
+		return -1
+	var hit := view.origin + direction * along
+	if absf(hit.z) > LENGTH / 2.0:
+		return -1
+	return _column_strip.feature_under(fposmod(atan2(hit.y, hit.x) / TAU, 1.0), behind_head_at(hit.z))
+
+
+## Whether the crew member looks at the Column: the centre dot lies on it.
+func _facing_column() -> bool:
+	var view := _crew.view()
+	return not is_inf(Pointing.into_bore(view.origin, -view.basis.z, COLUMN_RADIUS))
+
+
+## Held by the Arm (#179): facing the Column, A and D ride it round the Bore
+## and W and S along it, up as gravity has it (a ride along lets go of the
+## feature locked on to), and it rides along with the feature locked on to.
+func _ride_the_arm(up: Vector3) -> void:
+	var round_way := 0
+	var along := 0
+	# In the Cockpit (or on the way to it) W/S/A/D steer the vessel instead.
+	if _facing_column() and not _arm.seating():
+		var round_keys := KeyMap.held(&"arm_round")
+		var along_keys := KeyMap.held(&"arm_along")
+		round_way = int(round_keys[1]) - int(round_keys[0])
+		along = int(along_keys[0]) - int(along_keys[1])
+	if along != 0 and _arm.is_holding():
+		_sim.set_observed_feature(-1)
+	_arm.ride(round_way, along, up, _crew.view().basis)
+	_arm.follow(_locked_on_z())
+
+
+## Where along the Bore (Habitat frame, z) the feature locked on to is, or NAN
+## for none in the Column.
+func _locked_on_z() -> float:
+	var locked := _sim.observed_feature()
+	for feature in _sim.features_in_column():
+		if feature.id == locked:
+			return column_z(_sim.distance() - feature.at)
+	return NAN
+
+
 ## Every key goes through the key map: a press runs `_key_<action>(index)` of
 ## the first binding that applies where the crew stands, so what each screen
 ## shows is what the key does. A key held down repeats, as the keyboard
@@ -385,19 +458,35 @@ static func _minus_plus(index: int) -> float:
 	return -1.0 if index == 0 else 1.0
 
 
-func _key_capture_mouse(_index: int) -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+## Click: the first captures the mouse to look; once it looks, a click from
+## the Arm on a feature in the Column locks on to it (lock_on_under_dot()).
+func _key_click(_index: int) -> void:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
+	lock_on_under_dot()
 
 
 func _key_release_mouse(_index: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## Space: call the Arm or let go; letting go lets go of a feature locked on
+## to, which the crew can no longer ride along with.
 func _key_arm(_index: int) -> void:
+	if _arm.is_holding():
+		_sim.set_observed_feature(-1)
 	_arm.press()
 
 
+## A or D, carried: on to the next Station that side, leaving any feature
+## locked on to. Facing the Column, they ride the Arm round it instead
+## (_ride_the_arm()).
 func _key_next_station(index: int) -> void:
+	if _arm.is_holding() and _facing_column() and not _arm.seating():
+		return
+	if _arm.riding():
+		_sim.set_observed_feature(-1)
 	_arm.shift(roundi(_minus_plus(index)))
 
 
@@ -597,9 +686,44 @@ func _key_plot_glide_step(index: int) -> void:
 	_sim.plot_glide(maxf(_sim.glide_plotted() + _minus_plus(index) * GLIDE_STEP_M, 0.0))
 
 
-## Navigation: a Glide of all the scan shows along the Course.
+## Navigation: a Glide of all the scan shows along the Course (or all the
+## heat allows), or with one plotted, none: a second press undoes the first
+## (finding 13).
 func _key_plot_glide_all(_index: int) -> void:
-	_sim.plot_glide(_sim.glide_reach())
+	_sim.plot_glide(0.0 if _sim.glide_plotted() > 0.0 else glide_plot_all(_sim))
+
+
+## The Glide M plots: as far as the scan shows the way along the Course,
+## held to the reach the Head's heat allows; with no Boundary on the line to
+## show the way to, all the heat allows.
+static func glide_plot_all(sim: DiveSimulation) -> float:
+	var shows := sim.glide_scan_shows()
+	return minf(shows, sim.glide_reach()) if shows > 0.0 else sim.glide_reach()
+
+
+## What a refused Glide's reason (DiveSimulation.glide_refusal()) says on the
+## Stations' screens, in words that name the real reason.
+static func glide_refusal_words(refusal: StringName) -> String:
+	match refusal:
+		&"dive_over":
+			return "the dive is over"
+		&"stranded":
+			return "stranded"
+		&"plasma_lost":
+			return "the plasma is lost"
+		&"gliding":
+			return "a Glide runs"
+		&"not_plotted":
+			return "none plotted"
+		&"quiet_ship":
+			return "Quiet Ship is on"
+		&"off_the_course":
+			return "not straight on the Course"
+		&"head_too_hot":
+			return "the Head is at its heat limit: let it cool"
+		&"near_the_surface":
+			return "too near the surface to climb"
+	return String(refusal).replace("_", " ")
 
 
 ## Drive: start the plotted Glide, or drop out of the running one.
@@ -667,8 +791,11 @@ func _key_end_override(_index: int) -> void:
 	_sim.end_override()
 
 
-func _key_observe(_index: int) -> void:
-	_observe_next_feature()
+## Bore Station: the Drive halt, to stop and look. The Drive's throttle is
+## the simulation's now, so the Habitat's copy follows it.
+func _key_drive_halt(_index: int) -> void:
+	_sim.halt_drive()
+	_power_setting = _sim.power()
 
 
 func _key_upload_priority(_index: int) -> void:
@@ -765,6 +892,8 @@ func _physics_process(delta: float) -> void:
 	# whether its Station steadies itself.
 	for station in _in_use:
 		_sim.set_attended(_sim_names[station], _at(station))
+	# Where along the Column the crew are, for observing what they locked on to.
+	_sim.set_crew_behind_head(behind_head_at(_crew.eye().origin.z))
 	_holding_self_destruct = _holding_self_destruct and KeyMap.held(&"self_destruct")[0]
 	_sim.hold_self_destruct(_holding_self_destruct and _at(_thermal))
 	_sim.advance(delta)
@@ -781,6 +910,7 @@ func _physics_process(delta: float) -> void:
 			&"self_destruct_started": _on_self_destruct_started(event)
 			&"self_destruct_cancelled": _on_self_destruct_cancelled(event)
 			&"autopilot_off": _on_autopilot_off(event)
+			&"power_stepped": _power_steps.play_step(event)
 	_fade_notice(delta)
 	_show_calls()
 	_place_ring()
@@ -790,9 +920,11 @@ func _physics_process(delta: float) -> void:
 		station.follow_up(up, delta)
 	_cockpit.follow_up(up, delta)
 	_arm.set_seat(_cockpit.pose())
+	_ride_the_arm(up)
 	_arm.step(delta, _crew.eye(), _station_poses())
 	if _arm.is_holding():
-		var settle := 0.0 if _arm.arrived() else 1.0 - exp(-delta * LOOK_SETTLE_RATE)
+		# Riding, the look is the crew's own, on the Column.
+		var settle := 0.0 if _arm.arrived() or _arm.riding() else 1.0 - exp(-delta * LOOK_SETTLE_RATE)
 		var look := Cockpit.LOOK if _arm.seating() else GimballedStation.pose_look()
 		_crew.hold(_arm.held_eye(), look, settle)
 	else:
@@ -866,9 +998,14 @@ func _station_poses() -> Array[Transform3D]:
 
 
 ## Whether the crew member can work this Station: seated at it by the Arm, or
-## standing within reach of it. In the Cockpit, the Drive and only the Drive;
+## standing within reach of it; riding the Arm along the Bore, the Bore
+## Station. In the Cockpit, the Drive and only the Drive;
 ## on the way into it or out, none.
 func _at(station: GimballedStation) -> bool:
+	# Riding along the Bore facing the Column, the crew work the Bore Station
+	# (#179): the Drive halt is to hand wherever they look from.
+	if _arm.riding():
+		return station == _bore_station
 	if _arm.seating():
 		return _arm.in_seat() and _in_use[_arm.station()] == station
 	if _arm.is_holding() and _arm.arrived() and _arm.station() >= 0 \
@@ -949,23 +1086,30 @@ static func _glide_drive_line(sim: DiveSimulation) -> Array:
 	if refusal.is_empty():
 		return ["Glide %d m plotted  %s glide" % [roundi(sim.glide_plotted()), KeyMap.label(&"glide")],
 				StationTheme.SELECTED]
-	return ["Glide %d m plotted: %s" % [roundi(sim.glide_plotted()), String(refusal).replace("_", " ")],
+	return ["Glide %d m plotted: %s" % [roundi(sim.glide_plotted()), glide_refusal_words(refusal)],
 			StationTheme.LEGEND]
 
 
-## Navigation's line for the Glide: the one plotted against what the scan
-## shows along the Course, or the range left while one runs.
+## Navigation's line for the Glide: the one plotted against the reach the
+## Head's heat allows and how far the scan shows the way along the Course,
+## or the range left while one runs, or why none can be plotted.
 static func _glide_plot_line(sim: DiveSimulation) -> Array:
 	if sim.gliding():
 		return ["GLIDING  %d m left" % roundi(sim.glide_range_left()), StationTheme.ENGAGED]
-	var shows := roundi(sim.glide_reach())
-	if shows <= 0:
-		return ["Glide: the scan shows no rock ahead to glide", StationTheme.LEGEND]
+	if sim.glide_reach() <= 0.0:
+		var why := &"head_too_hot" if sim.head_heat() >= 1.0 else &"near_the_surface"
+		return ["Glide: %s" % glide_refusal_words(why), StationTheme.LEGEND]
+	var reach := "heat %s  scan %s" % [glide_metres(sim.glide_reach()), glide_metres(sim.glide_scan_shows())]
 	if sim.glide_plotted() <= 0.0:
-		return ["Glide: none plotted, scan shows %d m  %s plot %s all" % [shows,
-				KeyMap.label(&"plot_glide_step"), KeyMap.label(&"plot_glide_all")], StationTheme.LEGEND]
-	return ["Glide %d m plotted of %d m shown  %s" % [roundi(sim.glide_plotted()), shows,
-			KeyMap.label(&"plot_glide_step")], StationTheme.SELECTED]
+		return ["Glide: none plotted  %s  %s %s" % [reach, KeyMap.label(&"plot_glide_step"),
+				KeyMap.label(&"plot_glide_all")], StationTheme.LEGEND]
+	var past := "  PAST SCAN" if sim.glide_plotted() > sim.glide_scan_shows() else ""
+	return ["Glide %d m plotted  %s%s" % [roundi(sim.glide_plotted()), reach, past], StationTheme.SELECTED]
+
+
+## A Glide's length as Navigation writes it: metres, or kilometres from one.
+static func glide_metres(metres: float) -> String:
+	return "%d m" % roundi(metres) if metres < 1000.0 else "%.1f km" % (metres / 1000.0)
 
 
 ## The Course as every screen that writes it does: what the crew has
@@ -1317,19 +1461,6 @@ static func _bar(requested: float, drawn: float) -> String:
 	return "[%s%s%s]" % ["#".repeat(got), "-".repeat(asked - got), ".".repeat(maxi(0, 10 - asked))]
 
 
-## Stand-in Bore Station control until it has its own: observe the next
-## feature in the Column not yet recorded, nearest the Tail first, cycling.
-func _observe_next_feature() -> void:
-	var candidates := _sim.features_in_column().filter(
-			func(f: ColumnFeature) -> bool: return not f.is_recorded())
-	if candidates.is_empty():
-		_sim.set_observed_feature(-1)
-		return
-	var ids := candidates.map(func(f: ColumnFeature) -> int: return f.id)
-	var current := ids.find(_sim.observed_feature())
-	_sim.set_observed_feature(ids[(current + 1) % ids.size()])
-
-
 ## Bore Station: which waiting survey data goes up the link first, cycling
 ## through UPLOAD_PRIORITIES.
 func _cycle_upload_priority() -> void:
@@ -1359,22 +1490,24 @@ func _bore_instrument() -> Control:
 
 
 ## The Bore Station's status lines: what the survey is worth, the tunnel about
-## to seal, and each feature in the Column, the observed one marked as the
-## crew's choice and a recorded one as done.
+## to seal, and each feature in the Column, the one locked on to marked as the
+## crew's choice (out of reach once they are not alongside it) and a recorded
+## one as done.
 func _bore_reading() -> Array:
 	var in_column := _sim.features_in_column()
 	var lines := []
 	lines.append("Survey value %d" % roundi(_sim.survey_value()))
 	if _sim.gliding() or _sim.column_absent(behind_head_at(_bore_station.position.z)):
 		lines.append(["No Column in the Bore: melted by the Glide", StationTheme.CAUTION])
-	if _sim.call_reason(DiveSimulation.STATION_BORE) == &"tunnel_about_to_seal":
-		lines.append(["TUNNEL SEALS when the Tail leaves this rock", StationTheme.CAUTION])
+	lines.append_array(TunnelPanel.seal_warning(_sim))
 	var observed := _sim.observed_feature()
 	var found_observed := false
 	for feature in in_column:
 		var where := _sim.distance() - feature.at
 		var state := "RECORDED" if feature.is_recorded() else "%d%%" % roundi(100.0 * feature.recorded)
 		var marker := ">" if feature.id == observed else " "
+		if feature.id == observed and not feature.is_recorded() and not _sim.observing_alongside():
+			state += " OUT OF REACH"
 		if feature.id == observed:
 			found_observed = true
 		# A target names itself as the Orders do, now it is identified by kind.
@@ -1387,7 +1520,7 @@ func _bore_reading() -> Array:
 	if in_column.is_empty():
 		lines.append(["No features in the Column", StationTheme.LEGEND])
 	elif not found_observed:
-		lines.append(["%s observe a feature" % KeyMap.label(&"observe"), StationTheme.LEGEND])
+		lines.append(["%s a feature from the Arm: lock on, ride along" % KeyMap.label(&"click"), StationTheme.LEGEND])
 	return lines
 
 
@@ -1569,16 +1702,16 @@ func _build_room() -> void:
 	while lamp_z < LENGTH / 2.0:
 		var light := OmniLight3D.new()
 		light.omni_range = 8.0
-		light.light_energy = 1.2
 		light.position = Vector3(0, 0, lamp_z)
 		add_child(light)
+		_room_lights.add_lamp(light)
 		lamp_z += LAMP_SPACING
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color.BLACK
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.5, 0.55, 0.6)
-	environment.ambient_light_energy = 0.6
+	_room_lights.set_environment(environment)
 	# Glow only while a Glide's melt is lit (BoreMelt): it blooms only what is
 	# brighter than the screens' white, which only the melt is.
 	environment.glow_hdr_threshold = 1.1

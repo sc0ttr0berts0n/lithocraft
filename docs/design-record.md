@@ -6,8 +6,7 @@ Vocabulary follows `GLOSSARY.md`.
 The first playable slice is specified separately in GitHub issue #1 (Spec: First dive), with its tickets as sub-issues; this document is wider than that spec and is the place to look for anything the spec left out.
 
 Sections are in the order they were decided.
-Where two disagree, the later one wins; a bullet that has been overtaken ends with a note in italics naming what replaced it.
-Add that note whenever a new decision overtakes an old one.
+Where two disagree, the later one wins; a bullet that has been overtaken ends with a note in italics naming what replaced it, added whenever a new decision overtakes an old one.
 
 This file is the index: read it, then only the files for the question in hand.
 The files are numbered in the order their sections were decided; each line gives the sections a file holds and when to read it.
@@ -48,6 +47,7 @@ The files are numbered in the order their sections were decided; each line gives
 - [design/26-station-panels.md](design/26-station-panels.md): The other Stations' panels, grilled by round against the Reactor's prototype. Read for which Stations get panel pairs, the prototype's shape, where power priorities live, and each Station's panels as decided.
 - [design/27-wave-1-as-built.md](design/27-wave-1-as-built.md): Wave 1 of spec #168, as built. Read for how the simulation's main class was split into subsystems (#164) and why, the small fixes from the first full dive (#173: repeating tuning keys, words off the scan's data, the surface on Navigation, the Column on whole pixels, the tunnel panel's axes, mouse sensitivity), and what awaits the developer.
 - [design/28-wave-2-as-built.md](design/28-wave-2-as-built.md): Wave 2 of spec #168, as built. Read for the dropped size limit on the main class (the developer overturning #164's size test), STANDBY after a Glide from the Crawl (#169), power priorities and the noise floor (#176), steps that name their deeds and the Beam's countdown (#171), the Cockpit and its keys (#180), and what awaits the developer.
+- [design/29-wave-3-as-built.md](design/29-wave-3-as-built.md): Wave 3 of spec #168, as built. Read for the developer's answers to wave 2 (the Drive's priority, roll, the seat, pitch / yaw / roll), the transmission (#178), Quiet Ship's two-second shed and planned low power (#177) and their seam, observing from the Arm (#179), a Glide's reach as its heat and the cooling grade (#172), the Shift's on-time span from the confinement time (#170), and what awaits the developer.
 
 ## Open
 

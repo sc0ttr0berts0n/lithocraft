@@ -259,7 +259,10 @@ static func observing_in(medium_name: StringName) -> Callable:
 
 
 ## Holds on a Shift (a swap: only the crew makes one, the Reactor's autopilot
-## none) with the Head in a Medium of this name.
+## none) judged with the Head in a Medium of this name. A Shift made within
+## the plasma's confinement time before the crossing is judged once the Head
+## is across (&"shift_result"), so it counts for the Medium entered; one made
+## earlier is judged in the Medium it was made in, and counts for none.
 static func shift_in(medium_name: StringName) -> Callable:
 	return on_event(&"shift_result", func(_event: Dictionary, sim: DiveSimulation) -> bool:
 		return sim.medium().name == medium_name)
@@ -320,16 +323,17 @@ static func straight_on_course() -> Callable:
 	return when(func(sim: DiveSimulation) -> bool: return sim.straight_on_course())
 
 
-## Holds while the Glide the scan has shown along the Course would take the
-## Head up past the depth surface control's survey expects the top of the
-## Medium of this name at: the scan shows the way through the rock above it,
-## not only to its Boundary. Read from the scan (glide_reach()) and the
+## Holds while the way the scan shows along the Course would take the Head
+## up past the depth surface control's survey expects the top of the Medium
+## of this name at: the scan shows the way through the rock above it, not
+## only to its Boundary. Read from the scan (glide_scan_shows()) and the
 ## survey's expected rocks, never the layout.
 static func glide_shown_above(medium_name: StringName) -> Callable:
 	return when(func(sim: DiveSimulation) -> bool:
 		for rock in sim.expected_rocks():
 			if rock.name == medium_name:
-				return sim.glide_reach() > 0.0 and sim.depth() - sim.glide_reach() < rock.depth
+				var shows := sim.glide_scan_shows()
+				return shows > 0.0 and sim.depth() - shows < rock.depth
 		return false)
 
 
@@ -445,8 +449,8 @@ static func first_dive() -> Scenario:
 					return event.quiet_ship)).and_also(&"pulse"),
 		Step.new(&"quiet_off", "Quiet Ship off, under way again", DiveSimulation.STATION_NAVIGATION,
 				&"quiet_ship", when(func(sim: DiveSimulation) -> bool: return not sim.quiet_ship())),
-		Step.new(&"observe", "Observe a feature as it passes through the Bore", DiveSimulation.STATION_BORE,
-				&"observe", observing_in(top.name)),
+		Step.new(&"observe", "Observe a feature as it passes through the Bore: click it from the Arm to lock on, and ride along", DiveSimulation.STATION_BORE,
+				&"click", observing_in(top.name)),
 	]
 
 	var first_boundary := Phase.new("The first Boundary", on_event(&"boundary_approaching"))
@@ -462,7 +466,7 @@ static func first_dive() -> Scenario:
 	var sandstone := Phase.new(String(middle.name).capitalize(), settled_in(middle.name))
 	sandstone.steps = [
 		Step.new(&"observe_sandstone", "Observe a feature in the %s" % middle.name, DiveSimulation.STATION_BORE,
-				&"observe", observing_in(middle.name)),
+				&"click", observing_in(middle.name)),
 		Step.new(&"upload", "Send everything aboard up the link before the %s seals the tunnel" % bottom.name,
 				DiveSimulation.STATION_BORE, &"link", when(func(sim: DiveSimulation) -> bool:
 					return sim.uploading() and not sim.tunnel_sealed() and sim.unsold_survey().is_empty())),
@@ -477,7 +481,7 @@ static func first_dive() -> Scenario:
 	var granite := Phase.new(String(bottom.name).capitalize(), settled_in(bottom.name))
 	granite.steps = [
 		Step.new(&"observe_granite", "Observe a feature in the %s: sealed in, it goes up the link slowly" % bottom.name,
-				DiveSimulation.STATION_BORE, &"observe", observing_in(bottom.name)),
+				DiveSimulation.STATION_BORE, &"click", observing_in(bottom.name)),
 	]
 
 	# Target A, below on the line down: halt, Sweep for it, crawl on into it
@@ -494,7 +498,7 @@ static func first_dive() -> Scenario:
 		Step.new(&"in_column", "Crawl into target A: it passes into the Column", DiveSimulation.STATION_DRIVE,
 				&"", target_in_column(&"A")),
 		Step.new(&"observe_target", "Observe target A as it passes through the Bore", DiveSimulation.STATION_BORE,
-				&"observe", observing_target(&"A")),
+				&"click", observing_target(&"A")),
 		Step.new(&"identified", "Record it in full before it leaves the Bore", DiveSimulation.STATION_BORE,
 				&"", target_identified(&"A")),
 	]
@@ -589,7 +593,8 @@ static func first_dive() -> Scenario:
 		Message.new(("Come home by a Glide: the Head melts the whole face and the vessel runs fast and straight, "
 				+ "and crosses Boundaries with no Shift. It costs: no Column, so nothing surveyed or seen; "
 				+ "deaf to every pulse; the Reactor's whole output; and off its line it wears the Head and hull. "
-				+ "It runs only as far as your scan has shown, and ends halted with the Head at idle: "
+				+ "It runs as far as the Head's heat allows; past what your scan has shown, standby's guess of the rock "
+				+ "it stops in is unsure. It ends halted with the Head at idle: "
 				+ "tune standby for the rock round you and Shift to spin it up."),
 				target_identified(&"A")),
 		# One for each turn for home: the same turn until the climb is given
@@ -636,7 +641,7 @@ static func glide_drill() -> Scenario:
 	var plot := Phase.new("Plot and glide")
 	plot.steps = [
 		Step.new(&"read_orders", "Read the orders", &"", &"toggle_checklist", on_event(&"orders_read")),
-		Step.new(&"quiet_scan", "Pulse at Quiet Ship: a Glide runs only as far as the scan has shown",
+		Step.new(&"quiet_scan", "Pulse at Quiet Ship: the scan shows the rock the Glide will stop in",
 				DiveSimulation.STATION_NAVIGATION, &"pulse", on_event(&"pulse_sent", func(event: Dictionary, _sim: DiveSimulation) -> bool:
 					return event.quiet_ship)),
 		Step.new(&"plot_glide", "Plot a Glide of %d m down the Course: each press lengthens it" % _GLIDE_DRILL_PLOT_M,
@@ -761,7 +766,7 @@ static func prospecting_drill() -> Scenario:
 		Step.new(&"in_column", "Crawl into target A: it passes into the Column", DiveSimulation.STATION_DRIVE,
 				&"", target_in_column(&"A")),
 		Step.new(&"observe_target", "Observe target A as it passes through the Bore", DiveSimulation.STATION_BORE,
-				&"observe", observing_target(&"A")),
+				&"click", observing_target(&"A")),
 		Step.new(&"identified", "Record it in full: slow, or stop, to give the Bore Station time", DiveSimulation.STATION_BORE,
 				&"", target_identified(&"A")),
 	]
