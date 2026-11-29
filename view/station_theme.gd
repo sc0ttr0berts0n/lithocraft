@@ -19,8 +19,9 @@
 ##
 ## Beside the six there are only the screen's own neutrals, which say
 ## nothing: its background, the grey of a legend (a title, a unit, a scale)
-## and the darker grey of a rule or an unlit lamp; and two backdrops for a
-## picture of the world (toward the surface, toward the rock).
+## and the darker grey of a rule or an unlit lamp; two backdrops for a
+## picture of the world (toward the surface, toward the rock); and the
+## density palette's chips, a picture of the rock (DENSITY_COLOURS).
 ##
 ## This is the only script that writes a Station screen's colours
 ## (station_theme_test.gd fails any other that does). A screen built of
@@ -57,6 +58,13 @@ const PROJECTED_PATH_COLOUR := SELECTED_COLOUR
 ## Backdrops of a picture of the world: toward the surface, toward the rock.
 const SURFACEWARD_COLOUR := Color("1d3a55")
 const ROCKWARD_COLOUR := Color("4a3220")
+## The density palette (#175, DensityPalette): a picture of the rock, as
+## ColumnLook's colours are, not a meaning; one chip for each band of density
+## from the loosest to the densest, a pool test strip's run from dull earth
+## through rose and mauve to pale lilac, lighter as denser. Every chip is
+## muted, so none reads as a caution, a warning or anything the crew selected.
+const DENSITY_COLOURS: Array[Color] = [Color("5e5240"), Color("9a8558"), Color("8c6a50"),
+		Color("9a5f66"), Color("7f5a7e"), Color("6a5f9c"), Color("8a86c0"), Color("b6a8da")]
 
 ## Text sizes on a Station screen, in its own pixels (StationScreen.SIZE).
 const FONT_SIZE := 26
@@ -102,7 +110,8 @@ static func faded(of: Color, alpha: float) -> Color:
 ## Whether a colour is one of the Theme's, at any alpha.
 static func has(candidate: Color) -> bool:
 	for own: Color in [NOW_COLOUR, SELECTED_COLOUR, ENGAGED_COLOUR, CAUTION_COLOUR, WARNING_COLOUR,
-			PLANNED_COLOUR, SCREEN_COLOUR, LEGEND_COLOUR, RULE_COLOUR, SURFACEWARD_COLOUR, ROCKWARD_COLOUR]:
+			PLANNED_COLOUR, SCREEN_COLOUR, LEGEND_COLOUR, RULE_COLOUR, SURFACEWARD_COLOUR, ROCKWARD_COLOUR] \
+			+ DENSITY_COLOURS:
 		if is_equal_approx(own.r, candidate.r) and is_equal_approx(own.g, candidate.g) \
 				and is_equal_approx(own.b, candidate.b):
 			return true

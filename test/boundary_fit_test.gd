@@ -253,3 +253,71 @@ func test_the_rock_beyond_is_read_from_the_side_the_line_comes_from() -> void:
 	assert_float(patch.beyond(Vector3(0.0, -100.0, 0.0))).is_less(0.0)
 	# No Boundary ahead: nothing to say of the rock beyond.
 	assert_bool(is_nan(BoundaryFit.ahead(patches, Vector3.ZERO, Vector3.UP).z)).is_true()
+
+
+# --- The rock's density, as the echoes' times say (#175) ------------------------
+
+## These points, each carrying this speed of the rock its sound came through
+## (ScanPoint.interval_speed), out by this share, and from above or below.
+static func _timed(points: Array[ScanPoint], speed: float, error: float, from_above: bool,
+		contrast := NAN) -> Array[ScanPoint]:
+	for point in points:
+		point.interval_speed = speed
+		point.interval_error = error
+		point.from_above = from_above
+		point.contrast = contrast
+	return points
+
+
+func test_a_patch_reads_the_density_of_the_rock_its_sound_came_through() -> void:
+	var slow := BoundaryFit.fit(_timed(_sheet(-50.0, 12.0), 1500.0, 0.05, true))
+	var fast := BoundaryFit.fit(_timed(_sheet(-50.0, 12.0), 4500.0, 0.05, true))
+
+	for patch in slow:
+		assert_bool(patch.sounded_above).is_true()
+		assert_bool(patch.sounded_below).is_false()
+		# Faster rock is denser rock.
+		assert_float(patch.density_above).is_less(fast[0].density_above)
+		assert_float(patch.density_above).is_equal_approx(RockSound.density_of(1500.0), 1e-3)
+		# Nothing says what is under it.
+		assert_bool(is_nan(patch.density_below)).is_true()
+
+
+func test_the_rock_beyond_a_patch_is_worked_out_from_its_contrast_and_less_surely() -> void:
+	var into_harder := BoundaryFit.fit(_timed(_sheet(-50.0, 12.0), 2000.0, 0.05, true, 0.4))
+	var into_softer := BoundaryFit.fit(_timed(_sheet(-50.0, 12.0), 2000.0, 0.05, true, -0.4))
+
+	for patch in into_harder:
+		assert_bool(patch.sounded_below).is_false()
+		assert_float(patch.density_below).is_greater(patch.density_above)
+		assert_float(patch.density_spread_below).is_greater(patch.density_spread_above)
+	for patch in into_softer:
+		assert_float(patch.density_below).is_less(patch.density_above)
+
+
+func test_surer_points_give_a_narrower_density_and_more_of_them_narrower_still() -> void:
+	var noisy := BoundaryFit.fit(_timed(_sheet(-50.0, 12.0, 4.0), 3000.0, 0.2, true))
+	var clean := BoundaryFit.fit(_timed(_sheet(-50.0, 12.0, 4.0), 3000.0, 0.02, true))
+	var many := BoundaryFit.fit(_timed(_sheet(-50.0, 12.0, 2.0), 3000.0, 0.2, true))
+
+	assert_float(clean[0].density_spread_above).is_less(noisy[0].density_spread_above)
+	assert_float(many[0].density_spread_above).is_less(noisy[0].density_spread_above)
+
+
+func test_the_density_between_two_surfaces_is_the_layer_s_whichever_side_says() -> void:
+	# The upper surface heard from above, its rock below worked out; the
+	# lower heard from above too, its sound having come through the layer.
+	var upper := _timed(_sheet(-40.0, 12.0), 1200.0, 0.05, true, 0.5)
+	var lower := _timed(_sheet(-80.0, 12.0), 4000.0, 0.05, true)
+	var patches := BoundaryFit.fit(upper + lower)
+
+	var within := BoundaryFit.density_at(patches, Vector3(0.0, -60.0, 0.0))
+	var over := BoundaryFit.density_at(patches, Vector3(0.0, -20.0, 0.0))
+	assert_float(within.x).is_greater(over.x)
+	# Sounded, the layer's own speed outweighs the guess across the surface
+	# (the upper's contrast says rather less than the layer's own sound).
+	var guessed := RockSound.density_beyond(RockSound.density_of(1200.0), 0.5)
+	assert_float(absf(within.x - RockSound.density_of(4000.0))).is_less(absf(within.x - guessed))
+	assert_float(within.z).is_greater(0.0)
+	# Off the patches' ground, the scan says nothing.
+	assert_bool(is_nan(BoundaryFit.density_at(patches, Vector3(500.0, -60.0, 0.0)).x)).is_true()

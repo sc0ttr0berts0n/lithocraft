@@ -27,6 +27,28 @@ var returned_at: float
 ## rock below is harder and denser; negative: softer and more porous. NAN
 ## when none of its points says. beyond() reads it from one side.
 var contrast := NAN
+## The scan's estimate of the density of the rock just above and just below
+## the surface, g/cm3 (#175): from the speed of sound through it, worked out
+## from its points' echo times (ScanPoint.interval_speed), by Gardner's rule
+## (RockSound.density_of()), their mean weighted by confidence. A side no
+## point's sound came through is worked out instead from the other side and
+## the contrast (RockSound.density_beyond()), and is not `sounded`. NAN for a
+## side neither gives.
+var density_above := NAN
+var density_below := NAN
+## How far each side's estimate may be out, g/cm3 (one standard deviation):
+## narrower the more and the surer the points that sounded it.
+var density_spread_above := NAN
+var density_spread_below := NAN
+## Whether sound came through that side to this surface, so its estimate is
+## the rock's own speed, not worked out across the surface.
+var sounded_above := false
+var sounded_below := false
+## How far the next patch of the same cell of ground lies above and below,
+## metres (INF for none): the rock between them is the one layer, so a view
+## colours it from each side halfway.
+var gap_above := INF
+var gap_below := INF
 
 
 func _init(p_centre: Vector3, p_normal: Vector3, p_size: Vector2, p_support: int,
@@ -46,6 +68,20 @@ func _init(p_centre: Vector3, p_normal: Vector3, p_size: Vector2, p_support: int
 func beyond(place: Vector3) -> float:
 	var above := normal.dot(place - centre) >= 0.0
 	return contrast if above else -contrast
+
+
+## The estimate of the rock's density on one side of the surface (`above`
+## or below): Vector2(density g/cm3, spread g/cm3), NAN in both for none.
+func density_on(above: bool) -> Vector2:
+	if above:
+		return Vector2(density_above, density_spread_above)
+	return Vector2(density_below, density_spread_below)
+
+
+## How high the surface lies over this place across the ground (x, z), in
+## the world frame's y: on the fitted plane, however far past the patch.
+func height_at(x: float, z: float) -> float:
+	return centre.y + _rise(Vector2(x - centre.x, z - centre.z))
 
 
 ## The patch's four corners on its surface, in the world frame, going round:

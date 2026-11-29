@@ -4,8 +4,10 @@
 ## path behind (the remembered path, a perfect record), the projected path
 ## ahead (where this turn takes the vessel, solid), the Course (dashed), the
 ## Inferred Boundaries (fitted to the point cloud alone; never the layout)
-## and the Orders' target depth. Drawn in 2D inside this SubViewport
-## so a Station screen can show it as a texture.
+## with the rock between them coloured by the scan's estimate of its density
+## (#175: DensityPalette, the palette the point cloud shares, its key at the
+## top right of the map) and the Orders' target depth. Drawn in 2D inside this
+## SubViewport so a Station screen can show it as a texture.
 ##
 ## Across is distance over the ground along the track, unrolled: the path's
 ## turns in heading are straightened out, as a road's profile is. A
@@ -16,8 +18,8 @@
 ## (TunnelLook, from tunnel_walls()).
 ##
 ## Reads only the simulation: remembered_path(), head_position(), heading(),
-## heading_degrees(), projected_path(), course_direction(), target_depth() and
-## inferred_boundaries().
+## heading_degrees(), projected_path(), course_direction(), target_depth(),
+## inferred_boundaries() and density_ahead() (the key marks its chip).
 class_name MovingMap
 extends SubViewport
 
@@ -42,6 +44,22 @@ const MARGIN_RIGHT := 8.0
 const MARGIN_BOTTOM := 6.0
 const FONT_SIZE := 19
 const DASH_PX := 6.0
+## The rock either side of a patch, coloured by its density (#175): drawn
+## this far up and down from the patch, metres, or halfway to the next patch
+## of its cell, never less than this many pixels deep; this opaque, as sure
+## as the patch, a side not sounded (worked out across the surface) the
+## fainter by DENSITY_UNSOUNDED. The map keeps what was heard, so it does not
+## fade with age.
+const DENSITY_REACH_M := 40.0
+const DENSITY_LEAST_PX := 3.0
+const DENSITY_ALPHA := 0.5
+const DENSITY_LEAST_ALPHA := 0.2
+const DENSITY_UNSOUNDED := 0.6
+## The palette's key at the top right of the map: its share of the map's width,
+## its height in pixels and its font size.
+const KEY_SHARE := 0.55
+const KEY_PX := 34.0
+const KEY_FONT_SIZE := 14
 
 # Its colours are StationTheme's, by the Theme's own names: the sky a
 # backdrop, the surface and the depth scale legends, the target depth and the
@@ -194,6 +212,8 @@ func _draw_map() -> void:
 		_canvas.draw_string(font, Vector2(area.end.x - 200.0, y - 5.0), "target %d m" % roundi(target),
 				HORIZONTAL_ALIGNMENT_RIGHT, 200.0, FONT_SIZE, StationTheme.SELECTED_COLOUR)
 
+	_draw_density(patches, sides, at, scale)
+
 	# Over the target: a Boundary heard at the target depth shows. As sure
 	# as its patch; the map keeps what was heard, so it does not fade.
 	for i in patches.size():
@@ -221,6 +241,44 @@ func _draw_map() -> void:
 	var side := Vector2(-facing.y, facing.x)
 	_canvas.draw_colored_polygon(PackedVector2Array([vessel + facing * 7.0,
 			vessel - facing * 4.0 + side * 4.0, vessel - facing * 4.0 - side * 4.0]), StationTheme.NOW_COLOUR)
+	_draw_key(area)
+
+
+## The rock either side of each patch, in the palette's colour for its
+## density (#175): a band up and down from the patch seen side-on (`sides`,
+## each its ends in metres across and depth), as deep as the rock reaches
+## (DENSITY_REACH_M, or halfway to the next patch of its cell). `at` takes
+## metres across and depth to the map's pixels; `scale` is pixels a metre.
+func _draw_density(patches: Array[BoundaryPatch], sides: Array[PackedVector2Array], at: Callable,
+		scale: float) -> void:
+	for i in patches.size():
+		var patch := patches[i]
+		var from: Vector2 = at.call(sides[i][0].x, sides[i][0].y)
+		var to: Vector2 = at.call(sides[i][1].x, sides[i][1].y)
+		to.x = maxf(to.x, from.x + 2.0)
+		for above: bool in [true, false]:
+			var estimate := patch.density_on(above)
+			if is_nan(estimate.x):
+				continue
+			var gap := patch.gap_above if above else patch.gap_below
+			var reach := maxf((DENSITY_REACH_M if is_inf(gap) else gap * 0.5) * scale, DENSITY_LEAST_PX)
+			var shift := Vector2(0.0, -reach if above else reach)
+			var sounded := patch.sounded_above if above else patch.sounded_below
+			var alpha := DENSITY_ALPHA * maxf(patch.confidence, DENSITY_LEAST_ALPHA) \
+					* (1.0 if sounded else DENSITY_UNSOUNDED)
+			_canvas.draw_colored_polygon(PackedVector2Array([from, to, to + shift, from + shift]),
+					DensityPalette.colour(estimate.x, alpha))
+
+
+## The density palette's key (DensityPalette.draw_strip()) at the top right
+## of the map, just under the surface, on a backdrop, the chip of the rock
+## beyond the Boundary ahead (density_ahead()) outlined: clear of the target
+## depth's line and words, which lie deeper.
+func _draw_key(area: Rect2) -> void:
+	var wide := area.size.x * KEY_SHARE
+	var key := Rect2(area.end.x - wide - 4.0, area.position.y + 6.0, wide, KEY_PX)
+	_canvas.draw_rect(key.grow(3.0), StationTheme.faded(StationTheme.SCREEN_COLOUR, 0.8))
+	DensityPalette.draw_strip(_canvas, key, KEY_FONT_SIZE, sim.density_ahead().x)
 
 
 ## The path behind as the tunnel it left (TunnelLook): glass, rough or

@@ -347,11 +347,18 @@ const _LEAVING := -2
 ## the rock below against the rock above. Every tool that sounds the rock
 ## casts its rays here; a body that is not a Boundary (a target) returns its
 ## echoes here too, with a contrast of its own.
+## Each echo also carries how long it took, there and back (seconds), and the
+## root-mean-square speed of its sound on the way (m/s, weighted by time in
+## each Medium, RockSound.speed_of()): what an array's moveout tells of the
+## rock it passed through (#175), from which the scan side works out each
+## layer's speed (RockSound.dix()). [.., time, rms speed] follow the five.
 func echoes_along(origin: Vector3, direction: Vector3, gain: float, reach: float) -> Array:
 	var echoes := []
 	var faded := 0.0
 	var passed := 1.0
 	var travelled := 0.0
+	var time := 0.0
+	var squared := 0.0
 	var here := medium_at_point(origin)
 	for met in _reflectors_along(origin, origin + direction * reach):
 		var r: float = met[0]
@@ -359,6 +366,10 @@ func echoes_along(origin: Vector3, direction: Vector3, gain: float, reach: float
 			continue
 		var before: Medium = met[2] if met[2] != null else here
 		faded += Echoes.fading(r - travelled, before.sound_carrying)
+		var speed := RockSound.speed_of(before)
+		var taken := 2.0 * (r - travelled) / speed
+		time += taken
+		squared += speed * speed * taken
 		travelled = r
 		var strength := Echoes.strength(gain, faded)
 		if strength <= 0.0:
@@ -380,7 +391,7 @@ func echoes_along(origin: Vector3, direction: Vector3, gain: float, reach: float
 		var reflected := absf(contrast)
 		if reflected <= 0.0:
 			continue  # Rock that sounds the same either side returns no echo.
-		echoes.append([r, passed * reflected * strength, contrast, seed, below])
+		echoes.append([r, passed * reflected * strength, contrast, seed, below, time, sqrt(squared / time)])
 		passed *= 1.0 - reflected * reflected
 	return echoes
 

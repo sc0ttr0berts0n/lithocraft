@@ -66,6 +66,13 @@ const _SURVEY_GIVES_WAY_DEPTH_M := 25.0
 const _SURVEY_GIVES_WAY_AT := 0.5
 ## Fixed seed, so a layout's survey is the same every dive.
 const _SURVEY_SEED := 47
+## How far an echo's speed (ScanPoint.rms_speed) may be out with next to no
+## confidence, as a share of it (one standard deviation), falling to nothing
+## for a certain echo. Real basis: a moveout's speed is read from the echo's
+## arrival across the array, which noise smears. Tuned for play (ADR 0001).
+const _RMS_SPEED_ERROR := 0.12
+## Fixed seed for the errors in echoes' speeds, drawn apart from _random.
+const _SPEED_SEED := 29
 ## How far out the survey's place of a target may be, as a share of the
 ## target's depth: half-extents of the Orders' fuzzy place across the ground
 ## and in depth, the true middle somewhere within half of each. Real basis: a
@@ -111,6 +118,7 @@ var _regions_at_revision := -1
 ## Fixed seed, so a dive's scan is the same every run. The Beam's rays draw on
 ## it too (random()).
 var _random := RandomNumberGenerator.new()
+var _speed_random := RandomNumberGenerator.new()
 ## Whether a pulse is waiting to be sent on the next step, and whether it was
 ## the Beam's own (its switch), not the crew's; how many pulses were sent.
 var _pulse_pending := false
@@ -124,6 +132,7 @@ var _sweep_heard: Array[ScanPoint] = []
 
 func _init() -> void:
 	_random.seed = 13
+	_speed_random.seed = _SPEED_SEED
 
 
 ## The scan's random numbers, which the Beam's rays draw on.
@@ -163,10 +172,13 @@ func take_pulse(origin: Vector3, rays: Array, echoes_along: Callable, supplied: 
 		dive_time: float) -> void:
 	var replaced := {}
 	for direction: Vector3 in rays:
+		var before: ScanPoint = null
 		for echo: Array in echoes_along.call(origin, direction):
-			var point := hear(echo, origin + direction * echo[0], _pulses_sent, supplied, noise, dive_time)
+			var point := hear(echo, origin + direction * echo[0], _pulses_sent, supplied, noise, dive_time,
+					before)
 			if point != null:
 				_add_point(point, replaced)
+				before = point
 	_pulses_sent += 1
 	_take_in(replaced)
 
@@ -189,10 +201,14 @@ func begin_sweep() -> void:
 ## An echo of the running Sweep, placed at `place`, joins its next batch if
 ## heard. Its points share one sounding's number, -2 for the dive's first
 ## Sweep and counting down (the survey's is -1), so none replaces another.
-func hear_sweep(echo: Array, place: Vector3, supplied: float, noise: float, dive_time: float) -> void:
-	var point := hear(echo, place, -1 - _sweeps_begun, supplied, noise, dive_time)
+## `before` is the point the nearer echo of the same ray made, as hear()
+## takes it. The point made, or null when the echo is lost.
+func hear_sweep(echo: Array, place: Vector3, supplied: float, noise: float, dive_time: float,
+		before: ScanPoint = null) -> ScanPoint:
+	var point := hear(echo, place, -1 - _sweeps_begun, supplied, noise, dive_time, before)
 	if point != null:
 		_sweep_heard.append(point)
+	return point
 
 
 ## Hands the Sweep's points heard since its last batch into the cloud. True
@@ -215,9 +231,13 @@ func hand_in_sweep() -> bool:
 ## pulse module hears it): weak echoes are often missed and stray. It carries
 ## the contrast across the Boundary as heard at that confidence
 ## (Echoes.contrast_heard()), turned to the rock below against the rock above
-## (ScanPoint.contrast).
+## (ScanPoint.contrast). It carries the echo's time and the speed of its sound
+## on the way, the speed off the truth by a share that grows with its doubt
+## (_RMS_SPEED_ERROR), and from them and `before` (the point the nearer echo
+## heard along the same ray made, null for the first) the speed of the rock
+## between (ScanPoint.interval_speed, RockSound.dix()).
 func hear(echo: Array, place: Vector3, id: int, supplied: float, noise: float,
-		dive_time: float) -> ScanPoint:
+		dive_time: float, before: ScanPoint = null) -> ScanPoint:
 	var metres: float = echo[0]
 	# A starved scanner listens less keenly: its echoes come back weaker.
 	var strength: float = echo[1] * supplied
@@ -227,7 +247,38 @@ func hear(echo: Array, place: Vector3, id: int, supplied: float, noise: float,
 	var stray := Vector3(_random.randfn(), _random.randfn(),
 			_random.randfn()) * (1.0 - confidence) * metres * _SCAN_SCATTER
 	var contrast: float = Echoes.contrast_heard(echo[2], confidence, echo[3]) * echo[4]
-	return ScanPoint.new(place + stray, confidence, metres, id, dive_time, false, contrast)
+	var point := ScanPoint.new(place + stray, confidence, metres, id, dive_time, false, contrast)
+	if echo.size() > 6:
+		_hear_speed(point, echo[5], echo[6], before, echo[4] > 0.0)
+	return point
+
+
+## Gives a point its echo's time and speed as heard (`time`, `rms` the true
+## ones), the speed off by a share that grows with the point's doubt, drawn
+## apart from the scan's other random numbers so which echoes are heard and
+## where is as it was before speeds were heard; and the interval speed from
+## the point `before` it on the ray (RockSound.dix()), through the rock above
+## it when the sound came down onto it (`from_above`).
+func _hear_speed(point: ScanPoint, time: float, rms: float, before: ScanPoint, from_above: bool) -> void:
+	var error := _speed_error(point.confidence)
+	point.echo_time = time
+	point.rms_speed = rms * maxf(1.0 + _speed_random.randfn() * error, 0.1)
+	point.from_above = from_above
+	var near_rms := 0.0
+	var near_time := 0.0
+	var near_error := 0.0
+	if before != null and not is_nan(before.echo_time):
+		near_rms = before.rms_speed
+		near_time = before.echo_time
+		near_error = _speed_error(before.confidence)
+	point.interval_speed = RockSound.dix(near_rms, near_time, point.rms_speed, time)
+	point.interval_error = RockSound.dix_error(near_rms, near_time, point.rms_speed, time,
+			near_error, error)
+
+
+## How far an echo of this confidence's speed may be out, as a share of it.
+static func _speed_error(confidence: float) -> float:
+	return _RMS_SPEED_ERROR * (1.0 - clampf(confidence, 0.0, 1.0))
 
 
 ## The cloud has taken in a sounding's points (_add_point()): sweeps out the

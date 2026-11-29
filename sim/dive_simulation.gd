@@ -168,6 +168,13 @@ const SWEEP_RANGES: Array[float] = Sweep.RANGES
 ## The pieces start_below() moves the Head in, metres: short enough that no
 ## piece crosses two Boundaries. Not tuned for play.
 const _START_PIECE_M := 1.0
+## The density beyond the Boundary ahead (density_ahead()) is read this many
+## metres past it, clear of the scatter about the surface; and worked out
+## again once the Head has moved this far or turned this many degrees, else
+## kept. Not tuned for play: a metre is well inside what the scan resolves.
+const _DENSITY_PAST_M := 3.0
+const _DENSITY_AHEAD_STEP_M := 1.0
+const _DENSITY_AHEAD_TURN_DEG := 1.0
 ## What a new dive keeps; every other variable starts over as a fresh dive.
 ## The world (the layout), what was paid for, and events not yet taken.
 const _KEPT_BETWEEN_DIVES: Array[StringName] = [&"_layout", &"_events",
@@ -244,6 +251,13 @@ var _plasma: Plasma
 ## Navigation's scan: the point cloud, surface control's survey, the Inferred
 ## Boundaries and the targets' regions (sim/scan.gd).
 var _scan := Scan.new()
+## The density beyond the Boundary ahead as last worked out (density_ahead()),
+## and the scan's revision, the Head's place and its direction it was worked
+## out for.
+var _density_ahead := Vector3(NAN, NAN, 0.0)
+var _density_ahead_revision := -1
+var _density_ahead_from := Vector3.ZERO
+var _density_ahead_facing := Vector3.ZERO
 ## Seconds simulated this dive, stranded time included: what a point's age is
 ## counted from.
 var _dive_time := 0.0
@@ -2160,6 +2174,52 @@ func rock_ahead_confidence() -> float:
 	return _look.sighting_confidence()
 
 
+## The scan's estimate of the rock's density at `place` (the world frame, as
+## head_position()), #175: Vector3(density g/cm3, spread g/cm3, how sure the
+## Inferred Boundaries it comes from are), from the points alone, never the
+## layout (BoundaryFit.density_at()). Each layer's sound speed is worked out
+## from its echoes' times (the Dix interval velocity), its density from that
+## speed (Gardner's rule); the rock beyond the furthest Boundary heard from
+## the echo's contrast. Denser rock reads denser, and the estimate sharpens
+## (its spread narrows, its error falls) as the pulses are cleaner. NAN in the
+## first two and 0 where the scan shows nothing. Its cost is a pass over the
+## Inferred Boundaries.
+func density_at(place: Vector3) -> Vector3:
+	return BoundaryFit.density_at(_scan.inferred(), place)
+
+
+## The scan's estimate of the density of the rock beyond the Inferred
+## Boundary ahead along the Head's direction, as density_at() gives it a few
+## metres past that Boundary; NAN in the first two and 0 with no Boundary ahead
+## or nothing said of the rock beyond. Worked out again only when the scan
+## changes or the Head has moved a metre or turned, so a screen may ask it
+## every frame.
+func density_ahead() -> Vector3:
+	var head := head_position()
+	if _density_ahead_revision == _scan.revision() \
+			and head.distance_to(_density_ahead_from) < _DENSITY_AHEAD_STEP_M \
+			and _direction.dot(_density_ahead_facing) > cos(deg_to_rad(_DENSITY_AHEAD_TURN_DEG)):
+		return _density_ahead
+	_density_ahead_revision = _scan.revision()
+	_density_ahead_from = head
+	_density_ahead_facing = _direction
+	var patches := _scan.inferred()
+	var ahead := BoundaryFit.ahead(patches, head, _direction)
+	_density_ahead = Vector3(NAN, NAN, 0.0) if is_inf(ahead.x) \
+			else BoundaryFit.density_at(patches, head + _direction * (ahead.x + _DENSITY_PAST_M))
+	return _density_ahead
+
+
+## The rocks a density could be, likeliest first, as surface knowledge of an
+## Earth desert's ground has them (RockCatalogue.likeliest()): for `density`
+## g/cm3, as sure as `spread` g/cm3, at `depth` metres, each {name, share},
+## the share the chance it is that rock. The scan never names a rock; this
+## orders the names a density allows, so the crew can prospect by colour.
+## Empty for no density. A handful of sums: no state.
+func candidate_rocks(density: float, spread: float, depth: float) -> Array[Dictionary]:
+	return RockCatalogue.likeliest(density, spread, depth)
+
+
 ## The Beam's width, one of BEAM_WIDTHS (BEAM_MIDDLE when a dive starts).
 func beam_width() -> StringName:
 	return _beam.width()
@@ -3932,9 +3992,12 @@ func _listen_to_sweep(dt: float) -> void:
 	var reach := minf(_sweep.running_range(), Echoes.reach(Sweep.gain()))
 	for index in _sweep.due(dt):
 		var direction := _sweep.direction(index, heading())
+		var before: ScanPoint = null
 		for echo in _layout.echoes_along(_position, direction, Sweep.gain(), reach):
-			_scan.hear_sweep(echo, _sweep.where_placed(index, echo[0]), navigation_supplied(),
-					Echoes.heard_noise(_noise.total(), _pulse_module), _dive_time)
+			var heard := _scan.hear_sweep(echo, _sweep.where_placed(index, echo[0]), navigation_supplied(),
+					Echoes.heard_noise(_noise.total(), _pulse_module), _dive_time, before)
+			if heard != null:
+				before = heard
 	if _sweep.hand_in_due():
 		_hand_in_sweep()
 	if _sweep.finished():
