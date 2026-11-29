@@ -1,0 +1,261 @@
+## The survey data aboard, its sending up the link to the surface, and its
+## payment: what is waiting aboard and in what priority it goes up, what has
+## reached the surface and been paid for (across every dive), and what each
+## dive came to once the Lithocraft is home.
+##
+## A stretch (or a record of a feature) is paid for only once all of it is up.
+## Whatever is still aboard when the Lithocraft reaches the surface is sold
+## there; whatever is aboard when the crew dies is lost.
+##
+## How fast the link carries is the tunnel's (Tunnel); it is handed the metres
+## to send each step. It knows nothing of the path or the layout.
+##
+## Owned by the simulation, which answers for it (a subsystem: see
+## docs/conventions/simulation-interface.md). Unlike the others it is kept
+## from dive to dive, since what was paid is kept: begin_dive() starts a dive's
+## part afresh.
+class_name SurveyLink
+extends RefCounted
+
+## Upload priorities: which waiting survey stretch goes up the link next.
+const OLDEST_FIRST := &"oldest_first"
+const NEWEST_FIRST := &"newest_first"
+const MOST_VALUABLE_FIRST := &"most_valuable_first"
+
+## What the link draws while sending, in the units of set_power(). Counted
+## only once the plasma is lost, when it runs on the emergency store. Real
+## basis: a sound source strong enough to carry through rock takes power.
+## Tuned for play (ADR 0001): the store sends a few stretches, or pays for a
+## relight or two, not both.
+const _LINK_DRAW := 0.05
+
+## Survey stretches whose data has reached the surface, in the order they
+## arrived, and what was paid for them all, across every dive.
+var _uploaded: Array[SurveyStretch] = []
+var _paid := 0.0
+## Completed stretches still aboard, oldest first, and the one the link is
+## sending now (null when it must be chosen again).
+var _waiting: Array[SurveyStretch] = []
+var _sending: SurveyStretch = null
+## Stretch -> metres of it that have already reached the surface.
+var _sent := {}
+var _priority := OLDEST_FIRST
+## Whether the link sends the survey aboard up.
+var _uploading := true
+## Where this dive's entries begin in _uploaded, and what had been paid before
+## it began: so the payment on surfacing covers this dive alone.
+var _dive_uploaded_from := 0
+var _paid_before_dive := 0.0
+## What this dive's survey has been paid as it reached the surface up the link.
+var _paid_by_link := 0.0
+
+
+## A new dive: nothing aboard, the link sending oldest first, and this dive's
+## pay counted from here. What was paid and what reached the surface stay.
+func begin_dive() -> void:
+	_waiting = []
+	_sending = null
+	_sent = {}
+	_priority = OLDEST_FIRST
+	_uploading = true
+	_paid_by_link = 0.0
+	_dive_uploaded_from = _uploaded.size()
+	_paid_before_dive = _paid
+
+
+## A completed stretch, or a feature's record, joins the data waiting aboard.
+func keep(stretch: SurveyStretch) -> void:
+	_waiting.append(stretch)
+	_sending = null  # It may now be the one to send first.
+
+
+static func is_priority(priority: StringName) -> bool:
+	return priority in [OLDEST_FIRST, NEWEST_FIRST, MOST_VALUABLE_FIRST]
+
+
+func set_priority(priority: StringName) -> void:
+	_priority = priority
+	_sending = null
+
+
+func set_uploading(on: bool) -> void:
+	_uploading = on
+
+
+## Sends up to `metres` of survey data up the link, a stretch at a time in
+## the chosen priority, and pays for each stretch as the last of it reaches the
+## surface.
+func send(metres: float) -> void:
+	while metres > 0.0:
+		if _sending == null:
+			_sending = _next_to_send()
+			if _sending == null:
+				return  # Nothing waiting aboard.
+		var stretch := _sending
+		var sent: float = _sent.get(stretch, 0.0)
+		var piece := minf(metres, stretch.length - sent)
+		metres -= piece
+		sent += piece
+		if sent >= stretch.length:
+			_sent.erase(stretch)
+			_waiting.erase(stretch)
+			_sending = null
+			_uploaded.append(stretch)
+			_paid += stretch.value()
+			_paid_by_link += stretch.value()
+		else:
+			_sent[stretch] = sent
+
+
+## The waiting stretch the chosen priority sends next, or null if all of the
+## survey is up.
+func _next_to_send() -> SurveyStretch:
+	if _waiting.is_empty():
+		return null
+	match _priority:
+		NEWEST_FIRST:
+			return _waiting.back()
+		MOST_VALUABLE_FIRST:
+			var best: SurveyStretch = _waiting[0]
+			for stretch in _waiting:
+				if stretch.value() > best.value():
+					best = stretch
+			return best
+	return _waiting[0]
+
+
+## Sells everything still aboard at the surface and returns what it was paid.
+func sell_aboard() -> float:
+	var carried := 0.0
+	for stretch in _waiting:
+		carried += stretch.value()
+		_uploaded.append(stretch)
+	_paid += carried
+	_waiting.clear()
+	_sent.clear()
+	_sending = null
+	return carried
+
+
+## Everything still aboard is lost, never having reached the surface.
+func lose_aboard() -> void:
+	_waiting.clear()
+	_sent.clear()
+	_sending = null
+
+
+## What the link draws from the emergency store per second while stranded,
+## sending at `rate`: its draw while it has survey aboard to send, else 0.
+func draw(rate: float) -> float:
+	if _waiting.is_empty() or rate <= 0.0:
+		return 0.0
+	return _LINK_DRAW
+
+
+## The survey data aboard, in the order recorded. A copy.
+func aboard() -> Array[SurveyStretch]:
+	return _waiting.duplicate()
+
+
+func aboard_value() -> float:
+	var total := 0.0
+	for stretch in _waiting:
+		total += stretch.value()
+	return total
+
+
+## How many stretches of Column are aboard, feature records aside.
+func stretches_aboard() -> int:
+	return _waiting.filter(
+			func(s: SurveyStretch) -> bool: return not s.is_feature_record()).size()
+
+
+func uploaded() -> Array[SurveyStretch]:
+	return _uploaded.duplicate()
+
+
+func paid() -> float:
+	return _paid
+
+
+func paid_this_dive() -> float:
+	return _paid - _paid_before_dive
+
+
+func uploading() -> bool:
+	return _uploading
+
+
+func priority() -> StringName:
+	return _priority
+
+
+## What putting right a dive that reached the surface cost, each part billed
+## by Stranding: the hull's wear from heat and the Head's from its Residual,
+## each in proportion to the wear, and a rescue in proportion to its time.
+## `covered` is the part of the bill beyond what the dive earned, which is not
+## charged: a dive's pay never goes below 0 (the game models no debt).
+class Repairs:
+	var hull := 0.0
+	var head := 0.0
+	var rescue := 0.0
+	var covered := 0.0
+
+	func _init(hull_cost: float, head_cost: float, rescue_cost: float) -> void:
+		hull = hull_cost
+		head = head_cost
+		rescue = rescue_cost
+
+	## Everything the repairs cost together.
+	func total() -> float:
+		return hull + head + rescue
+
+
+## Takes what these repairs cost out of what this dive earned, and returns
+## them. It never takes more than the dive earned: the rest is covered, so the
+## dive pays at least 0.
+func pay_for(repairs: Repairs) -> Repairs:
+	var charged := minf(repairs.total(), maxf(paid_this_dive(), 0.0))
+	repairs.covered = repairs.total() - charged
+	_paid -= charged
+	return repairs
+
+
+## The &"paid" event for this dive, which came home as `arrival` (that event):
+## everything it was paid, by link while under way and for the survey
+## `carried_home`, less the `repairs`, and why: how much Column was recorded
+## and how well, what the features were worth, what each Medium paid, and
+## what heat and shuttering cost against pristine records.
+func payment(arrival: Dictionary, carried_home: float, repairs: Repairs) -> Dictionary:
+	var by_medium := {}
+	var stretches := 0
+	var metres := 0.0
+	var quality_metres := 0.0
+	var features := 0
+	var feature_worth := 0.0
+	var targets: Array[StringName] = []
+	var target_worth := 0.0
+	var lost_to_quality := 0.0
+	for i in range(_dive_uploaded_from, _uploaded.size()):
+		var stretch := _uploaded[i]
+		by_medium[stretch.medium_name] = by_medium.get(stretch.medium_name, 0.0) + stretch.value()
+		lost_to_quality += stretch.pristine_value() - stretch.value()
+		if stretch.target != &"":
+			targets.append(stretch.target)
+			target_worth += stretch.feature_worth
+		elif stretch.is_feature_record():
+			features += 1
+			feature_worth += stretch.feature_worth
+		else:
+			stretches += 1
+			metres += stretch.length
+			quality_metres += stretch.quality * stretch.length
+	return {type = &"paid", arrival = arrival, amount = paid_this_dive(),
+			by_link = _paid_by_link, carried_home = carried_home, hull_repair = repairs.hull,
+			head_repair = repairs.head, rescue = repairs.rescue, covered = repairs.covered,
+			stretches = stretches,
+			metres = metres,
+			mean_quality = quality_metres / metres if metres > 0.0 else 0.0,
+			features = features, feature_worth = feature_worth,
+			targets = targets, target_worth = target_worth,
+			lost_to_quality = lost_to_quality, by_medium = by_medium, total_paid = _paid}

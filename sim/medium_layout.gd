@@ -322,3 +322,107 @@ func _narrow(index: int, from: Vector3, to: Vector3, lo: float, hi: float,
 		else:
 			hi = mid
 	return (lo + hi) * 0.5
+
+
+# --- Sounding the rock ----------------------------------------------------------
+# What the layout returns to a tool that sounds it. The scan side never reads
+# these (docs/conventions/scan.md): the simulation casts the rays and hands
+# the scan the echoes alone.
+
+## Where a ray passes into or out of a target's body, in the index place of
+## what it meets (_reflectors_along()), where a Boundary's own index goes.
+const _ENTERING := -1
+const _LEAVING := -2
+
+
+## The echoes one ray from `origin` along `direction` returns, sent at this
+## gain (Echoes.gain_of(): the Beam's or the Sweep's) and listened for out to
+## `reach` metres: [range m, strength, contrast, seed, side] for each time it
+## passes through a Boundary, nearest first, where the ray meets the surface
+## (a wavy one at the depth it has there). Strength falls with the sound lost
+## to each Medium on the way out and back, and with what earlier Boundaries
+## reflected. Contrast is the rock beyond against the rock the ray came
+## through (contrast_between()), seed which Boundary it is (boundary_seed()), and
+## side 1 when beyond is below, -1 when above, which turns the contrast to
+## the rock below against the rock above. Every tool that sounds the rock
+## casts its rays here; a body that is not a Boundary (a target) returns its
+## echoes here too, with a contrast of its own.
+func echoes_along(origin: Vector3, direction: Vector3, gain: float, reach: float) -> Array:
+	var echoes := []
+	var faded := 0.0
+	var passed := 1.0
+	var travelled := 0.0
+	var here := medium_at_point(origin)
+	for met in _reflectors_along(origin, origin + direction * reach):
+		var r: float = met[0]
+		if r <= 0.0:
+			continue
+		var before: Medium = met[2] if met[2] != null else here
+		faded += Echoes.fading(r - travelled, before.sound_carrying)
+		travelled = r
+		var strength := Echoes.strength(gain, faded)
+		if strength <= 0.0:
+			break
+		var contrast: float
+		var seed: int
+		var below: float
+		if met[3] is TargetBody:
+			var body: TargetBody = met[3]
+			contrast = _target_contrast(here, body) * (1.0 if met[1] == _ENTERING else -1.0)
+			seed = hash(body.label)
+			below = 1.0 if direction.y <= 0.0 else -1.0
+		else:
+			var after: Medium = met[3]
+			here = after
+			contrast = contrast_between(before, after)
+			seed = boundary_seed(met[1])
+			below = 1.0 if after == medium_at(boundary_depths()[met[1]] + 1.0) else -1.0
+		var reflected := absf(contrast)
+		if reflected <= 0.0:
+			continue  # Rock that sounds the same either side returns no echo.
+		echoes.append([r, passed * reflected * strength, contrast, seed, below])
+		passed *= 1.0 - reflected * reflected
+	return echoes
+
+
+## Everything the straight ray from `from` to `to` passes through that may
+## reflect, nearest first: each Boundary it meets ([metres, index, Medium
+## before, Medium after], as meets()) and each time it passes in or out of a
+## target's body ([metres, _ENTERING or _LEAVING, null, the TargetBody]).
+func _reflectors_along(from: Vector3, to: Vector3) -> Array:
+	var found := meets(from, to)
+	if _targets.is_empty():
+		return found
+	for body in _targets:
+		for crossing in body.crossings(from, to):
+			found.append([crossing[0], _ENTERING if crossing[1] else _LEAVING, null, body])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return found
+
+
+## The contrast from a target's host Medium into its body, as contrast_between()
+## works it across a Boundary: positive when the body is the stiffer (a
+## breccia in granite is). Coming out of the body the sign turns.
+static func _target_contrast(host: Medium, body: TargetBody) -> float:
+	var z1 := host.hardness * (1.0 - host.porosity)
+	return (body.stiffness - z1) / (body.stiffness + z1)
+
+
+## The contrast in acoustic impedance (density times sound speed) from one
+## Medium into the next, as an echo's polarity gives it: -1 to 1, positive when
+## `to` is the stiffer, less open rock (harder and denser), negative when it is
+## softer and more porous. Its size is the share of sound the Boundary reflects.
+## Stiffer, less open rock is denser and faster, so hardness times solid
+## fraction stands in for impedance.
+static func contrast_between(from: Medium, to: Medium) -> float:
+	var z1 := from.hardness * (1.0 - from.porosity)
+	var z2 := to.hardness * (1.0 - to.porosity)
+	return (z2 - z1) / (z2 + z1)
+
+
+## Which way the scan's errors for a Boundary go, fixed by which Boundary it
+## is (its mean depth), never by where it is met: the seed of STANDBY's guess
+## (the look-ahead) and of the contrast its echoes carry (echoes_along()), so
+## the two err alike and never jitter.
+func boundary_seed(index: int) -> int:
+	return hash(boundary_depths()[index])
