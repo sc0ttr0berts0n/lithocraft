@@ -140,6 +140,50 @@ func test_on_the_forward_scope_a_dive_s_returns_lie_ahead_of_the_vessel() -> voi
 				.is_greater(places.size() * 3 / 4)
 
 
+func test_on_the_forward_scope_the_surface_is_one_line_with_the_sky_beyond_it_at_any_pitch() -> void:
+	# #173 (finding 19): the surface shows on the scope, as on the section.
+	# Diving, it lies behind (down the screen), the sky further down; climbing,
+	# ahead (up the screen); and further from the vessel the deeper it is.
+	for bearing in BEARINGS:
+		for pitch in PITCHES:
+			var ahead := _heading(bearing, pitch)
+			var place := func(offset: Vector3) -> Vector2: return ScanDisplay.scope_place(offset, ahead, bearing)
+			var shallow := ScanDisplay.surface_on_screen(place, Vector3(0.0, -100.0, 0.0), bearing)
+			var deep := ScanDisplay.surface_on_screen(place, Vector3(0.0, -300.0, 0.0), bearing)
+			assert_bool(shallow.is_empty()).is_false()
+			# Every level place on it lands on its line.
+			for way: Vector3 in [_right(bearing), Vector3(1.0, 0.0, 2.0).normalized()]:
+				var on: Vector2 = place.call(Vector3(0.0, 100.0, 0.0) + way * 70.0) - shallow.point
+				assert_float(absf(on.cross(shallow.along))).is_less(0.01)
+			# The sky is the side the world's up is drawn, away from the vessel.
+			assert_float(shallow.sky.dot(-shallow.point)).is_less(0.0)
+			assert_float(_from_line(deep)).is_greater(_from_line(shallow))
+			if pitch > 0.0:
+				assert_float(shallow.sky.y).is_greater(0.0)
+			elif pitch < 0.0:
+				assert_float(shallow.sky.y).is_less(0.0)
+
+
+## How far the vessel's marker (the screen's origin) lies from the surface's line.
+func _from_line(surface: Dictionary) -> float:
+	return absf((surface.point as Vector2).cross(surface.along))
+
+
+func test_near_the_surface_the_scope_names_it() -> void:
+	# A dive just begun: the surface a few metres behind the Head.
+	var sim := DiveSimulation.new(_banded())
+	DiveTestKit.run(sim, 2.0)
+	var display: ScanDisplay = auto_free(ScanDisplay.new())
+	display.size = _game_display_px()
+	display.sim = sim
+	add_child(display)
+	display._process(0.0)
+	var texts := (display.label_boxes().labels as Array).map(func(word: Array) -> String: return word[0])
+
+	assert_float(-sim.head_position().y).is_less(ScanDisplay.SCOPE_RANGES_M[0].x * 0.1)
+	assert_array(texts).contains(["surface"])
+
+
 # --- The plan and section pair ----------------------------------------------
 
 func test_in_the_section_deeper_is_lower_and_ahead_is_to_the_right() -> void:
@@ -479,7 +523,8 @@ func test_a_target_s_region_is_drawn_in_every_view_round_its_middle_and_smaller_
 ## The crowded states the words must keep clear in, each a simulation: a
 ## dive with its pulses in; mid-turn; the narrow Beam aimed with a Sweep
 ## running; the First dive above the granite surface control expects; and
-## the Prospecting drill's target, before and after a pulse.
+## the same with the Boundary there heard; and the Prospecting drill's target,
+## before and after a pulse.
 func _crowded() -> Array[DiveSimulation]:
 	var diving := _diving()
 	_pulse(diving)
@@ -496,12 +541,17 @@ func _crowded() -> Array[DiveSimulation]:
 	assert_bool(aimed.sweep_running()).is_true()
 	var expecting := Scenario.first_dive().start()
 	expecting.start_below(400.0)
+	# The play test's own state (#173, finding 11): surface control's rock
+	# names over a scan that has heard the Boundary they lie under.
+	var expecting_heard := Scenario.first_dive().start()
+	expecting_heard.start_below(400.0)
+	DiveTestKit.quiet_scan(expecting_heard)
 	var target := Scenario.prospecting_drill().start()
 	target.read_orders()
 	var prospected := Scenario.prospecting_drill().start()
 	prospected.read_orders()
 	_pulse(prospected)
-	return [diving, turning, aimed, expecting, target, prospected]
+	return [diving, turning, aimed, expecting, expecting_heard, target, prospected]
 
 
 ## Every word laid out on a display this big reading `sim`, in each view:
@@ -564,3 +614,48 @@ func test_no_word_on_the_scan_display_overlaps_another_a_marker_or_the_scan_in_a
 					for pane: Rect2 in laid.panes:
 						assert_bool(tool.intersects(pane)) \
 								.override_failure_message("a tool's label over the scan in %s" % where).is_false()
+
+
+func test_no_word_lies_over_the_scan_s_own_marks_but_a_title_or_the_scope_s_range() -> void:
+	# #173 (finding 11): "SANDSTONE EXPECTED" lay over the forward scope's
+	# returns. A word goes over the points or a Boundary only when it must
+	# show and nowhere else is clear: a pane's title, or one ring's range.
+	var game: Vector2i = _game_display_px()
+	var titles := ["AHEAD  m", "PLAN", "SECTION", "N"]
+	for sim in _crowded():
+		for px: Vector2i in [game, Vector2i(int(game.x * 0.6), game.y)]:
+			for shown: Array in _laid_out_in_every_view(sim, px):
+				var over: PackedStringArray = shown[1].over_scan
+				var covering := []
+				for word: Array in shown[1].labels:
+					if over.has(word[0]):
+						continue
+					for mark: Vector2 in shown[1].scan:
+						if (word[1] as Rect2).has_point(mark):
+							covering.append(word[0])
+							break
+				assert_array(covering).override_failure_message("over the scan in %s at %s: %s" % [shown[0], px, covering]) \
+						.is_empty()
+				var ranges := 0
+				for text in over:
+					assert_bool(titles.has(text) or text.is_valid_int()) \
+							.override_failure_message("%s over the scan in %s at %s" % [text, shown[0], px]).is_true()
+					if text.is_valid_int():
+						ranges += 1
+				assert_int(ranges).is_less_equal(1)
+
+
+func test_the_scan_s_words_keep_off_its_marks_and_only_a_must_goes_over_them() -> void:
+	var labels := ScanLabels.new(Rect2(0, 0, 200, 100), 14)
+	var mark := Vector2(20.0, 20.0)
+	labels.avoid(PackedVector2Array([mark]), 3.0)
+	var over := labels.box_at(Vector2(10.0, 25.0), "ROCK")
+	assert_bool(over.has_point(mark)).is_true()
+	assert_bool(labels.over_data(over)).is_true()
+	# Over the mark is passed by for the next clear place.
+	assert_bool(labels.place("ROCK", [Vector2(10.0, 25.0), Vector2(10.0, 80.0)], Color.WHITE)).is_true()
+	assert_bool(labels.boxes()[0].has_point(mark)).is_false()
+	# With nowhere else, a lesser word is left out, but one that must show goes over it.
+	assert_bool(labels.place("LESSER", [Vector2(10.0, 25.0)], Color.WHITE)).is_false()
+	assert_bool(labels.place("TITLE", [Vector2(10.0, 25.0)], Color.WHITE, 0, true)).is_true()
+	assert_array(labels.over_scan()).is_equal([false, true])

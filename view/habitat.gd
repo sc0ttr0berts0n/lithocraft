@@ -84,6 +84,10 @@ const STATION_REACH := 2.0
 ## frequency as a share of itself, its amplitude outright.
 const FREQUENCY_STEP := 0.02
 const AMPLITUDE_STEP := 0.02
+## The actions a held key repeats, at the keyboard's own repeat rate (#173,
+## the play test's finding 7): stepping a setting toward a value. Every other
+## key acts once a press, so a held Shift or switch never flips back and forth.
+const REPEATING: Array[StringName] = [&"tune_frequency", &"tune_amplitude"]
 ## How far the Head's shudder shakes the crew's view, metres per m/s^2.
 const SHUDDER_SHAKE_M := 0.004
 ## How far slipping grip waves shake the crew's view at full slip, metres.
@@ -217,6 +221,8 @@ func _ready() -> void:
 	_crew.bore_radius = BORE_RADIUS
 	_crew.outer_radius = OUTER_RADIUS
 	_crew.length = LENGTH
+	# The player's own, kept between runs and set on the start menu.
+	_crew.sensitivity = PlayerSettings.mouse_sensitivity()
 	# Start standing on the Head end cap, which is the floor when diving.
 	_crew.position = Vector3(0, -(OUTER_RADIUS + BORE_RADIUS) / 2.0, -LENGTH / 2.0 + CrewMember.BODY)
 	_crew.basis = Basis.looking_at(Vector3.RIGHT, Vector3.BACK)
@@ -301,13 +307,26 @@ func look_onto(point: Vector3) -> void:
 
 ## Every key goes through the key map: a press runs `_key_<action>(index)` of
 ## the first binding that applies where the crew stands, so what each screen
-## shows is what the key does.
+## shows is what the key does. A key held down repeats, as the keyboard
+## repeats it, only where it runs one of REPEATING (#173).
 func _unhandled_input(event: InputEvent) -> void:
 	var code := KeyMap.code_of(event)
+	var repeat := false
+	if code == KEY_NONE:
+		code = _repeat_code(event)
+		repeat = code != KEY_NONE
 	var found := KeyMap.find(code, _wheres())
-	if not found.is_empty():
+	if not found.is_empty() and (not repeat or REPEATING.has(found.action)):
 		call("_key_%s" % found.action, found.index)
 		_debug_menu.flash(code)
+
+
+## The key a keyboard's repeat of a held key is (an echo), or KEY_NONE.
+static func _repeat_code(event: InputEvent) -> int:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or not key.echo:
+		return KEY_NONE
+	return key.physical_keycode
 
 
 ## Where the crew can work now: anywhere, each Station they are at, and the
@@ -669,6 +688,10 @@ func _physics_process(delta: float) -> void:
 	_holding_self_destruct = _holding_self_destruct and KeyMap.held(&"self_destruct")[0]
 	_sim.hold_self_destruct(_holding_self_destruct and _at(_thermal))
 	_sim.advance(delta)
+	# The Column in the Bore moves smoothly between steps only while the game
+	# runs its own; stepped by hand (a tool, a test) it shows the step's own.
+	_column_strip.interpolate = is_physics_processing()
+	_column_strip.stepped()
 	for event in _sim.take_events():
 		match event.type:
 			&"stranded": _on_stranded(event)
@@ -1654,13 +1677,16 @@ func _column_material() -> ShaderMaterial:
 	strip.grain_m = Vector2(0.07, 0.05)
 	strip.behind_head_m = HABITAT_BEHIND_HEAD_M
 	strip.show_readout = false
+	strip.snap_to_pixels = true
 	strip.size = Vector2(viewport.size)
 	viewport.add_child(strip)
 	add_child(viewport)
 	# The Bore lights its own Column, so its colours read true from anywhere
 	# in the room (the room's lamp sits on the axis, inside the Column): the
 	# material is unshaded, and paints melt where the strip is clear.
-	return BoreMelt.material(viewport.get_texture())
+	var material := BoreMelt.material(viewport.get_texture())
+	strip.shifted = material
+	return material
 
 
 func _add_cap(z: float, colour: Color, label: String, ink: Color) -> void:
