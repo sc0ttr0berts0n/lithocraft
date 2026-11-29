@@ -58,7 +58,7 @@ It also fails when a file in `sim/` or `view/` that takes scan points or patches
 A new view or subsystem that reads the scan is added to `SCAN_SIDE`; only `DiveSimulation`, which owns the layout and makes the points from it, is excused (`SCAN_AND_LAYOUT`).
 `Scan` (#164) is on `SCAN_SIDE`; its echoes come from `MediumLayout.echoes_along()`.
 `BoundaryFit.ahead(patches, origin, direction)` is the one place the Inferred Boundary ahead of the Head is found: the distance along a line to the patches it meets and their confidence, from patches alone.
-STANDBY's guess of the Wobble ahead and the Boundary countdown read it (see `plasma-and-shift.md`); anything else that asks "how far to the Boundary, as far as the scan knows" does too.
+STANDBY's guess of the Wobble ahead and the Boundary countdown read it (see `look-ahead.md`); anything else that asks "how far to the Boundary, as far as the scan knows" does too.
 Hazards, when they come, get a fit of their own beside it.
 
 **The projected path.**

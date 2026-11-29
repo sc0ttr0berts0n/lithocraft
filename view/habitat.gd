@@ -220,7 +220,7 @@ var _scan_view: ScanDisplay
 var _controls := ControlsPanel.new()
 ## The numpad debug menu (numpad minus); its keys work only while it shows.
 var _debug_menu := DebugPanel.new()
-## The checklist (Tab): the Orders, the next step, surface control's messages.
+## The checklist (Tab): the Orders and the next step.
 var _checklist := ChecklistPanel.new()
 ## The room's lamps and ambient light, dimming to blue as Quiet Ship sheds
 ## them, and the sound of each step of the shed and restore.

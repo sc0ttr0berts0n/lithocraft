@@ -15,6 +15,8 @@ const NOT_ON_A_SCREEN: Array[String] = [
 	"column_look.gd", "column_strip.gd", "feature_look.gd", "bore_glass.gd",
 	"bore_melt.gd", "jet_roar.gd",  # the Glide's melt and roar, in the room, not on a screen
 	"cockpit.gd",  # the Drive's seat in the room; the flight display it shows draws in the Theme
+	"analysis_head.gd",  # the Assay's head on the Arm's rail, its laser and spark (#193)
+	"end_window.gd", "front_window.gd", "plasma_look.gd",  # the end caps' windows and the plasma seen through them (#181)
 	"start_menu.gd", "outcome_screen.gd", "controls_panel.gd",
 	"debug_panel.gd", "dive_view.gd", "key_prompt.gd", "key_map.gd",
 ]

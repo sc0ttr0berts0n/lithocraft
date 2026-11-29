@@ -1,15 +1,14 @@
 ## The checklist panel (Tab): the Orders' goals, achieved or not yet; the
 ## phase now running with its steps, the next one highlighted with its
-## Station named and the key that does it; surface control's
-## messages at its foot. The only overlay the crew uses in play. It reads the
+## Station named and the key that does it. Surface control's messages are
+## Comms' screen's (#191), not this panel's. The only overlay the crew uses in
+## play. It reads the
 ## simulation and sends nothing; the Habitat sends read_orders() as it opens.
 class_name ChecklistPanel
 extends PanelContainer
 
 const FONT_SIZE := 15
 const WIDTH := 460.0
-## How many of surface control's latest messages are shown.
-const MESSAGES_SHOWN := 3
 
 ## Every colour is the Station colour language's (StationTheme): a reading, so
 ## no Station's tint. Done is engaged green; the next step's Station is where
@@ -67,15 +66,6 @@ static func text_of(dive: DiveSimulation, station_names: Dictionary) -> String:
 		lines.append(_heading("Checklist: %s (%d of %d)" % [phases[at].title, at + 1, phases.size()]))
 		for s in phases[at].steps.size():
 			lines.append(_step_line(phases[at].steps[s], next.get("step", -1) == s, station_names))
-	lines.append("")
-	lines.append(_heading("Surface control"))
-	var messages := dive.surface_messages()
-	for text in messages.slice(maxi(0, messages.size() - MESSAGES_SHOWN)):
-		lines.append(_coloured(text, _PENDING_COLOUR))
-	if dive.messages_on_the_way() > 0:
-		lines.append(_coloured("... coming down the link", _MISSED_COLOUR))
-	elif messages.is_empty():
-		lines.append(_coloured("Nothing yet", _MISSED_COLOUR))
 	return "\n".join(lines)
 
 

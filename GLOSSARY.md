@@ -48,6 +48,10 @@ _Avoid_: Transition, interface, layer change
 A Boundary as Navigation's scan suggests it: surfaces fitted to the point cloud alone, each patch as sure as the points that support it.
 _Avoid_: Terrain mesh, real Boundary (for what the scan shows)
 
+**Density palette**:
+The one set of colours Navigation's views fill the rock between Inferred Boundaries with, by the density the scan estimates there, with its key as a strip on the moving map.
+_Avoid_: Heat map
+
 **Shift**:
 The change of Counter-wave the crew makes as the Lithocraft crosses a Boundary and the Wobble changes.
 _Avoid_: Gear change, transition, retune
@@ -64,6 +68,14 @@ _Avoid_: Current, live, primary
 The Shift dial's staged channel, pretuned for the Medium ahead and changing nothing until the Shift swaps it in.
 _Avoid_: Next, preset, queued
 
+**Spread** (of STANDBY's guess):
+How far either way of its middle the scan's guess of the Wobble ahead may lie: it narrows as the scan grows sure, never below what the scan resolves, and the truth is always inside it; the Reactor draws it as a fuzzy trace.
+_Avoid_: Error bar, tolerance
+
+**Odds** (in the Band):
+The chance that STANDBY's Residual stays inside the Band, counted over every Wobble the spread allows; the Reactor shows it as "PREDICTED n% IN".
+_Avoid_: Probability
+
 **Wobble**:
 The wave the Medium puts on the Head's plasma, different in every Medium.
 _Avoid_: Noise, vibration, signal, rock wave
@@ -79,6 +91,10 @@ _Avoid_: Leftover, error, resultant, match
 **Band**:
 How much Residual the Head can bear without wearing; it narrows as the Head wears or runs hot.
 _Avoid_: Window, tolerance, margin
+
+**Flare**:
+A sudden brightening at the plasma's edge, seen through the front window, more often the worse the plasma holds.
+_Avoid_: Burst
 
 **Confinement time**:
 The plasma's energy confinement time: how long its stored heat rides out a Residual outside the Band before the Head wears or grinds, shorter as the Head wears; a Shift within it of the Head's crossing a Boundary, either side, is on time.
@@ -243,7 +259,7 @@ The Station that senses the Medium ahead and plots the Course.
 _Avoid_: Sonar, radar, helm
 
 **Assay**:
-The Bore Station's reading of a spot on the Column through the glass: a laser's flash read as element lines; it pays the least of what the Bore Station can do.
+The Bore Station's reading of a spot on the Column through the glass: a laser's flash read as element lines, begun by locking on from the Arm and surer the longer it reads; it ends read in full, out through the Tail, or sold at the surface, and pays as sure as it got; the least of what the Bore Station can do.
 _Avoid_: Spot scan, spot sample
 
 **Bore Station**:

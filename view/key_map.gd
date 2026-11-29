@@ -57,7 +57,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = ANYWHERE, keys = [KEY_SLASH], does = "acknowledge every call sounding (its light stays lit)", action = &"acknowledge_calls"},
 	{where = ANYWHERE, keys = [KEY_ENTER, KEY_KP_ENTER], does = "dive over: back to the start menu", action = &"new_dive"},
 	{where = ANYWHERE, keys = [KEY_F1], does = "these controls", action = &"toggle_controls"},
-	{where = ANYWHERE, keys = [KEY_TAB], does = "the checklist: orders, next step, surface control", action = &"toggle_checklist"},
+	{where = ANYWHERE, keys = [KEY_TAB], does = "the checklist: orders and next step", action = &"toggle_checklist"},
 	{where = ANYWHERE, keys = [KEY_F3], does = "debug overlay", action = &"toggle_debug"},
 	{where = ANYWHERE, keys = [KEY_KP_SUBTRACT], does = "debug menu", action = &"debug_menu"},
 	{where = ANYWHERE, keys = [KEY_F4], does = "debug: Navigation's next scan view", action = &"scan_view"},

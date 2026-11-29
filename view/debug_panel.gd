@@ -50,11 +50,13 @@ const REFUSALS := {
 	&"dive_over": "the dive is over",
 	&"plasma_lost": "the plasma is already lost",
 	&"stranded": "not while stranded",
+	&"not_stranded": "not stranded: the plasma is still lit",
 	&"tail_at_surface": "the Tail has not left the surface: no tunnel to seal",
 	&"self_destructing": "self-destruct already runs",
-	&"store_empty": "the store is empty: nothing to dump",
+	&"store_empty": "the emergency store cannot pay for it",
 	&"level": "travelling level: no Boundary ahead",
 	&"no_boundary_ahead": "no Boundary ahead",
+	&"gliding": "not in a Glide",
 }
 
 var sim: DiveSimulation

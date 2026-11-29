@@ -25,7 +25,7 @@
   The Habitat hands each Station's to its header strip every frame (`show_lamps()`), so a lamp lights and clears from the simulation's state alone; a lamp keeps its place lit or not.
   The Reactor's three (HEAD WORN, HOT, OUT OF BAND) are the causes `steadiness_causes()` names, one lamp each.
   Tested in `caution_lamps_test.gd`, through the simulation.
-  A lamp dict may carry `planned` (#177): lit under planned low power it shows `LAMP_PLANNED` blue, not amber; `StationScreen.planned_lamps()` lists them and `lit_lamps()` includes them. LOW POWER (Drive, Thermal, Navigation, Bore Station) is the one so far.
+  A lamp dict may carry `planned` (#177): lit under planned low power it shows `LAMP_PLANNED` blue, not amber; `StationScreen.planned_lamps()` lists them and `lit_lamps()` includes them. LOW POWER (Drive, Thermal, Navigation, Bore Station, Comms) is the one so far.
 - **One colour language on every screen, an airliner's** (`StationTheme`, `view/station_theme.gd`): white is what is happening now, cyan what the crew has selected or aims for (the Course, a setting, a target), green engaged and working, amber a caution, red a warning (what is about to kill the crew).
   Blue (`StationTheme.PLANNED`, #177) is a low power the crew planned and the vessel can bear (`planned_low_power()`).
   Beside the six are only the screen's neutrals, which say nothing: its background, the grey of a legend (a title, a unit, a scale), the darker grey of a rule or an unlit lamp, and two backdrops for a picture of the world.
@@ -41,3 +41,6 @@
 - `GimballedStation` besides: `set_supplied(share)` dims a starved screen and its key list, `set_call(urgency)` beats the Station's tone and flashes its light.
   Set `call_tone_hz` / `call_pips` before `_ready`.
   The autopilot's disconnect tone (`disengage_tone()`) is soft on purpose: no note above the Stations' call tones, no hard edge, quieter than a call (`autopilot_caption_test.gd`).
+
+**Comms' screen** (#191) is the whole `TunnelPanel` (the Habitat's `_comms_instrument`) and its status lines (`Habitat.comms_reading(sim)`): the link's mode, the seal warning, surface control's newest `COMMS_MESSAGES_SHOWN` messages (or that one is coming down the link), and the rescue's ETA while stranded.
+Its Caution lamps (`CautionLamps`) are TUNNEL SEALING and LOW POWER on `PowerBudget.COMMS`; the Bore Station keeps LOW POWER alone, and its screen is `SurveyPanel` alone.

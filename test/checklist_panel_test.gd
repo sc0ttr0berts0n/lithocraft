@@ -1,6 +1,7 @@
 # The checklist panel (Tab, ticket #34): the Orders, the phase now running
-# with its next step highlighted and its Station named, surface control's
-# messages at the foot. Tested on the panel's text, read from a simulation.
+# with its next step highlighted and its Station named. Surface control's
+# messages are Comms' (#191), not the panel's. Tested on the panel's text,
+# read from a simulation.
 extends GdUnitTestSuite
 
 const _STATIONS := {
@@ -61,13 +62,14 @@ func test_a_step_that_takes_two_controls_shows_the_keys_of_both() -> void:
 		assert_str(line).contains(KeyMap.label(action).replace("[", "[lb]"))
 
 
-func test_the_panel_shows_every_goal_and_surface_controls_messages() -> void:
+func test_the_panel_shows_every_goal_but_leaves_surface_controls_messages_to_comms() -> void:
 	var sim := Scenario.first_dive().start()
 	DiveTestKit.run(sim, 5.0)
+	assert_array(sim.surface_messages()).is_not_empty()
 	var text := ChecklistPanel.text_of(sim, _STATIONS)
 	for goal in sim.orders():
 		assert_str(text).contains(goal.text)
-	assert_str(text).contains(sim.surface_messages()[0].left(30))
+	assert_str(text).not_contains(sim.surface_messages()[0].left(30))
 
 
 static func _line_with(text: String, words: String) -> String:

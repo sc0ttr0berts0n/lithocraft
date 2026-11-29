@@ -1,14 +1,36 @@
-# The Cockpit (#180, view/cockpit.gd): the seat at the Head end cap, facing the Head, the Drive's flight display
-# low in front of the eyes; and the Drive's key to it.
+# The Cockpit (#180, view/cockpit.gd): the seat right in front of the front window since #181, facing the Head,
+# the Drive's flight display low in front of the eyes, leaning back; and the Drive's key to it.
+# Beyond the window (#181, #205): the chamber's tile wall, the plasma ring and the funnel of melt round the Column.
+# Debug commands: debug_detune, debug_wear_head, debug_strand and debug_relight, each a plasma state far away.
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/cockpit.txt
 
 # Seated in the Cockpit a minute into the First dive, diving: the Head end ahead, the flight display low and readable.
 seated, diving: --scenario "First dive" --look cockpit --time 60
 
-# Level and under way 500 m down: the seat rolled upright toward the felt up, the ball level on the display.
+# Level and under way 500 m down: the seat rolled upright toward the felt up, the ball level on the display,
+# and no Station screen in view (the Drive's included: the seat no longer follows the Drive's place).
 seated, level: --look cockpit --time 300 --do "0 start_below 500" --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_course 0 0"
 
 # Seated at the Drive: its key panel lists F, into the Cockpit.
 drive keys, into the cockpit: --look Drive --time 3
 
 # (F1's Cockpit section has no tile: the screenshot tool cannot open the F1 controls; key_map_test checks its order.)
+
+# The front window's plasma (#181), seated: steady, a calm pink-violet ring round the white-hot funnel.
+window, plasma steady: --look cockpit --time 30 --do "0 set_power 1" --do "0 set_autopilot reactor true"
+# ACTIVE detuned a second before: the ring flaring at its edge (Flares), shimmering with the Wobble.
+window, plasma flaring: --look cockpit --time 30 --do "0 set_power 1" --do "29 debug_detune"
+# A Head worn 70%: hot spots on the ring, brighter for being worse.
+window, worn Head hot spots: --look cockpit --time 30 --do "0 set_power 1" --do "0 set_autopilot reactor true" --do "1 debug_wear_head 0.7"
+# Stranded a tenth of a second before: the flash of the plasma lost.
+window, plasma lost, flash: --look cockpit --time 60.1 --do "0 start_below 300" --do "0 set_power 1" --do "60 debug_strand"
+# Ten seconds later: dark, the funnel's melt cooling.
+window, plasma lost, dark: --look cockpit --time 70 --do "0 start_below 300" --do "0 set_power 1" --do "60 debug_strand"
+# Relit a third of a second before: the pink flash of the plasma relit.
+window, plasma relit, flash: --look cockpit --time 60.3 --do "0 start_below 300" --do "0 set_power 1" --do "50 debug_strand" --do "60 debug_relight"
+# A Glide 4 s in: the windows darkened like a welding filter, the melt rushing inward.
+window, gliding, darkened: --look cockpit --time 5 --do "1 plot_glide 400" --do "1 start_glide"
+# Quiet Ship from the crew's place, looking up at the Head cap: the window open, dim and blue.
+window, Quiet Ship, open: --look crew --time 40 --tilt -50 --do "0 set_power 1" --do "20 set_quiet_ship true"
+# The aft window from the crew's place, looking down at the Tail cap: black (what it shows is #182).
+aft window, black: --look crew --time 5 --tilt 80 --do "0 set_power 0.5"
