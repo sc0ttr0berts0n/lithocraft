@@ -419,13 +419,15 @@ func start_glide() -> void:
 	if _sweep.running():
 		_end_sweep(false)  # The jet's roar drowns it: a Glide is deaf.
 	_glide.spin_up()
-	_glide.start(_position, _direction, _glide_reach_along(_direction, _reach_on_head), _distance,
-			_bearing, _GLIDE_PUSH_SEED * 1009 + _glide.stretches().size())
 	# The rock it begins in, as the crew know it: the guess held (at the idle
 	# of a Glide before, or settling into rock a crossing entered), or else
-	# the Wobble felt on the plasma, which ACTIVE was cutting. Never the
-	# layout's word for rock the plasma has not felt (#159).
-	_glide.began_in(_look.guess() if _look.holding() else WobbleGuess.of(_felt_wobble(), 1.0, 0))
+	# the Wobble felt on the plasma, which ACTIVE was cutting, read before the
+	# Glide begins and the plasma feels none (#169). Never the layout's word
+	# for rock the plasma has not felt (#159).
+	var began_in := _look.guess() if _look.holding() else WobbleGuess.of(_felt_wobble(), 1.0, 0)
+	_glide.start(_position, _direction, _glide_reach_along(_direction, _reach_on_head), _distance,
+			_bearing, _GLIDE_PUSH_SEED * 1009 + _glide.stretches().size())
+	_glide.began_in(began_in)
 	_steering = 0.0
 	_announced_boundary = NAN  # No Shift is due in a Glide: nothing to announce.
 	_announced_index = -1

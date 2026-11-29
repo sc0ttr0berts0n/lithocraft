@@ -603,6 +603,32 @@ func test_a_glide_that_crosses_no_boundary_keeps_the_guess_held_when_it_began() 
 	assert_vector(_held(sim)).is_equal(held)
 
 
+func test_a_glide_from_the_crawl_that_crosses_no_boundary_holds_the_rock_it_began_in() -> void:
+	# #169: started from the Crawl with no guess held, the Glide holds the
+	# Wobble felt on the plasma before it began, not the none felt in it.
+	var sim := _surveyed()
+	sim.set_autopilot(DiveSimulation.STATION_REACTOR, false)
+	var soft := DiveTestKit.wobble_in(DiveTestKit.soft())
+	var hard := DiveTestKit.wobble_in(DiveTestKit.hard())
+	var seen := []
+	_glide(sim, SOFT_TO * 0.5)
+	assert_bool(sim.gliding()).is_true()
+	_glide_to_end(sim, seen)
+
+	assert_array(DiveTestKit.types(seen)).not_contains([&"boundary_crossed"])
+	assert_str(sim.medium().name).is_equal(DiveTestKit.soft().name)
+	var guessed := sim.wobble_ahead_frequency()
+	assert_float(guessed).is_greater(0.0)
+	assert_float(absf(guessed - soft.x)).is_less(absf(guessed - hard.x))
+
+	# A Shift at the idle tuned to STANDBY's guess lands in the Band.
+	DiveTestKit.shift_to(sim, Vector2(sim.wobble_ahead_frequency(), sim.wobble_ahead_amplitude()))
+	DiveTestKit.run(sim, 1.0, 0.1)
+
+	assert_bool(sim.wobble_on_plasma()).is_true()
+	assert_bool(sim.out_of_band()).is_false()
+
+
 func test_a_glide_through_a_thin_layer_in_one_step_holds_the_guess_of_the_rock_it_ends_in() -> void:
 	# Both surfaces of a 2.5 m layer met in one long step: what is held is the
 	# scan's guess of the soft rock beyond it, not of the hard layer.
