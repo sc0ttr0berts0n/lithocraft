@@ -44,6 +44,7 @@ Vocabulary follows `GLOSSARY.md`.
 - **Being seated attends the Drive alone**; on the way in, during the Arm's carry, no Station is attended.
 - **The Beam's aim keys changed only their text**, "beam roll left / right" (F / H) and "beam pitch down / up" (K / I); their action names stay, since Scenario steps name them.
 - The screenshot tool gained `--look cockpit` (`ShotPlan.LOOK_COCKPIT`), which seats the crew there (integrator, from #180's note).
+- The whole suite found the Cockpit's "seat" and "yaw" (avoided for Station and Lean) and its room colours; the integrator listed them as other senses (`convention_test.gd`: the Cockpit is the Drive's seat by its glossary entry, and #180 names A / D yaw) and `cockpit.gd` as a room script, not a screen (`station_theme_test.gd`).
 
 ## For the developer
 
