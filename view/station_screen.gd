@@ -42,6 +42,10 @@ var _body := Control.new()
 var _status := VBoxContainer.new()
 var _status_margin := MarginContainer.new()
 var _status_font_size := StationTheme.FONT_SIZE
+## What the status lines were last fitted for: [their text, the room], so the
+## same lines shown again each frame are not measured again (fitting a line too
+## long for any size measures every size down to the least).
+var _fitted_for := []
 var _footer := Label.new()
 var _footer_row := MarginContainer.new()
 ## The live pictures in the body, left to right, if show_pictures() put any.
@@ -327,8 +331,10 @@ func _fit_status() -> void:
 	var texts := PackedStringArray()
 	for line in _lines:
 		texts.append(line[0])
-	_status_font_size = fitting_font_size("\n".join(texts), ThemeDB.fallback_font,
-			StationTheme.FONT_SIZE, room)
+	var text := "\n".join(texts)
+	if _fitted_for != [text, room]:
+		_fitted_for = [text, room]
+		_status_font_size = fitting_font_size(text, ThemeDB.fallback_font, StationTheme.FONT_SIZE, room)
 	for label in _status.get_children():
 		(label as Label).add_theme_font_size_override(&"font_size", _status_font_size)
 

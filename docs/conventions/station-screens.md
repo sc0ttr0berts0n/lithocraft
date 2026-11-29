@@ -44,3 +44,5 @@
 
 **Comms' screen** (#191) is the whole `TunnelPanel` (the Habitat's `_comms_instrument`) and its status lines (`Habitat.comms_reading(sim)`): the link's mode, the seal warning, surface control's newest `COMMS_MESSAGES_SHOWN` messages (or that one is coming down the link), and the rescue's ETA while stranded.
 Its Caution lamps (`CautionLamps`) are TUNNEL SEALING and LOW POWER on `PowerBudget.COMMS`; the Bore Station keeps LOW POWER alone, and its screen is `SurveyPanel` alone.
+
+`StationScreen._fit_status()` refits the status lines' font only when their text or room changes (`_fitted_for`): a line too long for any size measures every size, so a screen whose lines change every frame pays that each frame (wave 4).
