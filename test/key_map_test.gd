@@ -159,3 +159,59 @@ func test_the_drive_has_no_key_that_sets_dive_level_or_climb() -> void:
 	assert_dict(KeyMap.binding(&"nudge_pitch")).is_not_empty()
 	assert_dict(KeyMap.binding(&"nudge_heading")).is_not_empty()
 	assert_dict(KeyMap.binding(&"end_override")).is_not_empty()
+
+
+## In the Cockpit (#180): its keys, then the Drive's, where the crew sit.
+func test_in_the_cockpit_its_keys_do_what_f1_shows() -> void:
+	var seated := [KeyMap.ANYWHERE, KeyMap.COCKPIT, DiveSimulation.STATION_DRIVE]
+	for binding in KeyMap.bindings_at(KeyMap.COCKPIT):
+		for i in binding.keys.size():
+			var found := KeyMap.find(binding.keys[i], seated)
+			assert_str(String(found.get(&"action", &""))).override_failure_message(
+					"%s in the Cockpit runs %s, not %s" % [KeyMap.name_of(binding.keys[i]),
+					found.get(&"action", &"nothing"), binding.action]).is_equal(String(binding.action))
+
+
+func test_in_the_cockpit_steering_is_wasd_and_qe() -> void:
+	assert_array(KeyMap.binding(&"cockpit_pitch").keys).is_equal([KEY_W, KEY_S])
+	assert_array(KeyMap.binding(&"cockpit_yaw").keys).is_equal([KEY_A, KEY_D])
+	assert_array(KeyMap.binding(&"cockpit_roll").keys).is_equal([KEY_Q, KEY_E])
+	assert_array(KeyMap.binding(&"leave_cockpit").keys).is_equal([KEY_F, KEY_ESCAPE])
+	assert_array(KeyMap.binding(&"enter_cockpit").keys).is_equal([KEY_F])
+	assert_str(String(KeyMap.binding(&"enter_cockpit").where)).is_equal(String(DiveSimulation.STATION_DRIVE))
+
+
+func test_in_the_cockpit_every_drive_key_it_does_not_take_still_works() -> void:
+	var seated := [KeyMap.ANYWHERE, KeyMap.COCKPIT, DiveSimulation.STATION_DRIVE]
+	var taken := {}
+	for binding in KeyMap.bindings_at(KeyMap.COCKPIT):
+		for code in binding.keys:
+			taken[code] = true
+	for binding in KeyMap.bindings_at(DiveSimulation.STATION_DRIVE):
+		for i in binding.keys.size():
+			if taken.has(binding.keys[i]):
+				continue
+			assert_str(String(KeyMap.find(binding.keys[i], seated).get(&"action", &""))).is_equal(
+					String(binding.action))
+
+
+func test_the_cockpit_keys_do_nothing_out_of_it() -> void:
+	for station in STATIONS_IN_USE:
+		for binding in KeyMap.bindings_at(KeyMap.COCKPIT):
+			for code in binding.keys:
+				var found := KeyMap.find(code, [KeyMap.ANYWHERE, station])
+				assert_str(String(found.get(&"action", &""))).is_not_equal(String(binding.action))
+
+
+func test_f1_lists_the_cockpit_after_the_drive() -> void:
+	var places := KeyMap.places()
+
+	assert_int(places.find(KeyMap.COCKPIT)).is_equal(places.find(DiveSimulation.STATION_DRIVE) + 1)
+	assert_int(places.count(KeyMap.COCKPIT)).is_equal(1)
+	assert_str(String(places[0])).is_equal(String(KeyMap.ANYWHERE))
+
+
+## The play test's finding 12: the Beam's aim keys are named as they turn it.
+func test_the_beams_aim_keys_read_beam_pitch_and_beam_roll() -> void:
+	assert_str(KeyMap.binding(&"beam_aim_up").does).contains("beam pitch")
+	assert_str(KeyMap.binding(&"beam_aim_across").does).contains("beam roll")

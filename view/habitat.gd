@@ -61,6 +61,14 @@ const RAIL_GAP := 0.15
 ## Running along the Bore to the crew member, the rail stops this short of an
 ## end cap.
 const RAIL_END_GAP := 0.2
+## The Cockpit, the Drive's seat, at the front window: the seated crew's eyes
+## this far out from the Bore's axis, round it where the Drive hangs, and this
+## far along it from the Head end cap, so the end cap and its window are ahead
+## and nothing of the seat reaches a wall at any roll (cockpit_eye()).
+const COCKPIT_RADIUS := (OUTER_RADIUS + BORE_RADIUS) / 2.0
+const COCKPIT_FROM_HEAD_CAP := 1.0
+## A roll key pressed where the vessel cannot roll: how long its notice shows.
+const ROLL_NOTICE_S := 4.0
 ## How quickly the look settles onto a Station's screen while carried, per second.
 const LOOK_SETTLE_RATE := 4.0
 ## The centre dot's size in pixels, and how bright it is off a reading and on one.
@@ -148,6 +156,7 @@ var _heat_split := 0.0
 ## True while the crew holds K at Thermal to arm self-destruct.
 var _holding_self_destruct := false
 var _navigation: GimballedStation
+var _cockpit := Cockpit.new()
 var _crew := CrewMember.new()
 var _arm := new_arm()
 ## The Stations in use, in order round the ring; the Arm carries to these.
@@ -286,6 +295,34 @@ static func behind_head_at(z: float) -> float:
 	return z + LENGTH / 2.0 + HABITAT_BEHIND_HEAD_M
 
 
+## Where the seated crew's eyes are in the Cockpit (Habitat frame): round the
+## Bore where the Drive hangs, COCKPIT_RADIUS out, COCKPIT_FROM_HEAD_CAP from
+## the Head end cap. It stays there however the ring of Stations slides.
+static func cockpit_eye() -> Vector3:
+	var a := place_angle(_place_of(DiveSimulation.STATION_DRIVE))
+	return Vector3(cos(a), sin(a), 0) * COCKPIT_RADIUS + Vector3(0, 0, -LENGTH / 2.0 + COCKPIT_FROM_HEAD_CAP)
+
+
+static func _place_of(station: StringName) -> int:
+	for place in STATIONS.size():
+		if STATIONS[place][2] == station:
+			return place
+	return -1
+
+
+## Seats the crew member in the Cockpit at once, as the Arm holds them once it
+## has carried them there from the Drive. For a tool (tools/screenshot), as
+## seat_at().
+func seat_in_cockpit() -> void:
+	_arm.seat(_in_use.find(_drive), _cockpit.pose(), true)
+	_crew.hold(_cockpit.pose(), Cockpit.LOOK, 1.0)
+
+
+## Whether the crew member is in the Cockpit, seated by the Arm.
+func in_cockpit() -> bool:
+	return _arm.in_seat()
+
+
 ## Seats the crew member at a Station (the simulation's name for it) at once,
 ## as the Arm holds them once it has carried them there, looking at its
 ## screen. For a tool that starts at a Station (tools/screenshot); the crew's
@@ -333,6 +370,8 @@ static func _repeat_code(event: InputEvent) -> int:
 ## debug menu's keys while it shows.
 func _wheres() -> Array:
 	var wheres: Array = [KeyMap.ANYWHERE]
+	if _arm.in_seat():
+		wheres.append(KeyMap.COCKPIT)
 	for station in _in_use:
 		if _at(station):
 			wheres.append(_sim_names[station])
@@ -360,6 +399,47 @@ func _key_arm(_index: int) -> void:
 
 func _key_next_station(index: int) -> void:
 	_arm.shift(roundi(_minus_plus(index)))
+
+
+## Drive: the Arm carries the crew into the Cockpit (from the Drive, or
+## catching them first if they stand at it).
+func _key_enter_cockpit(_index: int) -> void:
+	_arm.sit(_in_use.find(_drive))
+
+
+## Cockpit: the Arm carries the crew out, back to the Drive.
+func _key_leave_cockpit(_index: int) -> void:
+	_arm.stand()
+
+
+## Cockpit: W pitches down (toward diving), S up, as a stick pushed and pulled;
+## the Drive's own nudge, so a Glide turns finely as at the Drive.
+func _key_cockpit_pitch(index: int) -> void:
+	_sim.nudge_pitch(-_minus_plus(index))
+
+
+## Cockpit: A yaws left, D right (the Drive's heading nudge).
+func _key_cockpit_yaw(index: int) -> void:
+	_sim.nudge_heading(_minus_plus(index))
+
+
+## Cockpit: Q rolls left, E right. The Lithocraft rolls only where rolling
+## steers it: straight up or down, where a roll turns the lean (the way the
+## next pitch tilts), as the Drive's heading nudge does there. Anywhere else,
+## and in a Glide, the vessel does not roll (DiveSimulation.beam_aim()), and
+## the notice says so.
+func _key_cockpit_roll(index: int) -> void:
+	if _sim.steers_straight_up_or_down() and not _sim.gliding():
+		_sim.nudge_heading(_minus_plus(index))
+		return
+	_show_notice([
+		"The Lithocraft rolls only steering straight up or down, where %s turns the lean" % KeyMap.label(&"cockpit_roll"),
+	], ROLL_NOTICE_S)
+
+
+## Cockpit: the Drive's autopilot, its E taken by the roll there.
+func _key_autopilot_cockpit(_index: int) -> void:
+	_switch_autopilot(DiveSimulation.STATION_DRIVE)
 
 
 func _key_time_faster(_index: int) -> void:
@@ -708,10 +788,13 @@ func _physics_process(delta: float) -> void:
 	var up := -felt.normalized()
 	for station in _stations:
 		station.follow_up(up, delta)
+	_cockpit.follow_up(up, delta)
+	_arm.set_seat(_cockpit.pose())
 	_arm.step(delta, _crew.eye(), _station_poses())
 	if _arm.is_holding():
 		var settle := 0.0 if _arm.arrived() else 1.0 - exp(-delta * LOOK_SETTLE_RATE)
-		_crew.hold(_arm.held_eye(), GimballedStation.pose_look(), settle)
+		var look := Cockpit.LOOK if _arm.seating() else GimballedStation.pose_look()
+		_crew.hold(_arm.held_eye(), look, settle)
 	else:
 		_crew.step(felt, delta)
 	# The Head's shudder, the grip waves slipping on the wall, and heat
@@ -783,8 +866,11 @@ func _station_poses() -> Array[Transform3D]:
 
 
 ## Whether the crew member can work this Station: seated at it by the Arm, or
-## standing within reach of it.
+## standing within reach of it. In the Cockpit, the Drive and only the Drive;
+## on the way into it or out, none.
 func _at(station: GimballedStation) -> bool:
+	if _arm.seating():
+		return _arm.in_seat() and _in_use[_arm.station()] == station
 	if _arm.is_holding() and _arm.arrived() and _arm.station() >= 0 \
 			and _in_use[_arm.station()] == station:
 		return true
@@ -1148,6 +1234,7 @@ func _fade_notice(delta: float) -> void:
 ## each Station's keys headed by its own name.
 func _build_controls() -> void:
 	_controls.titles[KeyMap.ANYWHERE] = "Anywhere"
+	_controls.titles[KeyMap.COCKPIT] = "Cockpit"
 	for station in STATIONS:
 		_controls.titles[station[2]] = station[0]
 	_controls.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -1573,7 +1660,9 @@ func _build_stations() -> void:
 			_reactor.screen().set_instrument(_plasma_display())
 		elif station.station_name == "Drive":
 			_drive = station
-			_drive.show_display(_flight_display(), FlightDisplay.instrument_shares())
+			var flight := _flight_display()
+			_drive.show_display(flight, FlightDisplay.instrument_shares())
+			_build_cockpit(flight)
 		elif station.station_name == "Bore Station":
 			_bore_station = station
 			_bore_station.screen().set_instrument(_bore_instrument())
@@ -1584,6 +1673,14 @@ func _build_stations() -> void:
 			_navigation = station
 			var navigation_displays: Array[Texture2D] = [_scan_display(), _moving_map()]
 			_navigation.show_displays(navigation_displays)
+
+
+## The Cockpit at the front window, facing the Head, showing the Drive's
+## flight display (the same picture as the Drive's screen).
+func _build_cockpit(flight: Texture2D) -> void:
+	_cockpit.position = cockpit_eye()
+	add_child(_cockpit)
+	_cockpit.show_display(flight)
 
 
 ## The Reactor Station's instrument, in the body of its screen: the Shift
