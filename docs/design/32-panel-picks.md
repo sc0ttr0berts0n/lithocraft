@@ -24,3 +24,9 @@ Picked on 29 November 2026 from `prototype/station-panels` (#189); open points g
 - **PROSPECT's zoomed Target is a look down the projected path**: the selected Target drawn where it sits off the path, with rings for distance off; a Target dead ahead sits in the bullseye.
 - **PLOT has three strips: SCOPE, BEAM and GLIDE PLOT.** The moving map is the plan zoomed out, with the dive's track and the surface; MAP is dropped.
 - **Navigation keeps the world-up 3D view for looking, not plotting**: dragging orbits its eye round the vessel and it springs back to its default (above the vessel's right side, a little behind, far off) when let go.
+
+### Tried in the revised prototype (29 November 2026)
+
+- **The Reactor's countdown is the timeline until about 10 s before the Boundary, then shift lights** (the developer): the race-car lights fill toward the crossing, light within the window and flash a miss after; before then the timeline track stays.
+- **Thermal's heat flow with the Column down the middle: "looks great."**
+- **Navigation: "way, way more easy to understand"**; the zoom steps, the labelled vertical exaggeration and the 3D view ("really helps me") stay as built.
