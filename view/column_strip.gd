@@ -9,6 +9,14 @@
 ## Used twice: as the overlay readout, and inside a SubViewport as the texture
 ## of the Column in the Habitat's Bore (see habitat.gd), where the strip's
 ## width wraps round the Column and its height is the Bore's length.
+##
+## In the Bore it scrolls smoothly (#173, the play test's flicker): it draws on
+## whole pixels only (snap_to_pixels), so every grain is drawn the same pixels
+## each frame as it moves, and the part of a pixel left over is given to the
+## Column's shader as shift(), which slides the texture by it; and it shows
+## the Column between the simulation's last two steps (stepped(), interpolate),
+## so it moves every frame on a screen that draws more often than the
+## simulation steps.
 class_name ColumnStrip
 extends Control
 
@@ -31,6 +39,16 @@ const GRAIN_COVER := 1.05
 ## width, for a strip wrapped round the Column: the Habitat turns them to the
 ## Bore Station. -1 on a flat strip, where each keeps a place of its own.
 @export var features_face := -1.0
+## Draw on whole pixels and leave the rest of a pixel to the Column's shader
+## (shift()): on in the Bore, off on the flat overlay strip.
+@export var snap_to_pixels := false
+## Show the Column between the simulation's last two steps, by how far the
+## game is to its next step (get_physics_interpolation_fraction()). Only
+## while the game runs its own physics steps: a tool or test that steps the
+## Habitat by hand leaves it off, so what is drawn is the simulation's now.
+var interpolate := false
+## The material whose `shift` uniform carries shift() each frame, or null.
+var shifted: ShaderMaterial
 
 var sim: DiveSimulation
 
@@ -41,6 +59,10 @@ var _rng := RandomNumberGenerator.new()
 ## they were built for is in _built_for; a change of size or scale drops them.
 var _bands := {}
 var _built_for := []
+## The simulation's distance() at its step before last and at its last
+## (stepped()), NAN until it has stepped twice.
+var _before_m := NAN
+var _now_m := NAN
 
 
 func _ready() -> void:
@@ -51,13 +73,59 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
+## The simulation has stepped: the Habitat calls this after each advance().
+func stepped() -> void:
+	_before_m = _now_m
+	_now_m = sim.distance()
+
+
+## How far along the path the Column is shown now, metres: the simulation's
+## distance(), or between its last two steps while interpolating.
+func shown_distance() -> float:
+	var now := sim.distance()
+	if not interpolate or is_nan(_before_m) or _now_m != now:
+		return now
+	return lerpf(_before_m, _now_m, Engine.get_physics_interpolation_fraction())
+
+
+## Path position of the strip's bottom edge as seen, metres.
+func _seen_bottom_m() -> float:
+	return shown_distance() - behind_head_m
+
+
+## How far the strip is drawn below where it is seen, pixels (0 to 1): the
+## part of a pixel the shader adds back (shift()); 0 unless snap_to_pixels.
+func _snap_px() -> float:
+	if not snap_to_pixels:
+		return 0.0
+	var px := _seen_bottom_m() * pixels_per_metre
+	return px - floorf(px)
+
+
+## Path position of the strip's bottom edge as drawn, metres: where it is
+## seen, or the whole pixel under it when snapped (shift() makes up the rest).
+func drawn_bottom_m() -> float:
+	return _seen_bottom_m() - _snap_px() / pixels_per_metre
+
+
+## How far up the strip the Column's shader moves the texture as it samples
+## it, a share of the strip's height (v runs down it): the part of a pixel
+## the strip, drawn on whole pixels, is behind where the Column is.
+func shift() -> float:
+	return _snap_px() / maxf(size.y, 1.0)
+
+
 func _draw() -> void:
 	if sim == null:
 		return
 	var width := size.x
 	var height := size.y
-	# Path position of the strip's bottom edge.
-	var bottom_at := sim.distance() - behind_head_m
+	# Path position of the strip's bottom edge as drawn: on a whole pixel
+	# when snapped, the rest given to the shader.
+	var snap := _snap_px()
+	var bottom_at := drawn_bottom_m()
+	if shifted != null:
+		shifted.set_shader_parameter(&"shift", shift())
 	var visible_m := height / pixels_per_metre
 	var cell_px := cell_m * pixels_per_metre
 	# Bands are indexed by their fixed position along the path so they move
@@ -81,7 +149,7 @@ func _draw() -> void:
 		draw_rect(rect, ColumnLook.matrix_colour(medium))
 		_draw_grains(k, rect, medium)
 		draw_set_transform(Vector2.ZERO)
-	_draw_features(bottom_at, visible_m)
+	_draw_features(bottom_at, visible_m, snap)
 	if show_readout:
 		_draw_ruler(bottom_at, height)
 		var font := get_theme_default_font()
@@ -132,7 +200,8 @@ func _grains(k: int, band_px: Vector2, medium: Medium) -> Dictionary:
 ## Features of interest pinned to their place along the path, so they slide
 ## past with the Column, with the Bore Station's marks round them. Features
 ## still in the Column outside the vessel are drawn too: the Column keeps them.
-func _draw_features(bottom_at: float, visible_m: float) -> void:
+## `snap` is how far below where it is seen the strip is drawn, pixels.
+func _draw_features(bottom_at: float, visible_m: float, snap: float) -> void:
 	var observed := sim.observed_feature()
 	for feature in sim.found_features():
 		if sim.column_absent(sim.distance() - feature.at):
@@ -141,6 +210,7 @@ func _draw_features(bottom_at: float, visible_m: float) -> void:
 		if feature.at < bottom_at - visible_m - reach or feature.at > bottom_at + reach:
 			continue
 		var box := feature_box(feature)
+		box.position.y += snap
 		# A box hanging over an edge of a wrapped strip carries on at the other
 		# edge: the two are one line round the Column.
 		var shifts := [0.0]
@@ -155,11 +225,12 @@ func _draw_features(bottom_at: float, visible_m: float) -> void:
 		draw_set_transform(Vector2.ZERO)
 
 
-## The rectangle the strip draws a feature in now, in the strip's own pixels:
-## its middle on the row of the place the simulation gives it along the path
+## The rectangle a feature is seen in now, in the strip's own pixels (drawn
+## up to a pixel lower when snapped, which shift() makes good): its middle on
+## the row of the place the simulation gives it along the path
 ## (ColumnFeature.at), turned to features_face round the Column.
 func feature_box(feature: ColumnFeature) -> Rect2:
-	var behind_bottom := sim.distance() - behind_head_m - feature.at
+	var behind_bottom := _seen_bottom_m() - feature.at
 	return FeatureLook.bounds(feature, size.x, size.y - behind_bottom * pixels_per_metre,
 			pixels_per_metre, features_face)
 

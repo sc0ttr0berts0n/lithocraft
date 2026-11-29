@@ -232,6 +232,8 @@ var _scope := SCOPE_RANGES_M[-1]
 var _projected := PackedVector3Array()
 var _frames_to_projection := 0
 var _frames_to_redraw := 0
+## Each pane's marks the words keep off, as last worked out (_draw_pane()).
+var _marks_kept: Array[Dictionary] = [{}, {}]
 
 
 func _ready() -> void:
@@ -388,8 +390,10 @@ func over_labels() -> ScanLabels:
 
 ## Every word on the display as laid out now, in the display's pixels
 ## (#151): `labels`, each [text, box]; `tools`, the tools' labels' boxes;
-## `markers`, the vessel's and the aim's marks that words are kept off; and
-## `panes`, each pane's rectangle.
+## `markers`, the vessel's and the aim's marks that words are kept off;
+## `panes`, each pane's rectangle; and `over_scan`, the words that had to go
+## over the scan's own marks (a title or the scope's range, nowhere else
+## clear); `scan`, where those marks lie (scan_marks()).
 func label_boxes() -> Dictionary:
 	_lay_out_panes()
 	var over := over_labels()
@@ -397,6 +401,8 @@ func label_boxes() -> Dictionary:
 	var tools: Array[Rect2] = []
 	var markers: Array[Rect2] = []
 	var panes: Array[Rect2] = []
+	var over_scan_words := PackedStringArray()
+	var scan := PackedVector2Array()
 	for i in over.boxes().size():
 		words.append([over.texts()[i], over.boxes()[i]])
 		if i > 0:
@@ -406,12 +412,21 @@ func label_boxes() -> Dictionary:
 		if not pane.visible:
 			continue
 		panes.append(Rect2(pane.position, pane.size))
-		var laid := _pane_labels(index, pane.size, _frame(index, pane.size))
+		var frame := _frame(index, pane.size)
+		var laid := _pane_labels(index, pane.size, frame, _point_places(frame.place, pane.size))
+		for mark in scan_marks(frame.place, pane.size):
+			# The pane clips what is drawn past its edge.
+			if Rect2(Vector2.ZERO, pane.size).has_point(mark):
+				scan.append(mark + pane.position)
+		var over_scan := laid.over_scan()
 		for i in laid.boxes().size():
 			words.append([laid.texts()[i], Rect2(laid.boxes()[i].position + pane.position, laid.boxes()[i].size)])
+			if over_scan[i]:
+				over_scan_words.append(laid.texts()[i])
 		for marker in laid.markers():
 			markers.append(Rect2(marker.position + pane.position, marker.size))
-	return {labels = words, tools = tools, markers = markers, panes = panes}
+	return {labels = words, tools = tools, markers = markers, panes = panes, over_scan = over_scan_words,
+			scan = scan}
 
 
 # --- Where a place in the world lies on the screen ---------------------------
@@ -503,13 +518,40 @@ func _draw_pane(canvas: Control, index: int) -> void:
 	var place: Callable = frame.place
 	match sim.scan_view():
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
+			_draw_surface(canvas, place)
 			_draw_scope_marks(canvas, frame.vessel, frame.scale, place)
 		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 			_draw_grid(canvas, frame.vessel, frame.scale, index == 1)
 		DiveSimulation.SCAN_VIEW_WORLD_UP:
 			_draw_world_marks(canvas, place)
-	_draw_scan(canvas, place, frame.heading_m)
-	_pane_labels(index, area, frame).draw(canvas)
+	# The scan's marks the words keep off are kept from the last redraw while
+	# the scan and where it lies on the pane are the same, to the pixel: a full
+	# cloud is thousands of marks.
+	var key := _marks_key(place, area)
+	var kept: Dictionary = _marks_kept[index]
+	var fresh: bool = kept.is_empty() or kept.revision != _revision_shown or not _same_key(kept.key, key)
+	var drawn := _draw_scan(canvas, place, frame.heading_m, fresh)
+	var labels := _pane_labels(index, area, frame, drawn.points, drawn.outlines,
+			{} if fresh else kept.grid)
+	if fresh:
+		_marks_kept[index] = {revision = _revision_shown, key = key, grid = labels.grid()}
+	labels.draw(canvas)
+
+
+## Where three fixed places in the world and the pane's far corner lie on
+## the pane: while each is within half a pixel of where it was, every mark
+## of the scan is too (each view's `place` is linear in the world).
+func _marks_key(place: Callable, area: Vector2) -> PackedVector2Array:
+	var world := -sim.head_position()
+	return PackedVector2Array([place.call(world), place.call(world + Vector3.RIGHT * 100.0),
+			place.call(world + Vector3.UP * 100.0), place.call(world + Vector3.BACK * 100.0), area])
+
+
+static func _same_key(kept: PackedVector2Array, key: PackedVector2Array) -> bool:
+	for i in key.size():
+		if kept[i].distance_squared_to(key[i]) > 0.25:
+			return false
+	return true
 
 
 ## How one pane of the view shown draws the world, in a pane this big:
@@ -544,16 +586,28 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 	return {place = place, vessel = vessel, scale = scale, heading_m = heading_m}
 
 
-## The words in one pane, each clear of the others and of the vessel's and
-## the aim's marks (ScanLabels), placed in the order they matter: the pane's
+## The words in one pane, each clear of the others, of the vessel's and
+## the aim's marks and of the scan's own (scan_marks(); #173: only a title,
+## and the scope's one range, go over the scan when nowhere else is clear;
+## ScanLabels), placed in the order they matter: the pane's
 ## title, the forward scope's range (so it never loses its scale), surface
 ## control's names for the rocks, the other scale words (a depth, DOWN, N,
 ## "+100 m", each with places either side), then the targets' names.
 ## `frame` is _frame() of the pane.
-func _pane_labels(index: int, area: Vector2, frame: Dictionary) -> ScanLabels:
+## `points` is where the pane draws the scan's points (_point_places()),
+## `outlines` each Inferred Boundary's corners there (empty: worked out).
+## `grid`, a ScanLabels.grid() of these marks already worked out, is used
+## in their place.
+func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVector2Array,
+		outlines: Array = [], grid: Dictionary = {}) -> ScanLabels:
 	var labels := ScanLabels.new(Rect2(Vector2.ZERO, area), FONT_SIZE)
 	var place: Callable = frame.place
 	var vessel: Vector2 = frame.vessel
+	if grid.is_empty():
+		labels.avoid(points, POINT_PX.y * 0.5 + 1.0)
+		labels.avoid(_boundary_marks(place, area, outlines), POINT_PX.y * 0.5 + 1.0)
+	else:
+		labels.use_grid(grid)
 	var around := Vector2.ONE * (VESSEL_PX + MARKER_CLEAR_PX)
 	labels.block(Rect2(vessel - around, around * 2.0))
 	var aim := _aim_at(place)
@@ -565,19 +619,20 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary) -> ScanLabels:
 	match sim.scan_view():
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 			var ahead := "AHEAD  m"
-			labels.place(ahead, [Vector2(vessel.x + 8.0, top), Vector2(vessel.x - 8.0 - labels.width(ahead), top)],
-					legend)
+			labels.place(ahead, [Vector2(vessel.x + 8.0, top), Vector2(vessel.x - 8.0 - labels.width(ahead), top),
+					Vector2(8.0, top), Vector2(area.x - labels.width(ahead) - 6.0, top)], legend, 0, true)
 		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 			# At the top left, else wherever its corners are clear of the vessel.
 			var title := "PLAN" if index == 0 else "SECTION"
 			var right := area.x - labels.width(title) - 6.0
 			labels.place(title, [Vector2(8.0, top), Vector2(right, top), Vector2(8.0, area.y - 6.0),
-					Vector2(right, area.y - 6.0)], legend)
+					Vector2(right, area.y - 6.0)], legend, 0, true)
 	if sim.scan_view() == DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 		_scope_ring_labels(labels, vessel, frame.scale, area)
 	_expected_labels(labels, place, area)
 	match sim.scan_view():
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
+			_surface_label(labels, place, area)
 			_scope_down_label(labels, vessel, frame.scale, place)
 		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 			if index == 1:
@@ -588,6 +643,66 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary) -> ScanLabels:
 	return labels
 
 
+## Where the scan's own marks lie in a pane this big, through its `place`:
+## each point it draws, and the edges of each Inferred Boundary and of the
+## band of rock beyond it, a few pixels apart. The pane's words keep off them
+## (ScanLabels.avoid(); #173).
+func scan_marks(place: Callable, area: Vector2) -> PackedVector2Array:
+	return _point_places(place, area) + _boundary_marks(place, area)
+
+
+## Where each point of the scan is drawn in a pane this big (those in it).
+func _point_places(place: Callable, area: Vector2) -> PackedVector2Array:
+	var head := sim.head_position()
+	var within := Rect2(Vector2.ZERO, area).grow(POINT_PX.y)
+	var places := PackedVector2Array()
+	for point in _points:
+		var at: Vector2 = place.call(point.position - head)
+		if within.has_point(at):
+			places.append(at)
+	return places
+
+
+## Places along each Inferred Boundary drawn in a pane this big, and along
+## its band of rock beyond, a label's cell or two apart: along the longer of
+## the lines through the middles of its outline's opposite edges, which is
+## the patch itself where it is seen side-on, as the scope and the section see
+## a Boundary. `outlines` is each patch's four corners on the screen, as
+## _draw_scan() has them; empty, they are worked out here.
+func _boundary_marks(place: Callable, area: Vector2, outlines: Array = []) -> PackedVector2Array:
+	var head := sim.head_position()
+	var within := Rect2(Vector2.ZERO, area).grow(ROCK_BAND_PX)
+	var marks := PackedVector2Array()
+	var band := _rock_band(place)
+	var spacing := ScanLabels.DATA_CELL_PX * 2.0
+	for p in _patches.size():
+		var patch := _patches[p]
+		var corners := PackedVector2Array()
+		if p < outlines.size():
+			corners = outlines[p]
+		else:
+			for corner in patch.corners():
+				corners.append(place.call(corner - head))
+		var across := [(corners[0] + corners[1]) * 0.5, (corners[2] + corners[3]) * 0.5]
+		var along := [(corners[1] + corners[2]) * 0.5, (corners[3] + corners[0]) * 0.5]
+		var line: Array = across if (across[0] as Vector2).distance_squared_to(across[1]) \
+				>= (along[0] as Vector2).distance_squared_to(along[1]) else along
+		var from: Vector2 = line[0]
+		var to: Vector2 = line[1]
+		if not Rect2(from, Vector2.ZERO).expand(to).intersects(within):
+			continue
+		var shift := band if patch.normal.dot(head - patch.centre) >= 0.0 else -band
+		var banded := rock_marks(patch.beyond(head)) > 0
+		var pieces := clampi(ceili(from.distance_to(to) / spacing), 1, 512)
+		for piece in pieces + 1:
+			var at := from.lerp(to, float(piece) / pieces)
+			marks.append(at)
+			# The band's far edge: no word is short enough to sit between.
+			if banded:
+				marks.append(at + shift)
+	return marks
+
+
 ## What every view shows, through its own `place` (a place from the Head, in
 ## metres, to the pane's pixels): the Inferred Boundaries, the points, the
 ## Course, the projected path and the vessel, in that order, so the vessel
@@ -596,7 +711,10 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary) -> ScanLabels:
 ## Boundary over the points, which would hide its dots, and the Sweep's
 ## leading edge over that, so the points never bury it. The vessel's heading
 ## line is `heading_m` long. The words are the pane's own (_pane_labels()).
-func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M) -> void:
+## Gives where it drew the points (`points`, as _point_places()) and each
+## Boundary's corners (`outlines`), for the words to keep off.
+## With `collect` false the points' places are not gathered.
+func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M, collect := true) -> Dictionary:
 	var head := sim.head_position()
 	_draw_beam(canvas, place)
 	_draw_sweep(canvas, place)
@@ -620,10 +738,13 @@ func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M) -> voi
 	var within := Rect2(Vector2.ZERO, canvas.size).grow(POINT_PX.y)
 	var crosses := PackedVector2Array()
 	var arm := SURVEY_PX * 0.5
+	var drawn := PackedVector2Array()
 	for point in _points:
 		var at: Vector2 = place.call(point.position - head)
 		if not within.has_point(at):
 			continue
+		if collect:
+			drawn.append(at)
 		if point.surveyed:
 			crosses.append_array([at - Vector2(arm, arm), at + Vector2(arm, arm),
 					at + Vector2(-arm, arm), at + Vector2(arm, -arm)])
@@ -649,6 +770,7 @@ func _draw_scan(canvas: Control, place: Callable, heading_m := HEADING_M) -> voi
 		canvas.draw_polyline(coming, StationTheme.PROJECTED_PATH_COLOUR, 2.5)
 	_draw_glide(canvas, place)
 	_draw_vessel(canvas, vessel, place.call(sim.heading() * heading_m))
+	return {points = drawn, outlines = outlines}
 
 
 ## The Glide (ticket #123): the one plotted, a broad cyan bar along the Course
@@ -936,14 +1058,23 @@ func _scope_ring_labels(labels: ScanLabels, vessel: Vector2, scale: float, area:
 	var every := 2
 	while every * tick_m * scale < labels.width("%d" % roundi(_scope.x)) + 3.0 * FONT_SIZE / 2.0:
 		every *= 2
+	# Off the scan where it can be; if no ring's number is, the first that is
+	# otherwise clear goes over it, so the scope never loses its range.
+	var shown := false
+	var first := []
 	for ring in range(every, ceili(area.length() / (tick_m * scale)), every):
 		var x := vessel.x + ring * tick_m * scale
 		if x >= area.x:
 			break
 		var text := "%d" % roundi(ring * tick_m)
 		var left := x - labels.width(text) - 4.0
-		labels.place(text, [Vector2(left, vessel.y + FONT_SIZE), Vector2(left, vessel.y - 6.0),
-				Vector2(left, vessel.y - 8.0 - FONT_SIZE)], legend)
+		var places := [Vector2(left, vessel.y + FONT_SIZE), Vector2(left, vessel.y - 6.0),
+				Vector2(left, vessel.y - 8.0 - FONT_SIZE)]
+		if first.is_empty():
+			first = [text, places]
+		shown = labels.place(text, places, legend) or shown
+	if not shown and not first.is_empty():
+		labels.place(first[0], first[1], legend, 0, true)
 
 
 ## The pair's grid: a line every TICK_M ahead and behind the Head, the same
@@ -990,16 +1121,84 @@ func _section_scale_labels(labels: ScanLabels, vessel: Vector2, scale: float, ar
 			labels.place("%d m" % roundi(line.x), [Vector2(8.0, line.y - 4.0)], legend)
 
 
+## The surface on the forward scope (#173, the play test's finding 19), as
+## the section shows it and an airliner's display shows land and sky: the
+## level of the ground is one line on the scope at any pitch, `point` on it
+## and `along` its way on the screen; `sky` the way up from it. {} where the
+## view shows no depth that way (`place` maps the world to a pane's pixels,
+## `head` the Head's place, `bearing_degrees` its compass heading).
+static func surface_on_screen(place: Callable, head: Vector3, bearing_degrees: float) -> Dictionary:
+	var at := Vector3(0.0, -head.y, 0.0)
+	var point: Vector2 = place.call(at)
+	var along := Vector2.ZERO
+	for way: Vector3 in [_onward(bearing_degrees), _right(bearing_degrees)]:
+		var drawn: Vector2 = (place.call(at + way * 100.0) as Vector2) - point
+		if drawn.length() > along.length():
+			along = drawn
+	var sky: Vector2 = (place.call(at + Vector3.UP * 100.0) as Vector2) - point
+	if along.length() < 1.0 or sky.length() < 1.0:
+		return {}
+	return {point = point, along = along.normalized(), sky = sky.normalized()}
+
+
+## The surface's line across the pane and the sky beyond it in the
+## surfaceward backdrop, under everything; nothing while it lies off the pane.
+func _draw_surface(canvas: Control, place: Callable) -> void:
+	var surface := surface_on_screen(place, sim.head_position(), sim.heading_degrees())
+	if surface.is_empty():
+		return
+	var pane := PackedVector2Array([Vector2.ZERO, Vector2(canvas.size.x, 0.0), canvas.size,
+			Vector2(0.0, canvas.size.y)])
+	var reach := canvas.size.length() * 2.0
+	var from: Vector2 = surface.point - surface.along * reach
+	var to: Vector2 = surface.point + surface.along * reach
+	var sky := PackedVector2Array([from, to, to + surface.sky * reach, from + surface.sky * reach])
+	for piece in Geometry2D.intersect_polygons(pane, sky):
+		canvas.draw_colored_polygon(piece, StationTheme.SURFACEWARD_COLOUR)
+	canvas.draw_line(from, to, StationTheme.LEGEND_COLOUR, 2.0)
+
+
+## "surface" on the scope at the pane's right or left, just on the sky's side
+## of its line, else just under it; nowhere while the line is off the pane.
+func _surface_label(labels: ScanLabels, place: Callable, area: Vector2) -> void:
+	var surface := surface_on_screen(place, sim.head_position(), sim.heading_degrees())
+	if surface.is_empty():
+		return
+	var along: Vector2 = surface.along
+	var point: Vector2 = surface.point
+	var places := []
+	var wide := labels.width("surface")
+	for x: float in [area.x - wide - 6.0, 8.0]:
+		# Where the line crosses this far across the pane.
+		if absf(along.x) < 0.001:
+			continue
+		var y: float = point.y + (x + wide * 0.5 - point.x) * along.y / along.x
+		var up := -5.0 if surface.sky.y < 0.0 else float(FONT_SIZE)
+		var down := float(FONT_SIZE) if surface.sky.y < 0.0 else -5.0
+		places.append(Vector2(x, y + up))
+		places.append(Vector2(x, y + down))
+	labels.place("surface", places, StationTheme.LEGEND_COLOUR)
+
+
 ## The world-up view's marks: a level ring round the vessel with north on it
-## (it goes round as the compass heading does), and a plumb line under the
+## (it goes round as the compass heading does), a plumb line under the
 ## vessel with a tick every TICK_M, to read depth by and to show which way is
-## down. Their words: _world_scale_labels().
+## down, and the same ring at the surface straight over it (#173), which
+## shows once the surface is near enough to be in the pane. Their words:
+## _world_scale_labels().
 func _draw_world_marks(canvas: Control, place: Callable) -> void:
 	var ring := PackedVector2Array()
+	var over := PackedVector2Array()
+	var surface := Vector3(0.0, -sim.head_position().y, 0.0)
 	for i in 65:
 		var angle := TAU * i / 64.0
-		ring.append(place.call(Vector3(sin(angle), 0.0, -cos(angle)) * WORLD_RING_M))
+		var round_m := Vector3(sin(angle), 0.0, -cos(angle)) * WORLD_RING_M
+		ring.append(place.call(round_m))
+		over.append(place.call(surface + round_m))
 	canvas.draw_polyline(ring, StationTheme.RULE_COLOUR, 1.5)
+	if Rect2(Vector2.ZERO, canvas.size).intersects(_bounds(over)):
+		canvas.draw_colored_polygon(over.slice(0, over.size() - 1), StationTheme.SURFACEWARD_COLOUR)
+		canvas.draw_polyline(over, StationTheme.LEGEND_COLOUR, 2.0)
 	var north: Vector2 = place.call(Vector3.FORWARD * WORLD_RING_M)
 	canvas.draw_line(place.call(Vector3.FORWARD * WORLD_RING_M * 0.85), north, StationTheme.LEGEND_COLOUR, 2.0)
 	var vessel: Vector2 = place.call(Vector3.ZERO)
@@ -1021,11 +1220,19 @@ func _world_scale_labels(labels: ScanLabels, place: Callable) -> void:
 	for x: float in [-5.0, 4.0, -14.0, 13.0, -23.0, 22.0, -32.0]:
 		places.append(north + Vector2(x, 7.0))
 		places.append(north + Vector2(x, 18.0))
-	labels.place("N", places, legend)
+	labels.place("N", places, legend, 0, true)
 	for tick in range(2, floori(WORLD_PLUMB_M / TICK_M) + 1, 2):
 		var at: Vector2 = place.call(Vector3.DOWN * tick * TICK_M)
 		var text := "+%d m" % roundi(tick * TICK_M)
 		labels.place(text, [at + Vector2(10.0, 6.0), at + Vector2(-10.0 - labels.width(text), 6.0)], legend)
+
+
+## The smallest rectangle round these places.
+static func _bounds(places: PackedVector2Array) -> Rect2:
+	var box := Rect2(places[0], Vector2.ZERO)
+	for at in places:
+		box = box.expand(at)
+	return box
 
 
 ## The area a four-cornered outline covers on the screen, square pixels.
