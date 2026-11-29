@@ -191,6 +191,177 @@ func test_standby_keeps_its_guess_through_the_crossing_until_the_residual_is_ins
 	assert_bool(is_nan(sim.wobble_ahead_frequency())).is_true()
 
 
+# --- The guess as a spread, and the odds (#174) -----------------------------
+
+## The guess's spread, Vector2(frequency in hertz, amplitude): how far either
+## way of its true component the Wobble beyond may lie.
+func _spread(sim: DiveSimulation) -> Vector2:
+	return Vector2(sim.wobble_ahead_spread_frequency(), sim.wobble_ahead_spread_amplitude())
+
+
+func test_with_no_scan_there_is_no_spread_no_odds_and_nothing_sure() -> void:
+	var sim := _unscanned()
+
+	assert_bool(is_nan(sim.wobble_ahead_spread_frequency())).is_true()
+	assert_bool(is_nan(sim.wobble_ahead_spread_amplitude())).is_true()
+	assert_bool(is_nan(sim.standby_odds())).is_true()
+	assert_bool(sim.wobble_ahead_sure()).is_false()
+
+
+func test_the_guess_spread_narrows_with_clean_pulses() -> void:
+	var sim := _poorly_scanned()
+	var poor := _spread(sim)
+	assert_float(poor.x).is_greater(0.0)
+	assert_float(poor.y).is_greater(0.0)
+
+	DiveTestKit.quiet_scan(sim, 2)
+	var better := _spread(sim)
+	DiveTestKit.quiet_scan(sim, 4)
+	var best := _spread(sim)
+
+	assert_float(better.x).is_less(poor.x)
+	assert_float(better.y).is_less(poor.y)
+	assert_float(best.x).is_less(better.x)
+	assert_float(best.y).is_less(better.y)
+
+
+func test_the_true_wobble_lies_inside_the_spread_however_poor_the_scan() -> void:
+	var truth := _truth()
+	for sim: DiveSimulation in [_poorly_scanned(), _well_scanned()]:
+		var guess := DiveTestKit.wobble_ahead(sim)
+		var spread := _spread(sim)
+		assert_float(absf(truth.x - guess.x)).is_less_equal(spread.x)
+		assert_float(absf(truth.y - guess.y)).is_less_equal(spread.y)
+
+
+func test_the_guess_is_sure_only_once_well_scanned() -> void:
+	assert_bool(_poorly_scanned().wobble_ahead_sure()).is_false()
+	assert_bool(_well_scanned().wobble_ahead_sure()).is_true()
+
+
+func test_a_wider_spread_gives_lower_odds_of_staying_in_the_band() -> void:
+	var poor := _poorly_scanned()
+	var well := _well_scanned()
+	# Each STANDBY tuned flat against its own guess.
+	for sim: DiveSimulation in [poor, well]:
+		DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(sim))
+		assert_float(sim.residual(STANDBY)).is_equal_approx(0.0, 1e-6)
+
+	assert_float(_spread(poor).x).is_greater(_spread(well).x)
+	assert_float(poor.standby_odds()).is_greater_equal(0.0)
+	assert_float(poor.standby_odds()).is_less(well.standby_odds())
+	assert_float(well.standby_odds()).is_less_equal(1.0)
+
+
+func test_the_odds_fall_as_standby_is_tuned_away_from_the_guess() -> void:
+	var sim := _well_scanned()
+	var guess := DiveTestKit.wobble_ahead(sim)
+	DiveTestKit.tune(sim, STANDBY, guess)
+	var on := sim.standby_odds()
+
+	DiveTestKit.tune(sim, STANDBY, guess * Vector2(1.04, 1.0))
+	var off := sim.standby_odds()
+	DiveTestKit.tune(sim, STANDBY, guess * Vector2(1.15, 1.0))
+
+	assert_float(off).is_less(on)
+	assert_float(sim.standby_odds()).is_less(off)
+
+
+func test_the_odds_fall_as_the_band_narrows() -> void:
+	var fresh := _well_scanned()
+	var worn := DiveSimulation.new(MediumLayout.layered([[0.0, DiveTestKit.soft(SOUND_CARRYING)], [BOUNDARY_M, DiveTestKit.hard(SOUND_CARRYING)]]))
+	DiveTestKit.wear_head_gently(worn, 0.8)
+	worn.set_power(0.5)
+	DiveTestKit.run(worn, 5.0, 0.1)
+	DiveTestKit.quiet_scan(worn, 6)
+	DiveTestKit.run(worn, 5.0, 0.1)
+	assert_float(worn.band()).is_less(fresh.band())
+	# The same guess, the same STANDBY, a little off it in frequency.
+	assert_vector(DiveTestKit.wobble_ahead(worn)).is_equal_approx(DiveTestKit.wobble_ahead(fresh), Vector2.ONE * 0.05)
+	for sim: DiveSimulation in [fresh, worn]:
+		DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(fresh) * Vector2(1.05, 1.0))
+
+	assert_float(worn.standby_odds()).is_less(fresh.standby_odds())
+
+
+func test_the_drawn_spread_is_the_guess_and_its_rocks_residuals_are_the_odds() -> void:
+	var sim := _poorly_scanned()
+	DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(sim))
+	var waves := sim.waves(STANDBY, 3.0, 12)
+	var guesses: Array = waves.guesses
+	var residuals: Array = waves.residuals
+	var inside: Array = waves.inside
+	assert_int(guesses.size()).is_greater(1)
+	assert_int(residuals.size()).is_equal(guesses.size())
+	assert_int(inside.size()).is_equal(guesses.size())
+	# The spread of guesses, now, reaches further either way than the guess alone.
+	var now := PackedFloat64Array()
+	for wave: PackedFloat64Array in guesses:
+		assert_int(wave.size()).is_greater(1)
+		now.append(wave[wave.size() - 1])
+	assert_float(now[0]).is_not_equal(now[now.size() - 1])
+	# Some of the rocks the poor guess allows leave STANDBY's Residual outside
+	# the Band, and those are the rocks drawn outside it.
+	assert_bool(inside.has(false)).is_true()
+	for i in residuals.size():
+		var reach := 0.0
+		for value: float in residuals[i]:
+			reach = maxf(reach, absf(value))
+		if inside[i]:
+			assert_float(reach).is_less_equal(sim.band() + 1e-6)
+	# ACTIVE has no spread: the Wobble on the plasma is felt, not guessed.
+	assert_array(sim.waves(ACTIVE, 3.0, 12).guesses).is_empty()
+
+
+## A dive in soft rock over hard that Glides 100 m with no scan at all, so it
+## stops past what the scan showed, the guess of the rock round it unsure.
+func _glided_blind() -> DiveSimulation:
+	var sim := DiveSimulation.new(MediumLayout.layered([[0.0, DiveTestKit.soft(SOUND_CARRYING)], [400.0, DiveTestKit.hard(SOUND_CARRYING)]]))
+	sim.set_autopilot(DiveSimulation.STATION_REACTOR, true)
+	sim.advance(0.1)
+	sim.plot_glide(100.0)
+	sim.start_glide()
+	DiveTestKit.fly_glide(sim, true)
+	assert_str(sim.glide_state()).is_equal(DiveSimulation.GLIDE_IDLE)
+	return sim
+
+
+func test_clean_pulses_at_a_glides_idle_firm_the_unsure_guess_of_the_rock_round_the_vessel() -> void:
+	var sim := _glided_blind()
+	var before := sim.wobble_ahead_confidence()
+	assert_bool(sim.wobble_ahead_sure()).is_false()
+	var spread := _spread(sim)
+
+	for i in 4:
+		sim.pulse()
+		sim.advance(0.1)
+
+	assert_float(sim.wobble_ahead_confidence()).is_greater(before)
+	assert_bool(sim.wobble_ahead_sure()).is_true()
+	if not is_nan(spread.x):
+		assert_float(sim.wobble_ahead_spread_frequency()).is_less(spread.x)
+		assert_float(sim.wobble_ahead_spread_amplitude()).is_less(spread.y)
+	# Still the rock round the vessel, and the truth inside the spread.
+	assert_str(sim.glide_state()).is_equal(DiveSimulation.GLIDE_IDLE)
+	var truth := DiveTestKit.wobble_in(DiveTestKit.soft(SOUND_CARRYING))
+	assert_float(absf(truth.x - sim.wobble_ahead_frequency())).is_less_equal(sim.wobble_ahead_spread_frequency())
+	assert_float(absf(truth.y - sim.wobble_ahead_amplitude())).is_less_equal(sim.wobble_ahead_spread_amplitude())
+
+
+func test_a_noisier_pulse_at_idle_firms_the_guess_less_than_a_quiet_one() -> void:
+	var quiet := _glided_blind()
+	var loud := _glided_blind()
+	quiet.set_quiet_ship(true)
+	DiveTestKit.run(quiet, 10.0, 0.1)
+	assert_float(quiet.noise()).is_less(loud.noise())
+
+	for sim: DiveSimulation in [quiet, loud]:
+		sim.pulse()
+		sim.advance(0.1)
+
+	assert_float(loud.wobble_ahead_confidence()).is_less(quiet.wobble_ahead_confidence())
+
+
 # --- The countdown --------------------------------------------------------------
 
 func test_with_no_scan_the_countdown_reads_beyond_five_minutes_however_near_the_boundary() -> void:

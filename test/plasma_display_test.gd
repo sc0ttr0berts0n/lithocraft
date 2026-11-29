@@ -6,6 +6,7 @@ extends GdUnitTestSuite
 
 const ACTIVE := DiveSimulation.CHANNEL_ACTIVE
 const STANDBY := DiveSimulation.CHANNEL_STANDBY
+const _Habitat := preload("res://view/habitat.gd")
 
 
 ## Under way in one rock, the Wobble cancelled.
@@ -170,7 +171,8 @@ func _swells(display: PlasmaDisplay) -> Array:
 
 func test_each_lane_names_its_wobble_its_counter_wave_its_residual_and_the_band() -> void:
 	var sim := _above_a_boundary()
-	DiveTestKit.quiet_scan(sim)
+	DiveTestKit.quiet_scan(sim, 6)
+	assert_bool(sim.wobble_ahead_sure()).is_true()
 	var display := _display(sim)
 
 	var active := " | ".join(display.lane_texts(ACTIVE))
@@ -282,17 +284,57 @@ func test_active_reads_inside_the_band_or_out_of_it_as_a_caution() -> void:
 			["RESIDUAL OUT OF THE BAND", StationTheme.CAUTION])
 
 
-func test_standby_reads_a_prediction_and_says_when_only_the_scan_stands_behind_it() -> void:
-	assert_array(PlasmaDisplay.verdict(NAN, 0.2, 0.3, true)).is_equal(
+func test_standby_reads_a_prediction_only_once_the_guess_is_sure() -> void:
+	assert_array(PlasmaDisplay.verdict(NAN, 0.2, false, true)).is_equal(
 			["NO SCAN: NO PREDICTION", StationTheme.LEGEND])
-	assert_array(PlasmaDisplay.verdict(0.3, 0.2, 0.0, true)).is_equal(
+	assert_array(PlasmaDisplay.verdict(0.3, 0.2, true, true)).is_equal(
 			["PREDICTED OUT OF THE BAND", StationTheme.CAUTION])
-	assert_array(PlasmaDisplay.verdict(0.05, 0.2, 0.01, true)).is_equal(
+	assert_array(PlasmaDisplay.verdict(0.05, 0.2, true, true)).is_equal(
 			["PREDICTED INSIDE THE BAND", StationTheme.NOW])
-	# Tuned to the guess, but the scan's own noise reaches outside the Band:
-	# the line drawn ripples out of it, and the words do not call it safe.
-	assert_array(PlasmaDisplay.verdict(0.05, 0.2, 0.3, true)).is_equal(
-			["IN BAND IF THE SCAN IS RIGHT", StationTheme.NOW])
+	# Unsure, in the Band or out of it, it names no Band and asks for pulses.
+	for residual: float in [0.05, 0.3]:
+		var said: Array = PlasmaDisplay.verdict(residual, 0.2, false, true)
+		assert_str(said[0]).not_contains("BAND")
+		assert_str(said[0]).contains("PULSE")
+
+
+func test_standby_shows_the_word_band_only_once_the_guess_is_sure() -> void:
+	var sim := _above_a_boundary()
+	sim.pulse()
+	sim.advance(0.1)
+	DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(sim))
+	sim.advance(0.1)
+	var display := _display(sim)
+	assert_bool(sim.wobble_ahead_sure()).is_false()
+	assert_float(sim.residual(STANDBY)).is_less(sim.band())
+	assert_str(" | ".join(display.lane_texts(STANDBY))).not_contains("BAND")
+
+	DiveTestKit.quiet_scan(sim, 6)
+	DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(sim))
+	sim.advance(0.1)
+	display.refresh()
+
+	assert_bool(sim.wobble_ahead_sure()).is_true()
+	assert_str(" | ".join(display.lane_texts(STANDBY))).contains("BAND")
+
+
+func test_the_screen_prints_no_frequency_or_amplitude_for_standbys_guess() -> void:
+	for scans: int in [0, 1, 6]:
+		var sim := _above_a_boundary()
+		if scans > 0:
+			DiveTestKit.quiet_scan(sim, scans)
+		# STANDBY tuned well off the guess, so its own numbers are not the guess's.
+		DiveTestKit.tune(sim, STANDBY, Vector2(2.9, 0.15))
+		sim.advance(0.1)
+		var display := _display(sim)
+		var words := " | ".join(display.texts())
+		var guess := DiveTestKit.wobble_ahead(sim)
+		if not is_nan(guess.x):
+			assert_str(words).not_contains("%.2f" % guess.x)
+			assert_str(words).not_contains("%.2f" % guess.y)
+			assert_str(words).not_contains("%.1f" % guess.x)
+		# Only the Counter-wave's numbers are on STANDBY's lane.
+		assert_int(" | ".join(display.lane_texts(STANDBY)).count("Hz")).is_equal(1)
 
 
 func test_standbys_verdict_follows_the_scan() -> void:
@@ -315,26 +357,95 @@ func test_a_wave_reads_its_frequency_and_amplitude_and_a_dash_with_no_scan() -> 
 	assert_str(PlasmaDisplay.wave_text(NAN, NAN)).is_equal("—")
 
 
-func test_a_residual_reads_its_size_and_a_predicted_one_the_scans_noise_beside_it() -> void:
+func test_a_residual_reads_its_size_and_a_predicted_one_its_odds() -> void:
 	assert_str(PlasmaDisplay.residual_text(0.456)).is_equal("RESIDUAL 0.46")
-	assert_str(PlasmaDisplay.predicted_text(0.05, 0.214)).is_equal("PREDICTED 0.05 ±0.21")
-	assert_str(PlasmaDisplay.predicted_text(0.05, 0.0)).is_equal("PREDICTED 0.05")
-	assert_str(PlasmaDisplay.predicted_text(NAN, 0.3)).is_equal("PREDICTED —")
+	assert_str(PlasmaDisplay.predicted_text(0.734)).is_equal("PREDICTED 73% IN")
+	assert_str(PlasmaDisplay.predicted_text(NAN)).is_equal("PREDICTED —")
 
 
-func test_the_scan_reads_how_sure_it_is_or_that_there_is_none() -> void:
-	assert_str(PlasmaDisplay.sure_text(1.2, 0.62)).is_equal("GUESS SURE 62%")
-	assert_str(PlasmaDisplay.sure_text(NAN, 0.0)).is_equal("NO SCAN AHEAD")
+func test_the_scan_reads_whether_it_is_sure_or_that_there_is_none() -> void:
+	assert_str(PlasmaDisplay.sure_text(1.2, true)).is_equal("GUESS SURE")
+	assert_str(PlasmaDisplay.sure_text(1.2, false)).is_equal("GUESS UNSURE")
+	assert_str(PlasmaDisplay.sure_text(NAN, false)).is_equal("NO SCAN AHEAD")
 
 
-func test_the_predicted_residuals_plus_or_minus_is_the_scans_spurious_sines() -> void:
+func test_the_predicted_residual_reads_the_simulations_odds() -> void:
 	var sim := _above_a_boundary()
 	sim.pulse()
 	sim.advance(0.1)
 	var display := _display(sim)
 
 	assert_str(" | ".join(display.lane_texts(STANDBY))).contains(
-			PlasmaDisplay.predicted_text(sim.residual(STANDBY), sim.wobble_ahead_spurious()))
+			PlasmaDisplay.predicted_text(sim.standby_odds()))
+
+
+# --- The guess as a spread (#174) --------------------------------------------
+
+## How far apart, in pixels, the lines of STANDBY's drawn guess lie at their
+## widest moment.
+func _trace_width_px(display: PlasmaDisplay) -> float:
+	var lines := display.guess_trace(STANDBY)
+	var widest := 0.0
+	for i in lines[0].size():
+		var low := INF
+		var high := -INF
+		for line in lines:
+			low = minf(low, line[i].y)
+			high = maxf(high, line[i].y)
+		widest = maxf(widest, high - low)
+	return widest
+
+
+func test_standbys_guess_is_drawn_as_a_trace_narrower_the_surer_the_scan() -> void:
+	var poor := _above_a_boundary()
+	poor.pulse()
+	poor.advance(0.1)
+	var well := _above_a_boundary()
+	DiveTestKit.quiet_scan(well, 6)
+	assert_float(well.wobble_ahead_spread_frequency()).is_less(poor.wobble_ahead_spread_frequency())
+
+	assert_int(_display(poor).guess_trace(STANDBY).size()).is_greater(1)
+	assert_float(_trace_width_px(_display(well))).is_less(_trace_width_px(_display(poor)))
+	# ACTIVE's Wobble is felt, not guessed: no spread.
+	assert_array(_display(well).guess_trace(ACTIVE)).is_empty()
+	assert_array(_display(_above_a_boundary()).guess_trace(STANDBY)).is_empty()
+
+
+func test_standbys_predicted_residual_is_drawn_as_a_fan_against_the_band() -> void:
+	var sim := _above_a_boundary()
+	sim.pulse()
+	sim.advance(0.1)
+	DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(sim))
+	sim.advance(0.1)
+	var display := _display(sim)
+
+	var fan := display.residual_fan(STANDBY)
+	assert_int(fan.size()).is_greater(1)
+	assert_array(display.residual_fan(ACTIVE)).is_empty()
+	# A poor guess straddles the Band's edge: some of its rocks' Residuals
+	# leave the drawn Band, others stay in it.
+	var mid := display.residual_plot(STANDBY).get_center().y
+	var band_px := _band_px(display, STANDBY)
+	var out := 0
+	for line in fan:
+		var reach := 0.0
+		for point in line:
+			reach = maxf(reach, absf(point.y - mid))
+		if reach > band_px:
+			out += 1
+	assert_int(out).is_greater(0)
+	assert_int(out).is_less(fan.size())
+
+
+func test_tuning_steps_are_finer_than_the_guess_resolves() -> void:
+	var sim := _above_a_boundary()
+	DiveTestKit.quiet_scan(sim, 30)
+	assert_bool(sim.wobble_ahead_sure()).is_true()
+
+	# However well scanned, the guess spreads wider than one press tunes.
+	var share := sim.wobble_ahead_spread_frequency() / sim.wobble_ahead_frequency()
+	assert_float(_Habitat.FREQUENCY_STEP).is_less(share)
+	assert_float(_Habitat.AMPLITUDE_STEP).is_less(sim.wobble_ahead_spread_amplitude())
 
 
 # --- Under the lanes ---------------------------------------------------------

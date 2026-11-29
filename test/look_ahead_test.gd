@@ -141,6 +141,31 @@ func test_a_crossing_felt_holds_the_guess_until_settled_and_spends_the_patch_jus
 	assert_float(look.guess().confidence).is_equal_approx(0.4, 1e-6)
 
 
+func test_a_held_guess_is_firmed_by_clean_pulses_more_than_by_noisy_ones_and_only_while_held() -> void:
+	var held := WobbleGuess.of(BEYOND, 0.25, 3)
+	var clean := LookAhead.new()
+	var noisy := LookAhead.new()
+	for look: LookAhead in [clean, noisy]:
+		look.hold(held)
+
+	clean.firm(BEYOND, 0.9, 4)
+	noisy.firm(BEYOND, 0.3, 4)
+
+	assert_float(noisy.guess().confidence).is_greater(held.confidence)
+	assert_float(clean.guess().confidence).is_greater(noisy.guess().confidence)
+	assert_float(clean.guess().spread().x).is_less(noisy.guess().spread().x)
+	# Firmed again, surer again, never past sure of everything.
+	var once := clean.guess().confidence
+	clean.firm(BEYOND, 0.9, 4)
+	assert_float(clean.guess().confidence).is_greater(once)
+	assert_float(clean.guess().confidence).is_less_equal(1.0)
+	# Not held, a pulse's firming is the patches' business, not this.
+	var free := LookAhead.new()
+	_look_from(free, [_level_patch(60.0, 0.4)], 10.0)
+	free.firm(BEYOND, 0.9, 4)
+	assert_float(free.guess().confidence).is_equal_approx(0.4, 1e-6)
+
+
 func test_the_guess_is_of_the_wobble_handed_in_and_never_of_nothing() -> void:
 	var look := LookAhead.new()
 

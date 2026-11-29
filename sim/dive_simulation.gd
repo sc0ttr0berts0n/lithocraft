@@ -146,6 +146,14 @@ const GLIDE_IDLE := Glide.IDLE
 ## Fixed seed of each Glide's push, so a dive flown the same is pushed the
 ## same; each Glide of a dive is pushed differently. Not tuned for play.
 const _GLIDE_PUSH_SEED := 53
+## Fixed seed of the way the guess of the rock round the vessel errs as pulses
+## at a Glide's idle firm it (_firm_held_guess()), the same pulse after pulse
+## at one idle. Not tuned for play.
+const _IDLE_GUESS_SEED := 71
+## How many times coarser waves() draws the guess's spread than its own waves:
+## faint lines, ten of them a frame on the Reactor's screen (the cost budget).
+## Not tuned for play.
+const _SPREAD_COARSER := 3
 ## A Glide's line this far off straight up or down (the horizontal part of
 ## its unit direction) has a heading of its own that the push may turn; nearer
 ## vertical the heading stays the line's. Not tuned for play.
@@ -1238,6 +1246,7 @@ func _step(dt: float) -> void:
 		_scan.ask_pulse(true)
 	if _scan.take_pending_pulse():
 		_send_pulse()
+		_firm_held_guess()
 		_look_ahead()
 	_listen_to_sweep(dt)
 	_steady_autopilots(dt)
@@ -1903,9 +1912,17 @@ func residual_wave(channel: StringName, seconds: float) -> float:
 ## `steps` + 1 moments evenly from `span_s` seconds ago to now, oldest first,
 ## {wobble, counter, residual}, each a PackedFloat64Array of what
 ## wobble_wave(), counter_wave() and residual_wave() give at that moment
-## (residual all NAN with no scan of the Boundary ahead). The Wobble and the
-## scan's guess are looked up once, so a call costs `steps` moments of a few
-## sines each (and the guess's spurious sines on STANDBY), however long the
+## (residual all NAN with no scan of the Boundary ahead). STANDBY's also
+## gives the guess's spread (#174), each an Array of PackedFloat64Array, one
+## for each of a few of the Wobbles the guess allows (WobbleGuess.drawn()):
+## `guesses`, each that Wobble with the spurious sines, in step with the
+## guess's true component now, so together they draw a trace as wide as the
+## spread; `residuals`, the Residual STANDBY's Counter-wave would leave of
+## each, locked to it as it would be once swapped in; and `inside`, whether
+## each stays inside the Band. Faint lines, so coarser: `steps` / 3 + 1
+## moments over the same span. Empty on ACTIVE, and with no scan. The Wobble
+## and the scan's guess are looked up once, so a call costs `steps` moments of
+## a few sines each (and the guess's sines on STANDBY), however long the
 ## dive.
 func waves(channel: StringName, span_s: float, steps: int) -> Dictionary:
 	var wobble := _felt_wobble()
@@ -1925,7 +1942,46 @@ func waves(channel: StringName, span_s: float, steps: int) -> Dictionary:
 		wobbles[i] = wave
 		counters[i] = counter
 		residuals[i] = NAN if is_nan(against.x) else wave + counter
-	return {wobble = wobbles, counter = counters, residual = residuals}
+	var spread := _spread_waves(guess, span_s, maxi(steps / _SPREAD_COARSER, 1) + 1) if channel == CHANNEL_STANDBY \
+			else {guesses = [], residuals = [], inside = []}
+	return {wobble = wobbles, counter = counters, residual = residuals,
+			guesses = spread.guesses, residuals = spread.residuals, inside = spread.inside}
+
+
+## waves()'s spread of STANDBY's guess, at `count` moments from `span_s`
+## seconds ago to now: {guesses, residuals, inside}.
+func _spread_waves(guess: WobbleGuess, span_s: float, count: int) -> Dictionary:
+	var guesses := []
+	var residuals := []
+	var inside := []
+	var allowed := guess.drawn()
+	if allowed.is_empty():
+		return {guesses = guesses, residuals = residuals, inside = inside}
+	var moments := PackedFloat64Array()
+	var spurious := PackedFloat64Array()
+	moments.resize(count)
+	spurious.resize(count)
+	for i in count:
+		moments[i] = -span_s * (1.0 - float(i) / (count - 1))
+		spurious[i] = guess.spurious_wave(_plasma.clock(moments[i]))
+	# In step with the true component now: each allowed Wobble's phase is the
+	# guess's at this moment, drifting off it into the past.
+	var now := _plasma.clock(0.0) * guess.wobble.x
+	var counter := _plasma.counter_wave(CHANNEL_STANDBY)
+	for wobble in allowed:
+		var traced := PackedFloat64Array()
+		var left := PackedFloat64Array()
+		traced.resize(count)
+		left.resize(count)
+		for i in count:
+			var seconds := moments[i]
+			traced[i] = wobble.y * sin(TAU * (now + wobble.x * seconds)) + spurious[i]
+			left[i] = _plasma.wobble_wave(wobble, seconds) \
+					+ _plasma.counter_wave_against(CHANNEL_STANDBY, wobble, seconds)
+		guesses.append(traced)
+		residuals.append(left)
+		inside.append(Plasma.residual_reach(counter, wobble) <= band())
+	return {guesses = guesses, residuals = residuals, inside = inside}
 
 
 ## wobble_wave(), given the Wobble now and the scan's guess.
@@ -3016,6 +3072,35 @@ func wobble_ahead_spurious() -> float:
 	return _look.guess().spurious_reach()
 
 
+## How far either way of the guess's true component (wobble_ahead_frequency())
+## the Wobble ahead may lie, in hertz: the guess's spread, narrowing as the
+## guess grows surer with clean pulses, never below what the scan resolves;
+## the truth lies inside it. NAN with no scan of it.
+func wobble_ahead_spread_frequency() -> float:
+	return _look.guess().spread().x
+
+
+## The guess's spread in amplitude; as wobble_ahead_spread_frequency().
+func wobble_ahead_spread_amplitude() -> float:
+	return _look.guess().spread().y
+
+
+## True once the guess of the Wobble ahead is sure enough to say what
+## STANDBY's Residual will be: a few clean pulses, never one under way. False
+## with no scan of it.
+func wobble_ahead_sure() -> bool:
+	return _look.guess().sure()
+
+
+## The odds, 0 to 1, that STANDBY's Residual stays inside the Band (band())
+## once swapped in, against the rocks the guess of the Wobble ahead allows,
+## each as likely as another (its spread): lower the wider the spread, the
+## further STANDBY is tuned from the guess, and the narrower the Band. Like
+## the predicted Residual it is only as true as the guess; NAN with no scan.
+func standby_odds() -> float:
+	return _look.guess().odds_in_band(_plasma.counter_wave(CHANNEL_STANDBY), band())
+
+
 ## Seconds until the Head reaches the Boundary ahead, the scan's best figure:
 ## the distance along the Head's direction to the Inferred Boundary ahead at
 ## the speed now. It knows only what the scan returned, never the layout: a
@@ -3405,6 +3490,18 @@ func _look_ahead() -> void:
 	# never by where the line meets it, so a guess never jitters as it moves.
 	var seed: int = hash(NAN) if boundary.is_empty() else _layout.boundary_seed(boundary[1])
 	_look.look(inferred, _position, _direction, _distance, _wobble_beyond(boundary), seed)
+
+
+## A pulse just sent at a Glide's idle, where the guess of the rock round the
+## vessel is held: its echoes are of that rock, so they firm the guess
+## (LookAhead.firm()), the more the clearer they are heard over the vessel's
+## own noise, as any pulse's echoes are. The Wobble they carry is the rock's
+## (_wobble()), as _wobble_beyond()'s is: the guess degrades it by its doubt.
+func _firm_held_guess() -> void:
+	if not _look.holding() or not _glide.idle():
+		return
+	var clarity := Echoes.clarity(navigation_supplied(), Echoes.heard_noise(_noise.total(), _pulse_module))
+	_look.firm(_wobble(), clarity, _IDLE_GUESS_SEED + _glide.stretches().size())
 
 
 ## The next Boundary the Head's line meets, as MediumLayout.next_meet() gives
