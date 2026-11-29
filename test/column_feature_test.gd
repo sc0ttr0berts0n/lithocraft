@@ -272,3 +272,82 @@ func test_a_feature_record_waits_aboard_until_the_link_sends_it() -> void:
 
 	sim.advance(100000.0)
 	assert_float(sim.paid()).is_greater(paid_before)
+
+
+# --- Locking on and riding along (#179) ---------------------------------------
+
+## Stops the vessel with the feature just found in the Column and locks on to
+## it: the crew are then told to be `crew_off` metres along the Bore from it
+## (0 riding alongside it), and the vessel waits there for a while.
+func _locked_and_stopped(crew_off: float) -> ColumnFeature:
+	var sim := DiveSimulation.new(_layout_with_one_feature())
+	sim.set_power(0.5)
+	var id := _advance_until_found(sim)
+	sim.set_power(0.0)
+	sim.advance(5.0)
+	sim.set_observed_feature(id)
+	var behind := sim.distance() - _found(sim, id).at
+	sim.set_crew_behind_head(behind + crew_off)
+	sim.advance(2.0)
+	return _found(sim, id)
+
+
+func test_a_locked_feature_is_recorded_only_while_the_crew_are_alongside_it() -> void:
+	var alongside := _locked_and_stopped(0.0)
+	var left_behind := _locked_and_stopped(DiveSimulation.new(_layout_with_one_feature()).vessel_length())
+
+	assert_float(alongside.recorded).is_greater(0.0)
+	assert_float(left_behind.recorded).is_equal(0.0)
+
+
+## Locks on to the feature as it is found and dives on past it until it has
+## left the Column, the crew riding along with it (told each step where it is)
+## or staying where it was found. Returns how much of it was recorded.
+func _recorded_riding(ride: bool) -> float:
+	var sim := DiveSimulation.new(_layout_with_one_feature())
+	sim.set_power(0.3)
+	var id := _advance_until_found(sim)
+	sim.set_observed_feature(id)
+	var at := _found(sim, id).at
+	sim.set_crew_behind_head(sim.distance() - at)
+	while sim.distance() - at <= sim.vessel_length():
+		if ride:
+			sim.set_crew_behind_head(sim.distance() - at)
+		sim.advance(0.05)
+	return _found(sim, id).recorded
+
+
+func test_riding_along_with_a_feature_records_more_of_it_than_staying_put() -> void:
+	var stayed := _recorded_riding(false)
+	var rode := _recorded_riding(true)
+
+	assert_float(stayed).is_greater(0.0)
+	assert_float(rode).is_greater(stayed)
+
+
+func test_the_simulation_says_whether_the_crew_are_alongside_what_they_locked_on_to() -> void:
+	var sim := DiveSimulation.new(_layout_with_one_feature())
+	sim.set_power(0.5)
+	var id := _advance_until_found(sim)
+	assert_bool(sim.observing_alongside()).is_false()
+	sim.set_observed_feature(id)
+	var behind := sim.distance() - _found(sim, id).at
+	sim.set_crew_behind_head(behind)
+	assert_bool(sim.observing_alongside()).is_true()
+	sim.set_crew_behind_head(behind + sim.vessel_length())
+	assert_bool(sim.observing_alongside()).is_false()
+
+
+func test_the_bore_station_halts_the_drive() -> void:
+	var sim := DiveSimulation.new(_layout_with_one_feature())
+	sim.set_autopilot(DiveSimulation.STATION_DRIVE, true)
+	DiveTestKit.run(sim, 5.0)
+	assert_float(sim.speed()).is_greater(0.0)
+
+	sim.halt_drive()
+	DiveTestKit.run(sim, 5.0)
+
+	assert_float(sim.power()).is_equal(0.0)
+	assert_float(sim.speed()).is_equal(0.0)
+	# The crew took the Drive's throttle: its autopilot let go.
+	assert_bool(sim.autopilot(DiveSimulation.STATION_DRIVE)).is_false()

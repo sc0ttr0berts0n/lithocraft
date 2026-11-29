@@ -71,8 +71,9 @@ static func _quiet_off(sim: DiveSimulation) -> void:
 		sim.set_quiet_ship(false)
 
 
-## F at the Bore Station: observe the next feature in the Column not yet
-## recorded, once one is there and none is being observed.
+## A click from the Arm on the Column: lock on to the next feature in it not
+## yet recorded, once one is there and none is locked on to. Nobody says where
+## the crew are, so they keep alongside it, as the Arm rides along with it.
 static func _observe(sim: DiveSimulation) -> void:
 	if sim.observed_feature() >= 0:
 		return
@@ -165,8 +166,8 @@ static func _sweep_and_pulse(sim: DiveSimulation) -> void:
 	sim.start_sweep()
 
 
-## F at the Bore Station: observe target A once it is in the Column, unless it
-## is already observed.
+## A click from the Arm on the Column: lock on to target A once it is in the
+## Column, unless it is already locked on to.
 static func _observe_target(sim: DiveSimulation) -> void:
 	for feature in sim.features_in_column():
 		if feature.target == &"A" and sim.observed_feature() != feature.id:
@@ -248,23 +249,23 @@ static func _first_dive_table() -> Dictionary:
 		&"beam_pulsing": {action = &"beam_pulsing", follow = _beam_pulsing_on},
 		&"quiet_scan": {action = &"quiet_ship", follow = _quiet_scan},
 		&"quiet_off": {action = &"quiet_ship", follow = _quiet_off},
-		&"observe": {action = &"observe", follow = _observe},
+		&"observe": {action = &"click", follow = _observe},
 		&"pulse_boundary": {action = &"pulse", follow = _pulse},
 		&"pretune_standby": {action = &"tune_frequency", follow = _pretune, fast = false},
 		&"shift": {action = &"shift", follow = _shift_in.bind(middle)},
 		&"tune_active": {action = &"tune_frequency", follow = _tune_active, fast = false},
-		&"observe_sandstone": {action = &"observe", follow = _observe},
+		&"observe_sandstone": {action = &"click", follow = _observe},
 		&"upload": {action = &"link", follow = _link},
 		&"pulse_boundary_granite": {action = &"pulse", follow = _pulse},
 		&"pretune_standby_granite": {action = &"tune_frequency", follow = _pretune, fast = false},
 		&"shift_granite": {action = &"shift", follow = _shift_in.bind(bottom)},
 		&"tune_active_granite": {action = &"tune_frequency", follow = _tune_active, fast = false},
-		&"observe_granite": {action = &"observe", follow = _observe},
+		&"observe_granite": {action = &"click", follow = _observe},
 		&"quiet_sweep": {action = &"quiet_ship", follow = _quiet},
 		&"sweep_target": {action = &"sweep", follow = _sweep_and_pulse},
 		&"quiet_off_target": {action = &"quiet_ship", follow = _quiet_off},
 		&"in_column": {action = &"", follow = _wait},
-		&"observe_target": {action = &"observe", follow = _observe_target},
+		&"observe_target": {action = &"click", follow = _observe_target},
 		&"identified": {action = &"", follow = _wait},
 		&"plot_climb": {action = &"plot_pitch", follow = _plot_pitch.bind(_Habitat.PITCHES[2])},
 		&"climbing": {action = &"", follow = _wait},
@@ -377,7 +378,7 @@ static func _follow(sim: DiveSimulation, table: Dictionary) -> Dictionary:
 ## Column at the normal rate.
 static func _observing_ahead(sim: DiveSimulation) -> bool:
 	var steps: Array = sim.checklist()[sim.checklist_phase()].steps
-	return steps.any(func(step: Dictionary) -> bool: return step.action == &"observe" and step.state == DiveSimulation.STEP_PENDING)
+	return steps.any(func(step: Dictionary) -> bool: return step.action == &"click" and step.state == DiveSimulation.STEP_PENDING)
 
 
 ## The First dive followed from its start, after `first` (the one wrong key,
