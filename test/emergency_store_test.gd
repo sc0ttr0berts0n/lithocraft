@@ -67,7 +67,9 @@ func test_the_store_is_not_drawn_while_the_plasma_holds() -> void:
 	var sim := DiveSimulation.new(MediumLayout.uniform(_dense()))
 	sim.set_power(1.0)
 	DiveTestKit.run_until(sim, &"tunnel_sealed", 600.0, [], 0.25)
-	DiveTestKit.run(sim, 600.0, 1.0)
+	# Long enough for the slow link to send a whole record, since the seal cut
+	# whatever the light had carried.
+	DiveTestKit.run(sim, 1200.0, 1.0)
 
 	assert_float(sim.paid()).is_greater(0.0)
 	assert_float(sim.emergency_store()).is_equal(sim.emergency_store_capacity())

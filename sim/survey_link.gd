@@ -3,7 +3,11 @@
 ## reached the surface and been paid for (across every dive), and what each
 ## dive came to once the Lithocraft is home.
 ##
-## A stretch (or a record of a feature) is paid for only once all of it is up.
+## Each record (a stretch, or a record of a feature) goes up as one
+## transmission, all or nothing: it is paid for only once all of it is up. A
+## pause (Quiet Ship) holds what has gone; a cut link (stopped, or the light
+## up the tunnel lost to the seal) loses every transmission part-way up, which
+## must then go again from its start.
 ## Whatever is still aboard when the Lithocraft reaches the surface is sold
 ## there; whatever is aboard when the crew dies is lost.
 ##
@@ -37,11 +41,14 @@ var _paid := 0.0
 ## sending now (null when it must be chosen again).
 var _waiting: Array[SurveyStretch] = []
 var _sending: SurveyStretch = null
-## Stretch -> metres of it that have already reached the surface.
+## Stretch -> metres of it that have already reached the surface: the
+## transmission in flight, and any the priority set aside part-way up.
 var _sent := {}
 var _priority := OLDEST_FIRST
 ## Whether the link sends the survey aboard up.
 var _uploading := true
+## Whether the link holds its transmissions where they are (Quiet Ship).
+var _paused := false
 ## Where this dive's entries begin in _uploaded, and what had been paid before
 ## it began: so the payment on surfacing covers this dive alone.
 var _dive_uploaded_from := 0
@@ -58,6 +65,7 @@ func begin_dive() -> void:
 	_sent = {}
 	_priority = OLDEST_FIRST
 	_uploading = true
+	_paused = false
 	_paid_by_link = 0.0
 	_dive_uploaded_from = _uploaded.size()
 	_paid_before_dive = _paid
@@ -78,14 +86,33 @@ func set_priority(priority: StringName) -> void:
 	_sending = null
 
 
+## Starts or stops the link. Stopping it cuts it: lose_transmission().
 func set_uploading(on: bool) -> void:
 	_uploading = on
+	if not on:
+		lose_transmission()
+
+
+## Holds the link's transmissions where they are, or lets them go on: nothing
+## is sent while paused, and nothing already sent is lost.
+func set_paused(on: bool) -> void:
+	_paused = on
+
+
+## The link is cut: whatever was part-way up never arrives whole, so every
+## transmission in flight is lost and its record must go again from its start.
+## The records stay aboard; nothing is paid for them.
+func lose_transmission() -> void:
+	_sent.clear()
+	_sending = null
 
 
 ## Sends up to `metres` of survey data up the link, a stretch at a time in
 ## the chosen priority, and pays for each stretch as the last of it reaches the
-## surface.
+## surface. Nothing while paused.
 func send(metres: float) -> void:
+	if _paused:
+		return
 	while metres > 0.0:
 		if _sending == null:
 			_sending = _next_to_send()
@@ -184,6 +211,26 @@ func paid_this_dive() -> float:
 
 func uploading() -> bool:
 	return _uploading
+
+
+func paused() -> bool:
+	return _paused
+
+
+## The record the link is sending now, or would send next while paused: null
+## with nothing aboard or the link stopped.
+func transmission() -> SurveyStretch:
+	if not _uploading:
+		return null
+	if _sending == null:
+		_sending = _next_to_send()
+	return _sending
+
+
+## Metres of the transmission() that have reached the surface.
+func transmission_sent() -> float:
+	var stretch := transmission()
+	return 0.0 if stretch == null else _sent.get(stretch, 0.0)
 
 
 func priority() -> StringName:

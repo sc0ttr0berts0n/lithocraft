@@ -62,3 +62,65 @@ func test_the_axes_words_lie_on_the_panel_off_the_graph_and_clear_of_each_other(
 			for j in range(i + 1, labels.size()):
 				assert_bool(box.intersects(labels[j].box)) \
 						.override_failure_message("%s over %s %s" % [labels[i].text, labels[j].text, where]).is_false()
+
+
+# The transmission (#178): data to send, sent and the rate, as a speed test
+# shows them; and what the tunnel about to seal means for the link.
+
+## Test values only: dense rock that seals the tunnel at once, so the slow link
+## has a transmission part-way up.
+func _sealed_panel() -> TunnelPanel:
+	var hornfels := Medium.new(&"hornfels", 1.0, 0.5, 0.0, 300.0, 1.0, {&"quartz": 1.0}, 0.5)
+	var sim := DiveSimulation.new(MediumLayout.uniform(hornfels))
+	sim.set_power(0.5)
+	DiveTestKit.run(sim, 300.0)
+	sim.set_power(0.0)
+	while sim.transmission() == null or sim.transmission_sent() <= 0.0:
+		sim.advance(1.0)
+	var panel: TunnelPanel = auto_free(TunnelPanel.new())
+	panel.sim = sim
+	return panel
+
+
+func test_the_transmission_shows_what_is_sent_of_all_there_is_to_send_and_the_rate() -> void:
+	var panel := _sealed_panel()
+	var sim := panel.sim
+	var words: String = panel.transmission_line()[0]
+
+	assert_str(words).contains("%.1f of %.1f m" % [sim.transmission_sent(), sim.transmission().length])
+	assert_str(words).contains("%.2f m/s" % sim.link_rate())
+	assert_str(words).contains(TunnelPanel.time_to_go(
+			(sim.transmission().length - sim.transmission_sent()) / sim.link_rate()))
+
+
+func test_a_paused_transmission_says_it_is_held_and_a_stopped_link_has_none() -> void:
+	var panel := _sealed_panel()
+	var sim := panel.sim
+	sim.set_quiet_ship(true)
+	assert_str(panel.transmission_line()[0]).contains("Held")
+	assert_str(panel.link_line()).contains("PAUSED")
+
+	sim.set_quiet_ship(false)
+	sim.set_uploading(false)
+	assert_str(panel.transmission_line()[0]).contains("No transmission")
+
+
+func test_the_time_to_go_counts_in_larger_units_the_longer_it_is() -> void:
+	assert_str(TunnelPanel.time_to_go(30.0)).ends_with(" s")
+	assert_str(TunnelPanel.time_to_go(600.0)).ends_with(" min")
+	assert_str(TunnelPanel.time_to_go(36000.0)).ends_with(" h")
+
+
+func test_the_tunnel_about_to_seal_is_the_last_chance_for_a_fast_transmission() -> void:
+	var pumice := Medium.new(&"pumice", 1.0, 0.5, 0.9, 300.0, 1.0, {&"quartz": 1.0}, 0.5)
+	var hornfels := Medium.new(&"hornfels", 1.0, 0.5, 0.0, 300.0, 1.0, {&"quartz": 1.0}, 0.5)
+	var sim := DiveSimulation.new(MediumLayout.layered([[0.0, pumice], [100.0, hornfels]]))
+	sim.set_power(0.5)
+	assert_array(TunnelPanel.seal_warning(sim)).is_empty()
+	while sim.distance() < 100.0 + sim.vessel_length() / 2.0:
+		sim.advance(1.0)
+	assert_bool(sim.tunnel_sealed()).is_false()
+
+	var words := " ".join(TunnelPanel.seal_warning(sim).map(func(line: Array) -> String: return line[0]))
+	assert_str(words).contains("TUNNEL SEALS")
+	assert_str(words.to_lower()).contains("last chance for a fast transmission")
