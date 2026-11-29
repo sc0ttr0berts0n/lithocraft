@@ -342,7 +342,7 @@ static func _words_of(identifier: String) -> String:
 ## only ever what the scan found.
 const SCAN_SIDE: Array[String] = [
 	"sim/scan_point.gd", "sim/boundary_patch.gd", "sim/boundary_fit.gd",
-	"sim/look_ahead.gd", "sim/wobble_guess.gd", "sim/target_region.gd",
+	"sim/look_ahead.gd", "sim/wobble_guess.gd", "sim/target_region.gd", "sim/scan.gd",
 	"view/scan_display.gd", "view/moving_map.gd",
 ]
 
