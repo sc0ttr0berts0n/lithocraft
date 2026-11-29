@@ -76,3 +76,12 @@ A grill with the developer on the panel pairs of the Stations other than the Rea
 - **Clearing a chamber is two clicks, no hold**: the first arms it and names what will be lost, the second within three seconds ejects it.
   The name says as much as is known: "CORE 1 · SANDSTONE" once its rock is known, "CORE 1 · UNKNOWN ROCK" before.
 - **Until coring is built, CORE PLAN and CHAMBERS sit greyed as NOT FITTED** in the game; the prototype shows them working on made-up data.
+
+## Round 6: the developer's picks from the prototype (#190)
+
+Picked on 29 November 2026 from `prototype/station-panels` (#189); open points grilled below as they settle.
+
+- **Comms: the Packet ribbon** (variant B), with no notes.
+- **The Drive: the Elite console** (variant B): a big nav compass in the middle, throttle and depth as vertical bars beside it, steering effort and the Glide's range as bars below.
+- **The Bore Station: Ride along** (variant B): an overview of the whole Column above a zoomed stretch of it that follows the spot.
+- **The Reactor: PULSE in STANDBY** (variant B): no PULSE strip; the transducer heat and the spot shot sit in STANDBY's lane, so pulsing and watching the guess firm happen in one place. "Overall much improved."
