@@ -131,6 +131,6 @@ func test_the_scan_shows_the_glide_home_above_a_boundary_only_when_it_shows_the_
 	blind.set_course(0.0, -90.0)
 	assert_bool(shown.call(surveyed, [])).is_true()
 	assert_bool(shown.call(blind, [])).is_false()
-	# A Glide stops short of the furthest Boundary the scan shows, so the
+	# The scan shows the way only short of its furthest Boundary, so the
 	# shallowest Boundary shown is never passed.
 	assert_bool(Scenario.glide_shown_above(middle).call(surveyed, [])).is_false()

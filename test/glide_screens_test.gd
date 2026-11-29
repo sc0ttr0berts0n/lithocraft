@@ -70,3 +70,41 @@ func test_after_a_glide_the_bore_station_says_why_the_link_is_slower() -> void:
 	assert_str(panel.link_line()).contains("1 rough stretch")
 	assert_str(panel.link_line()).contains("%d%%" % roundi(100.0 * sim.link_light_share()))
 	assert_str(panel.link_line()).contains("%.2f m/s" % sim.link_rate())
+
+
+## Presses the key of `action` at Navigation in a staged Habitat, as the
+## crew would.
+func _press_at_navigation(habitat: Node3D, action: StringName) -> void:
+	for binding in KeyMap.bindings_at(DiveSimulation.STATION_NAVIGATION):
+		if binding.action == action:
+			var key := InputEventKey.new()
+			key.physical_keycode = binding.keys[0]
+			key.pressed = true
+			habitat._unhandled_input(key)
+			return
+	fail("no key for %s at Navigation" % action)
+
+
+func test_m_plots_a_glide_and_m_again_undoes_it() -> void:
+	# Finding 13: M pressed by accident is undone by M.
+	var habitat := DiveTestKit.staged_habitat(self, Scenario.first_dive())
+	var sim: DiveSimulation = habitat.simulation()
+	habitat.seat_at(DiveSimulation.STATION_NAVIGATION)
+	habitat._physics_process(1.0 / 60.0)
+
+	_press_at_navigation(habitat, &"plot_glide_all")
+	assert_float(sim.glide_plotted()).is_greater(0.0)
+	assert_float(sim.glide_plotted()).is_less_equal(sim.glide_reach())
+	_press_at_navigation(habitat, &"plot_glide_all")
+
+	assert_float(sim.glide_plotted()).is_equal(0.0)
+
+
+func test_navigation_says_what_the_heat_allows_and_what_the_scan_shows() -> void:
+	var habitat := await _staged("Navigation", 3.0, ["1 plot_glide 300"])
+	var written := _written(habitat, "Navigation")
+
+	assert_str(written).contains("Glide 300 m plotted")
+	assert_str(written).contains("heat ")
+	assert_str(written).contains("scan ")
+	assert_str(written.to_lower()).not_contains("no rock")

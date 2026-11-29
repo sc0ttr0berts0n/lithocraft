@@ -150,8 +150,9 @@ const _GLIDE_PUSH_SEED := 53
 ## its unit direction) has a heading of its own that the push may turn; nearer
 ## vertical the heading stays the line's. Not tuned for play.
 const _GLIDE_OWN_HEADING := 0.05
-## Metres off its line, across it, the Head may have moved before the Glide's
-## reach along the Course is worked out afresh (glide_reach()). Not tuned.
+## Metres off its line, across it, the Head may have moved before how far the
+## scan shows the way along it is worked out afresh (glide_scan_shows()).
+## Not tuned.
 const _REACH_OFF_LINE_M := 1.0
 ## The ranges a Sweep may be taken to (set_sweep_range()), metres, shortest
 ## first: a longer range takes longer.
@@ -172,7 +173,9 @@ const _KEPT_BETWEEN_DIVES: Array[StringName] = [&"_layout", &"_events",
 		# The Scenario being played; each new dive starts its Checklist afresh.
 		&"_scenario",
 		# The pulse module fitted, an upgrade.
-		&"_pulse_module"]
+		&"_pulse_module",
+		# The cooling grade fitted, an upgrade.
+		&"_cooling_grade"]
 
 var _layout: MediumLayout
 var _power := 0.0
@@ -220,6 +223,9 @@ var _head_activity := 1.0
 var _noise := NoiseFloor.new()
 ## The grade of the pulse module fitted (Echoes.heard_noise()).
 var _pulse_module := Echoes.FIRST_GRADE
+## The grade of Thermal's pumps fitted (fit_cooling()): how fast they draw a
+## Glide's heat out of the Head, and so how far a Glide reaches.
+var _cooling_grade := Heat.FIRST_COOLING_GRADE
 ## Power between the systems during the last step (sim/power_budget.gd).
 var _budget := PowerBudget.new()
 ## The Head's plasma, its Counter-waves and the Head's wear (sim/plasma.gd).
@@ -238,10 +244,10 @@ var _glide := Glide.new()
 ## True while the last step's Glide slapped its sheath's wall, wearing the
 ## hull (hull_taking_damage()).
 var _glide_slapping := false
-## The Glide's reach as last worked out along each way it is asked (#159):
-## the Course's (glide_reach(), the Checklist) and the Head's
-## (glide_refusal(), start_glide()), so screens polling both never work it
-## out afresh by turns. How many times it has been (glide_reach_workings()).
+## How far the scan shows the way for a Glide, as last worked out along each
+## way it is asked (#159): the Course's (glide_scan_shows(), the Checklist)
+## and the Head's (start_glide()), so screens polling both never work it out
+## afresh by turns. How many times it has been (glide_reach_workings()).
 var _reach_on_course := ReachWorked.new()
 var _reach_on_head := ReachWorked.new()
 var _reach_workings := 0
@@ -399,8 +405,8 @@ func end_override() -> void:
 
 ## Drive: starts the Glide Navigation plotted (plot_glide()), on the next
 ## step: the jet builds over a few seconds and the vessel runs dead straight
-## along the way the Head points for the plotted length, or as far as the
-## scan shows from here if that is less. Refused (glide_refusal() says why)
+## along the way the Head points for the plotted length, or as far as its
+## reach from here (glide_reach()) if that is less. Refused (glide_refusal() says why)
 ## unless a Glide is plotted, the plasma lit, Quiet Ship off and the vessel
 ## straight on the Course (not turning toward it, nor nudged off it); from
 ## the idle a Glide ends in it needs no tuning. The one Drive command that
@@ -424,7 +430,8 @@ func start_glide() -> void:
 	# Glide begins and the plasma feels none (#169). Never the layout's word
 	# for rock the plasma has not felt (#159).
 	var began_in := _look.guess() if _look.holding() else WobbleGuess.of(_felt_wobble(), 1.0, 0)
-	_glide.start(_position, _direction, _glide_reach_along(_direction, _reach_on_head), _distance,
+	_glide.start(_position, _direction, _glide_reach_along(_direction),
+			_scan_shows_along(_direction, _reach_on_head), _distance,
 			_bearing, _GLIDE_PUSH_SEED * 1009 + _glide.stretches().size())
 	_glide.began_in(began_in)
 	_steering = 0.0
@@ -583,8 +590,8 @@ func set_quiet_ship(on: bool) -> void:
 
 
 ## Navigation: plots a Glide of `metres` along the Course from where the Head
-## is, held to glide_reach(), the most the scan has shown along it (0 clears
-## the plot). The Drive starts it (start_glide()); plotting a new Course gives
+## is, held to glide_reach(), the most the Head's heat allows along it (0
+## clears the plot). The Drive starts it (start_glide()); plotting a new Course gives
 ## it up. Ignored while a Glide runs. A setting: it disengages Navigation's
 ## autopilot. Raises &"glide_plotted".
 func plot_glide(metres: float) -> void:
@@ -1226,6 +1233,7 @@ func _crawl(dt: float) -> void:
 	_heat.step(power_drawn(), _plasma.grind_heat(), _heat_split, thermal_supplied(),
 			surroundings_temperature(), depth(), dt)
 	_hull_warming = (_heat.vessel_temperature() - hull_before) / dt
+	_heat.step_head(0.0, _head_cooling(), dt)  # Out of a Glide the Head cools.
 	_noise.crawl(_head_activity, power, _slip, _budget)
 	var place_before := _position
 	# The Head moves along its arc, turning toward the Drive's settings.
@@ -1252,6 +1260,11 @@ func _glide_on(dt: float) -> void:
 	_heat.step(power_drawn(), 0.0, 0.0, 0.0, surroundings_temperature(), depth(), dt,
 			1.0 - Glide.hull_share())
 	_hull_warming = (_heat.vessel_temperature() - hull_before) / dt
+	# The jet's melt soaks into the Head faster than Thermal draws it out; at
+	# its limit the jet is cut, a halt that wears nothing more.
+	_heat.step_head(power, _head_cooling(), dt)
+	if _heat.head_at_limit():
+		_glide.cut_by_heat()
 	_noise.glide(Glide.jet_noise() * _glide.thrust(), _budget)
 	var travel := minf(_speed * dt, _glide.left(_position))
 	while travel > 0.0 and not _plasma.lost():
@@ -1318,7 +1331,9 @@ func _end_glide() -> void:
 	_direction = _glide.direction()
 	if Vector2(_direction.x, _direction.z).length() > _GLIDE_OWN_HEADING:
 		_bearing = fposmod(rad_to_deg(atan2(_direction.x, -_direction.z)), 360.0)
-	_look.hold(_glide.rock_entered())
+	# Past what the scan showed, the guess is unsure: a Boundary may have been
+	# crossed there with nothing to feel it by.
+	_look.hold(_glide.rock_stopped_in())
 	_announced_boundary = NAN
 	_announced_index = -1
 	_events.append({type = &"glide_ended", by = by, distance = _distance,
@@ -2295,27 +2310,76 @@ func glide_plotted() -> float:
 	return _glide.plotted()
 
 
-## The longest Glide the scan has shown along the Course from here, metres:
-## short of the furthest Inferred Boundary the Course's line meets
-## (BoundaryFit.furthest()), held below the surface on a climb, and 0 with no
-## Boundary on the line. A better scan of the rock ahead (a narrower Beam's
-## further reach, a pulse at Quiet Ship) hears a further Boundary and allows a
-## longer Glide. From the scan alone. Worked out afresh only when the fit, the
-## Course or the Head's line change, so a view may read it every frame.
+## The longest Glide the Head's heat allows along the Course from here,
+## metres: how far it runs in the rock round the Head at full thrust before
+## the melt's heat soaking into it reaches its limit (Heat), Thermal's pumps
+## drawing heat out meanwhile at the cooling grade fitted (fit_cooling()) and
+## as far as they are powered; held below the surface on a climb. Never
+## further than a Glide flown along it reaches: a Glide at less than full
+## thrust takes the same heat a metre and is cooled for longer. Shorter just
+## after a Glide, until the Head cools. Not gated by the scan
+## (glide_scan_shows()). Constant work, so a view may read it every frame.
 func glide_reach() -> float:
-	return _glide_reach_along(course_direction(), _reach_on_course)
+	return _glide_reach_along(course_direction())
 
 
-## How many times a Glide's reach has been worked out from the scan's patches
-## this dive (BoundaryFit.furthest()), along either way it is asked: what
-## keeps glide_reach() and glide_refusal() cheap to poll. Constant work.
+## How far along the Course from here the scan shows the way, metres: short
+## of the furthest Inferred Boundary the Course's line meets
+## (BoundaryFit.furthest()), 0 with none on it. A Glide may run past it, but
+## one that stops past it leaves the guess of the rock it stops in unsure. A
+## better scan of the rock ahead (a narrower Beam's further reach, a pulse at
+## Quiet Ship) shows further. From the scan alone. Worked out afresh only
+## when the fit, the Course or the Head's line change, so a view may read it
+## every frame.
+func glide_scan_shows() -> float:
+	return _scan_shows_along(course_direction(), _reach_on_course)
+
+
+## The Head's heat from Glides, as a share of the most it can take: 0 cool,
+## 1 at the limit at which a Glide is cut. It climbs in a Glide and falls
+## after, as Thermal's pumps draw it out. O(1).
+func head_heat() -> float:
+	return _heat.head_heat()
+
+
+## The grade of Thermal's pumps fitted, Heat.FIRST_COOLING_GRADE to
+## Heat.BEST_COOLING_GRADE.
+func cooling_grade() -> int:
+	return _cooling_grade
+
+
+## Fits Thermal's pumps of this cooling grade (Heat.FIRST_COOLING_GRADE to
+## Heat.BEST_COOLING_GRADE): an upgrade, kept. A better grade draws a Glide's
+## heat out of the Head faster, so a Glide reaches further.
+func fit_cooling(grade: int) -> void:
+	_cooling_grade = clampi(grade, Heat.FIRST_COOLING_GRADE, Heat.BEST_COOLING_GRADE)
+
+
+## How many times how far the scan shows the way has been worked out from
+## the scan's patches this dive (BoundaryFit.furthest()), along either way it
+## is asked: what keeps glide_scan_shows() cheap to poll. Constant work.
 func glide_reach_workings() -> int:
 	return _reach_workings
 
 
-## glide_reach() along `direction` (unit length) from the Head, kept in
+## Heat per second Thermal's pumps draw out of the Head now.
+func _head_cooling() -> float:
+	return Heat.head_cooling(_cooling_grade, thermal_supplied())
+
+
+## glide_reach() along `direction` (unit length) from the Head: the metres a
+## Glide at full thrust in the rock here runs before the Head's heat limit,
+## held short of the surface on a climb.
+func _glide_reach_along(direction: Vector3) -> float:
+	var full := Glide.full_output()
+	var seconds := _heat.head_seconds_left(full, _head_cooling())
+	var metres := seconds * Glide.speed(full, _medium_here().hardness) if seconds > 0.0 else 0.0
+	return Glide.reach(metres, depth(), direction)
+
+
+## glide_scan_shows() along `direction` (unit length) from the Head, kept in
 ## `worked` (one for each way it is asked, so neither undoes the other).
-func _glide_reach_along(direction: Vector3, worked: ReachWorked) -> float:
+func _scan_shows_along(direction: Vector3, worked: ReachWorked) -> float:
 	var inferred := _scan.inferred()
 	var offset := _position - worked.from
 	var along := offset.dot(direction)
@@ -2330,27 +2394,31 @@ func _glide_reach_along(direction: Vector3, worked: ReachWorked) -> float:
 		_reach_workings += 1
 		along = 0.0
 	var furthest := worked.metres - along if worked.metres > 0.0 else 0.0
-	return Glide.reach(furthest, depth(), direction)
+	return Glide.shown(furthest)
 
 
-## Why start_glide() would be refused now, or &"" if it would start: &"dive_over",
-## &"stranded", &"plasma_lost", &"gliding" (one runs), &"not_plotted",
-## &"quiet_ship", &"off_the_course" (the Drive overriding, or the Head more
-## than Glide.straight_degrees() off the Course: turns are the Crawl's) or
-## &"no_range" (the scan shows nothing along the Course). Its reach along the
-## Head's line is worked out afresh only as glide_reach()'s is, kept apart
-## from it, so a view may read both every frame.
+## Why start_glide() would be refused now, or &"" if it would start, the
+## first that holds of: &"dive_over", &"stranded", &"plasma_lost", &"gliding"
+## (one runs), &"head_too_hot" (the Head has taken all the heat a Glide may
+## give it and must cool first, so nothing can be plotted), &"near_the_surface"
+## (a climb too near the surface to glide up), &"not_plotted", &"quiet_ship",
+## &"off_the_course" (the Drive overriding, or the Head more than
+## Glide.straight_degrees() off the Course: turns are the Crawl's). Never the
+## scan: a Glide needs no Boundary ahead. Constant work, so a view may read it
+## every frame.
 func glide_refusal() -> StringName:
 	var off_course := not straight_on_course()
 	var refusals := [
 		[_surfaced or dead(), &"dive_over"], [stranded(), &"stranded"], [plasma_lost(), &"plasma_lost"],
-		[_glide.active(), &"gliding"], [_glide.plotted() <= 0.0, &"not_plotted"],
+		[_glide.active(), &"gliding"], [_heat.head_at_limit(), &"head_too_hot"],
+		[Glide.near_the_surface(depth(), _direction), &"near_the_surface"],
+		[_glide.plotted() <= 0.0, &"not_plotted"],
 		[_quiet_ship, &"quiet_ship"], [off_course, &"off_the_course"],
 	]
 	for refusal: Array in refusals:
 		if refusal[0]:
 			return refusal[1]
-	return &"no_range" if _glide_reach_along(_direction, _reach_on_head) <= 0.0 else &""
+	return &""
 
 
 ## True while the Head points straight along the Course, as near as a Glide
@@ -2557,7 +2625,8 @@ func survey_value() -> float:
 ##   &"glide_started" {length, distance}: the Drive started a Glide of
 ##       `length` metres at path distance `distance`.
 ##   &"glide_ended" {by, distance, glided}: the Glide halted, the Head at
-##       idle, `by` &"plotted_length" or &"crew", at path distance
+##       idle, `by` &"plotted_length", &"crew" or &"heat_limit" (the
+##       Head's heat cut the jet), at path distance
 ##       `distance` after `glided` metres.
 ##   &"pulse_sent" {quiet_ship, width, by_itself}: Navigation's Beam pulsed,
 ##       under Quiet Ship or not, at its width (one of BEAM_WIDTHS), sent by
@@ -3284,7 +3353,8 @@ func _update_calls() -> void:
 		StationCalls.offer(calls, STATION_DRIVE, &"off_glide_line", _glide.contact_share(),
 				autopilot(STATION_DRIVE))
 	if _glide.active():
-		var seconds_left := _glide.left(_position) / maxf(_speed, 1e-6)
+		var seconds_left := minf(_glide.left(_position) / maxf(_speed, 1e-6),
+				_heat.head_seconds_left(_budget.drive_draw(), _head_cooling()))
 		if _glide.dropping_out() or seconds_left <= Glide.ending_call_seconds():
 			StationCalls.offer(calls, STATION_DRIVE, &"glide_ending",
 					1.0 - seconds_left / Glide.ending_call_seconds())
@@ -3544,7 +3614,8 @@ func _sell_aboard() -> float:
 	return _link.sell_aboard()
 
 
-## A Glide's reach as last worked out along one way (_glide_reach_along()):
+## How far the scan shows the way for a Glide, as last worked out along one
+## way (_scan_shows_along()):
 ## from where, along which way, against which fit of the scan, and how far
 ## (BoundaryFit.furthest(); below 0 never worked out).
 class ReachWorked:

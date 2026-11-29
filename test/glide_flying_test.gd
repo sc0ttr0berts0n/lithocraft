@@ -385,15 +385,15 @@ func test_a_drifting_glide_still_ends_at_its_plotted_length_within_its_drift() -
 	assert_float(last[0].length()).is_greater(sim.glide_slack())
 
 
-func test_a_drifting_glide_never_runs_past_what_the_scan_has_shown() -> void:
+func test_a_drifting_glide_never_runs_past_its_plotted_length_along_its_line() -> void:
 	var sim := DiveSimulation.new(_layers())
 	sim.start_surveyed()
 	sim.set_autopilot(DiveSimulation.STATION_REACTOR, true)
 	sim.advance(0.1)
 	var start := sim.head_position()
 	var line := sim.course_direction()
-	var reach := sim.glide_reach()
-	sim.plot_glide(100000.0)
+	var reach := sim.glide_scan_shows()
+	sim.plot_glide(reach)
 	sim.start_glide()
 
 	DiveTestKit.fly_glide(sim, false)

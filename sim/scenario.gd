@@ -320,16 +320,17 @@ static func straight_on_course() -> Callable:
 	return when(func(sim: DiveSimulation) -> bool: return sim.straight_on_course())
 
 
-## Holds while the Glide the scan has shown along the Course would take the
-## Head up past the depth surface control's survey expects the top of the
-## Medium of this name at: the scan shows the way through the rock above it,
-## not only to its Boundary. Read from the scan (glide_reach()) and the
+## Holds while the way the scan shows along the Course would take the Head
+## up past the depth surface control's survey expects the top of the Medium
+## of this name at: the scan shows the way through the rock above it, not
+## only to its Boundary. Read from the scan (glide_scan_shows()) and the
 ## survey's expected rocks, never the layout.
 static func glide_shown_above(medium_name: StringName) -> Callable:
 	return when(func(sim: DiveSimulation) -> bool:
 		for rock in sim.expected_rocks():
 			if rock.name == medium_name:
-				return sim.glide_reach() > 0.0 and sim.depth() - sim.glide_reach() < rock.depth
+				var shows := sim.glide_scan_shows()
+				return shows > 0.0 and sim.depth() - shows < rock.depth
 		return false)
 
 
@@ -589,7 +590,8 @@ static func first_dive() -> Scenario:
 		Message.new(("Come home by a Glide: the Head melts the whole face and the vessel runs fast and straight, "
 				+ "and crosses Boundaries with no Shift. It costs: no Column, so nothing surveyed or seen; "
 				+ "deaf to every pulse; the Reactor's whole output; and off its line it wears the Head and hull. "
-				+ "It runs only as far as your scan has shown, and ends halted with the Head at idle: "
+				+ "It runs as far as the Head's heat allows; past what your scan has shown, standby's guess of the rock "
+				+ "it stops in is unsure. It ends halted with the Head at idle: "
 				+ "tune standby for the rock round you and Shift to spin it up."),
 				target_identified(&"A")),
 		# One for each turn for home: the same turn until the climb is given
@@ -636,7 +638,7 @@ static func glide_drill() -> Scenario:
 	var plot := Phase.new("Plot and glide")
 	plot.steps = [
 		Step.new(&"read_orders", "Read the orders", &"", &"toggle_checklist", on_event(&"orders_read")),
-		Step.new(&"quiet_scan", "Pulse at Quiet Ship: a Glide runs only as far as the scan has shown",
+		Step.new(&"quiet_scan", "Pulse at Quiet Ship: the scan shows the rock the Glide will stop in",
 				DiveSimulation.STATION_NAVIGATION, &"pulse", on_event(&"pulse_sent", func(event: Dictionary, _sim: DiveSimulation) -> bool:
 					return event.quiet_ship)),
 		Step.new(&"plot_glide", "Plot a Glide of %d m down the Course: each press lengthens it" % _GLIDE_DRILL_PLOT_M,

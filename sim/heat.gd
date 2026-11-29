@@ -51,6 +51,28 @@ const _DARK_SOAK_K := 300.0
 ## forever. Tuned for play (ADR 0001). Real basis: a heat pump moves heat
 ## into the cooler Column, as Thermal does while the Head runs.
 const _DARK_COOLING := 0.25
+## The share of the power a Glide's jet melts the face with that soaks into
+## the Head, which stands in the melt the whole way: melting a metre costs
+## the same energy at any speed, so the Head takes the same heat a metre
+## whatever the thrust, more in harder rock. Tuned for play (ADR 0001):
+## with _HEAD_HEAT_LIMIT and _HEAD_COOLING, about 5 km of sandstone at the
+## first cooling grade, the developer's figure (24-after-first-full-dive.md).
+## Real basis: an uncooled (heat-sink) rocket chamber burns only until its
+## walls reach their limit, and cooling them lengthens the burn.
+const _JET_SOAK_SHARE := 0.01
+## The heat the Head can take from a Glide's melt before it must stop and
+## cool, in the units of heat_produced() times seconds. Tuned for play (ADR
+## 0001).
+const _HEAD_HEAT_LIMIT := 94.0
+## Heat per second Thermal's pumps draw out of the Head at each cooling grade
+## (first to best), fully powered: in a Glide less than the jet soaks in, so
+## a Glide's reach is the Head's; after it, the Head cools at the same rate.
+## Tuned for play (ADR 0001): each grade carries a Glide further, the best
+## about half as far again as the first.
+const _HEAD_COOLING: Array[float] = [0.32, 0.48, 0.64]
+## The cooling grades there are (fit_cooling()).
+const FIRST_COOLING_GRADE := 1
+const BEST_COOLING_GRADE := 3
 ## Longest stranding clock worked out, in seconds; a hull that would last
 ## longer reads as lasting for ever (INF). Not a tuned constant: the limit of
 ## time_to_fail()'s search, about eleven days, far beyond any rescue or dive,
@@ -74,6 +96,9 @@ var _creep_rate := 0.0
 ## The stress on the hull in the last step, 1 at the surface, growing with
 ## depth under the rock's pressure.
 var _stress := 1.0
+## The heat a Glide's melt has soaked into the Head and Thermal has not yet
+## drawn out, in the units of _HEAD_HEAT_LIMIT.
+var _head_heat := 0.0
 
 
 ## Starts with the hull at the temperature of its surroundings, in kelvin.
@@ -163,6 +188,43 @@ func time_to_fail(surroundings_k: float, depth: float, cooling: float,
 		else:
 			high = middle
 	return high
+
+
+## One step of dt seconds of the Head's own heat: a Glide's jet melting the
+## face with `jet_power` (0 outside a Glide) soaks a share of it into the
+## Head, and Thermal's pumps draw `cooling` (head_cooling()) out of it. It
+## never falls below none, and may pass the limit while the jet dies.
+func step_head(jet_power: float, cooling: float, dt: float) -> void:
+	_head_heat = maxf(0.0, _head_heat + (maxf(jet_power, 0.0) * _JET_SOAK_SHARE - cooling) * dt)
+
+
+## Heat per second Thermal's pumps draw out of the Head at this cooling
+## `grade`, given `supplied` (0 to 1) of the power they ask.
+static func head_cooling(grade: int, supplied: float) -> float:
+	var at := clampi(grade, FIRST_COOLING_GRADE, BEST_COOLING_GRADE) - FIRST_COOLING_GRADE
+	return _HEAD_COOLING[at] * clampf(supplied, 0.0, 1.0)
+
+
+## The Head's heat from a Glide's melt, as a share of what it can take: 0
+## cool, 1 at the limit at which a Glide must stop.
+func head_heat() -> float:
+	return _head_heat / _HEAD_HEAT_LIMIT
+
+
+## True once the Head has taken all the heat a Glide's melt may give it.
+func head_at_limit() -> bool:
+	return _head_heat >= _HEAD_HEAT_LIMIT
+
+
+## Seconds a Glide's jet melting with `jet_power` can run before the Head
+## reaches its limit, Thermal drawing `cooling` out of it meanwhile: 0 at the
+## limit, INF if the pumps keep up.
+func head_seconds_left(jet_power: float, cooling: float) -> float:
+	var left := _HEAD_HEAT_LIMIT - _head_heat
+	if left <= 0.0:
+		return 0.0
+	var climbing := jet_power * _JET_SOAK_SHARE - cooling
+	return INF if climbing <= 0.0 else left / climbing
 
 
 ## Debug only (DiveSimulation's debug commands): sets the hull's wear, 0 to 1.

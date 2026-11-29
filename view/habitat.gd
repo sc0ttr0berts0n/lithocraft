@@ -597,9 +597,44 @@ func _key_plot_glide_step(index: int) -> void:
 	_sim.plot_glide(maxf(_sim.glide_plotted() + _minus_plus(index) * GLIDE_STEP_M, 0.0))
 
 
-## Navigation: a Glide of all the scan shows along the Course.
+## Navigation: a Glide of all the scan shows along the Course (or all the
+## heat allows), or with one plotted, none: a second press undoes the first
+## (finding 13).
 func _key_plot_glide_all(_index: int) -> void:
-	_sim.plot_glide(_sim.glide_reach())
+	_sim.plot_glide(0.0 if _sim.glide_plotted() > 0.0 else glide_plot_all(_sim))
+
+
+## The Glide M plots: as far as the scan shows the way along the Course,
+## held to the reach the Head's heat allows; with no Boundary on the line to
+## show the way to, all the heat allows.
+static func glide_plot_all(sim: DiveSimulation) -> float:
+	var shows := sim.glide_scan_shows()
+	return minf(shows, sim.glide_reach()) if shows > 0.0 else sim.glide_reach()
+
+
+## What a refused Glide's reason (DiveSimulation.glide_refusal()) says on the
+## Stations' screens, in words that name the real reason.
+static func glide_refusal_words(refusal: StringName) -> String:
+	match refusal:
+		&"dive_over":
+			return "the dive is over"
+		&"stranded":
+			return "stranded"
+		&"plasma_lost":
+			return "the plasma is lost"
+		&"gliding":
+			return "a Glide runs"
+		&"not_plotted":
+			return "none plotted"
+		&"quiet_ship":
+			return "Quiet Ship is on"
+		&"off_the_course":
+			return "not straight on the Course"
+		&"head_too_hot":
+			return "the Head is at its heat limit: let it cool"
+		&"near_the_surface":
+			return "too near the surface to climb"
+	return String(refusal).replace("_", " ")
 
 
 ## Drive: start the plotted Glide, or drop out of the running one.
@@ -949,23 +984,30 @@ static func _glide_drive_line(sim: DiveSimulation) -> Array:
 	if refusal.is_empty():
 		return ["Glide %d m plotted  %s glide" % [roundi(sim.glide_plotted()), KeyMap.label(&"glide")],
 				StationTheme.SELECTED]
-	return ["Glide %d m plotted: %s" % [roundi(sim.glide_plotted()), String(refusal).replace("_", " ")],
+	return ["Glide %d m plotted: %s" % [roundi(sim.glide_plotted()), glide_refusal_words(refusal)],
 			StationTheme.LEGEND]
 
 
-## Navigation's line for the Glide: the one plotted against what the scan
-## shows along the Course, or the range left while one runs.
+## Navigation's line for the Glide: the one plotted against the reach the
+## Head's heat allows and how far the scan shows the way along the Course,
+## or the range left while one runs, or why none can be plotted.
 static func _glide_plot_line(sim: DiveSimulation) -> Array:
 	if sim.gliding():
 		return ["GLIDING  %d m left" % roundi(sim.glide_range_left()), StationTheme.ENGAGED]
-	var shows := roundi(sim.glide_reach())
-	if shows <= 0:
-		return ["Glide: the scan shows no rock ahead to glide", StationTheme.LEGEND]
+	if sim.glide_reach() <= 0.0:
+		var why := &"head_too_hot" if sim.head_heat() >= 1.0 else &"near_the_surface"
+		return ["Glide: %s" % glide_refusal_words(why), StationTheme.LEGEND]
+	var reach := "heat %s  scan %s" % [glide_metres(sim.glide_reach()), glide_metres(sim.glide_scan_shows())]
 	if sim.glide_plotted() <= 0.0:
-		return ["Glide: none plotted, scan shows %d m  %s plot %s all" % [shows,
-				KeyMap.label(&"plot_glide_step"), KeyMap.label(&"plot_glide_all")], StationTheme.LEGEND]
-	return ["Glide %d m plotted of %d m shown  %s" % [roundi(sim.glide_plotted()), shows,
-			KeyMap.label(&"plot_glide_step")], StationTheme.SELECTED]
+		return ["Glide: none plotted  %s  %s %s" % [reach, KeyMap.label(&"plot_glide_step"),
+				KeyMap.label(&"plot_glide_all")], StationTheme.LEGEND]
+	var past := "  PAST SCAN" if sim.glide_plotted() > sim.glide_scan_shows() else ""
+	return ["Glide %d m plotted  %s%s" % [roundi(sim.glide_plotted()), reach, past], StationTheme.SELECTED]
+
+
+## A Glide's length as Navigation writes it: metres, or kilometres from one.
+static func glide_metres(metres: float) -> String:
+	return "%d m" % roundi(metres) if metres < 1000.0 else "%.1f km" % (metres / 1000.0)
 
 
 ## The Course as every screen that writes it does: what the crew has

@@ -6,10 +6,15 @@
 ## only the melt, so no Wobble reaches it; the jet drowns every pulse; there
 ## is no Column to survey or to send heat into.
 ##
-## Navigation plots a Glide along the Course, never longer than the scan has
-## shown; the Drive starts it from straight on the Course, and it ends at its
-## plotted length or when the crew drop out, either way halted with the Head
-## at idle and the plasma lit, waiting for the crew to spin it up again.
+## Navigation plots a Glide along the Course, never longer than its reach:
+## how far the Head can run in the melt before the heat it soaks up forces it
+## to stop and cool (Heat), and on a climb no nearer the surface than a
+## margin. The scan no longer gates it; it says what is known of where the
+## Glide stops, and one ending past what the scan showed leaves the guess of
+## the rock round it unsure. The Drive starts it from straight on the
+## Course, and it ends at its plotted length, when the crew drop out, or when
+## the Head reaches its heat limit, each halted with the Head at idle and the
+## plasma lit, waiting for the crew to spin it up again.
 ##
 ## It is flown (#126): pushed off its line by the sheath's own unsteadiness,
 ## by rock harder on one side, and by being off it at all, it is held there by
@@ -39,9 +44,11 @@ const GLIDING := &"gliding"
 const DROPPING_OUT := &"dropping_out"
 const IDLE := &"idle"
 ## Why a Glide ended (the &"glide_ended" event's `by`): at its plotted length,
-## or the crew dropped out.
+## the crew dropped out, or the Head reached its heat limit and the jet was
+## cut (a halt like the crew's, costing only the heat already taken).
 const BY_LENGTH := &"plotted_length"
 const BY_CREW := &"crew"
+const BY_HEAT := &"heat_limit"
 
 ## The Reactor's whole output in a Glide at full thrust, in the units of
 ## set_power(): many times its output under way in the Crawl, which the
@@ -65,11 +72,16 @@ const _HULL_SHARE := 0.002
 ## The jet's roar as Navigation hears it, in the units of noise(): far above
 ## anything the Crawl makes. Tuned for play (ADR 0001).
 const _JET_NOISE := 5.0
-## How far short of the furthest Inferred Boundary along its line a Glide may
-## run: beyond the furthest echo the scan has shown nothing, and the scan
-## places a Boundary only so well. Tuned for play (ADR 0001): about a worked
-## scan's error, a little more than the vessel's length.
+## How far short of the furthest Inferred Boundary along its line the scan
+## shows the way (shown()): beyond the furthest echo the scan has shown
+## nothing, and the scan places a Boundary only so well. Tuned for play (ADR
+## 0001): about a worked scan's error, a little more than the vessel's length.
 const _SHORT_OF_EDGE_M := 15.0
+## How sure, at most, the guess of the rock a Glide stops in is when it stops
+## past what the scan showed along its line: the scan saw nothing there, so
+## a Boundary may have been crossed unfelt. Tuned for play (ADR 0001): the
+## crew can still tune STANDBY against it, but the Shift may miss the Band.
+const _PAST_SCAN_CONFIDENCE := 0.25
 ## The least depth a climbing Glide may end at, metres: breaking the surface
 ## at a Glide's speed would throw the vessel and its melt into the air, so a
 ## Glide toward the surface ends this far below it and the crew crawl out.
@@ -144,6 +156,8 @@ var _ended_by := BY_LENGTH
 var _origin := Vector3.ZERO
 var _direction := Vector3.DOWN
 var _length := 0.0
+## How far along its line the scan showed the way when it began (shown()).
+var _shown := 0.0
 ## The jet's thrust, 0 (the Crawl's output) to 1 (the whole Glide output).
 var _thrust := 0.0
 ## Each Glide this dive: the path distance it began at and the one it has
@@ -178,8 +192,8 @@ var _knots := PackedVector2Array()
 var _random := RandomNumberGenerator.new()
 
 
-## Navigation plots a Glide of `metres` along the Course, held to `reach`, the
-## most the scan has shown; 0 clears it.
+## Navigation plots a Glide of `metres` along the Course, held to `reach`
+## (Glide.reach()); 0 clears it.
 func plot(metres: float, reach: float) -> void:
 	_plotted = clampf(metres, 0.0, maxf(reach, 0.0))
 
@@ -211,13 +225,14 @@ func dropping_out() -> bool:
 
 
 ## Starts the plotted Glide from `origin` along `direction` (unit length),
-## `reach` metres being the most the scan shows from there, at path distance
-## `distance`, the Head's compass heading `heading_degrees` (its last while
-## vertical) setting which way is right; `seed` seeds its push. The plot is
-## spent.
-func start(origin: Vector3, direction: Vector3, reach: float, distance: float,
+## held to `reach` metres (Glide.reach() from there), the scan showing the
+## way `shown` metres (Glide.shown()), at path distance `distance`, the
+## Head's compass heading `heading_degrees` (its last while vertical) setting
+## which way is right; `seed` seeds its push. The plot is spent.
+func start(origin: Vector3, direction: Vector3, reach: float, shown: float, distance: float,
 		heading_degrees: float, seed: int) -> void:
 	_origin = origin
+	_shown = shown
 	_direction = direction
 	var h := deg_to_rad(heading_degrees)
 	var right := Vector3(cos(h), 0.0, sin(h))
@@ -369,6 +384,14 @@ func drop_out() -> void:
 		_ended_by = BY_CREW
 
 
+## The Head has reached its heat limit: the jet is cut and dies as at the
+## crew's drop out, with nothing worn for it. Ignored unless gliding.
+func cut_by_heat() -> void:
+	if _state == GLIDING:
+		_state = DROPPING_OUT
+		_ended_by = BY_HEAT
+
+
 ## One step of dt seconds of the jet, `left_m` metres from the end at `speed`
 ## metres a second: it builds toward full thrust, or dies while dropping out.
 ## Run to its plotted length, it begins to die in time to halt at the end
@@ -381,7 +404,7 @@ func spin(dt: float, left_m: float, speed: float) -> void:
 		_state = DROPPING_OUT
 	if _state == GLIDING:
 		_thrust = minf(_thrust + dt / _SPIN_UP_S, 1.0)
-	elif _state == DROPPING_OUT and _ended_by == BY_CREW:
+	elif _state == DROPPING_OUT and _ended_by != BY_LENGTH:
 		_thrust = maxf(_thrust - dt / _SPIN_DOWN_S, 0.0)
 	elif _state == DROPPING_OUT:
 		var arrives := 1.0
@@ -432,16 +455,33 @@ static func ending_call_seconds() -> float:
 
 
 ## How far a Glide may run along a line from a Head `depth` metres down
-## pointing `direction` (unit length, the world frame, +Y up), when the scan
-## shows its furthest Inferred Boundary along that line `furthest_m` ahead (0
-## for none): short of it by a margin, and short of the surface on a climb.
-static func reach(furthest_m: float, depth: float, direction: Vector3) -> float:
-	if furthest_m <= 0.0:
-		return 0.0
-	var shown := furthest_m - _SHORT_OF_EDGE_M
+## pointing `direction` (unit length, the world frame, +Y up), when the
+## Head's heat allows `heat_m` metres: no further, and short of the surface
+## on a climb.
+static func reach(heat_m: float, depth: float, direction: Vector3) -> float:
+	var metres := heat_m
 	if direction.y > 0.0:
-		shown = minf(shown, (depth - _SURFACE_CLEARANCE_M) / direction.y)
-	return maxf(shown, 0.0)
+		metres = minf(metres, (depth - _SURFACE_CLEARANCE_M) / direction.y)
+	return maxf(metres, 0.0)
+
+
+## True when a Glide along `direction` from a Head `depth` metres down would
+## be held back by the surface to nothing: too near it to glide up.
+static func near_the_surface(depth: float, direction: Vector3) -> bool:
+	return direction.y > 0.0 and depth <= _SURFACE_CLEARANCE_M
+
+
+## How far along a line the scan shows the way, when its furthest Inferred
+## Boundary along it lies `furthest_m` ahead (0 for none): short of it by a
+## margin; nothing with none.
+static func shown(furthest_m: float) -> float:
+	return maxf(furthest_m - _SHORT_OF_EDGE_M, 0.0) if furthest_m > 0.0 else 0.0
+
+
+## The Reactor's whole output in a Glide at full thrust, steady: the most the
+## jet melts with.
+static func full_output() -> float:
+	return _OUTPUT
 
 
 ## The Glide has moved on to path distance `distance`.
@@ -472,14 +512,32 @@ func rock_entered() -> WobbleGuess:
 	return _rock_entered
 
 
+## The guess of the rock the Glide stops in, for STANDBY: rock_entered(), but
+## no surer than _PAST_SCAN_CONFIDENCE once it has run past what the scan
+## showed along its line (past_the_scan()), where a Boundary may have been
+## crossed with nothing to feel it by. Null with no guess.
+func rock_stopped_in() -> WobbleGuess:
+	var guess := _rock_entered
+	if guess == null or not past_the_scan() or guess.confidence <= _PAST_SCAN_CONFIDENCE:
+		return guess
+	var truth := guess.wobble if guess.has_wobble() else Vector2.ZERO
+	return WobbleGuess.of(truth, _PAST_SCAN_CONFIDENCE, hash(_began.size()))
+
+
+## True once the running (or last) Glide has run further along its line than
+## the scan showed when it began.
+func past_the_scan() -> bool:
+	return _along > _shown
+
+
 ## True once the running Glide should halt, `left_m` from its end: at the end,
 ## or with the jet died away.
 func finished(left_m: float) -> bool:
 	return active() and (left_m <= _ARRIVED_M or (_state == DROPPING_OUT and _thrust <= 0.0))
 
 
-## The Glide halts, the Head at idle; returns why it ended (BY_LENGTH or
-## BY_CREW).
+## The Glide halts, the Head at idle; returns why it ended (BY_LENGTH,
+## BY_CREW or BY_HEAT).
 func finish(left_m: float) -> StringName:
 	_state = IDLE
 	_thrust = 0.0
