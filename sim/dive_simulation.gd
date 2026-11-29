@@ -21,14 +21,6 @@ const _FULL_POWER_SPEED := 2.0
 ## How much Drive power the grip waves can put into a wall of strength 1
 ## before the wall gives way and they slip. Tuned for play (ADR 0001).
 const _GRIP_PER_STRENGTH := 2.0
-## Length of path the Bore Station records as one survey entry, in metres.
-## Tuned for play (ADR 0001).
-const _SURVEY_STRETCH_M := 10.0
-
-## Seconds of observation the Bore Station needs to record a feature in full
-## at pristine recording quality. Tuned for play (ADR 0001) so that at full
-## power a feature can slip out through the Tail half recorded.
-const _FEATURE_RECORD_S := 20.0
 
 ## Habitat frame: the fixed axes of the vessel that felt_acceleration() is
 ## given in. TOWARD_HEAD runs along the Bore toward the Head. TOWARD_UNDERSIDE
@@ -75,9 +67,6 @@ const _HEAD_SPIN_RATE := 0.25
 ## Tuned for play (ADR 0001).
 const _HEAD_HUM := 0.1
 const _DRIVE_NOISE := 0.5
-## How good the survey record is while Quiet Ship shutters the Bore
-## instruments, 0 to 1. Tuned for play (ADR 0001).
-const _SHUTTERED_QUALITY := 0.2
 
 ## The scan. A pulse is the Beam's (Beam, sim/beam.gd): its width, rays,
 ## reach and the ground between the pulses it sends by itself are its own.
@@ -281,30 +270,9 @@ var _heat: Heat
 var _hull_warming := 0.0
 ## Metres travelled along the path since the dive began.
 var _distance := 0.0
-## Completed survey entries, oldest first.
-var _survey: Array[SurveyStretch] = []
-## The stretch being recorded now: where it began, and per-metre sums of what
-## the Column held (mineral -> metres, Medium name -> metres, quality x metres).
-var _stretch_start := 0.0
-var _stretch_minerals := {}
-var _stretch_media := {}
-var _stretch_quality := 0.0
-## Features of interest the Head has found, in the order found.
-var _features: Array[ColumnFeature] = []
-## Layout feature templates already found, so crossing one again adds nothing.
-var _found_templates := {}
-## Labels of the layout's targets the Head has cut into (each now a feature),
-## so cutting one again adds nothing.
-var _found_targets := {}
-## Labels of the targets identified this dive (identified_targets()), in the
-## order their features were recorded in full.
-var _identified_targets: Array[StringName] = []
-## The id of the feature the Bore Station is observing, or -1 for none.
-var _observed := -1
-## Running total of what the recorded survey is worth (completed stretches and
-## features recorded in full), so survey_value() never scans the whole survey.
-var _survey_value := 0.0
-var _stretch_shuttered := false
+## The Bore Station's survey of the Column and the features found in it
+## (sim/survey.gd).
+var _survey := Survey.new()
 ## The tunnel behind the Tail and the link's rate up it (sim/tunnel.gd).
 var _tunnel := Tunnel.new()
 ## The survey aboard, its sending up the link and its payment
@@ -338,10 +306,8 @@ var _soundings: Array[ScanPoint] = []
 var _sounding_cells := {}
 var _sounding_heard := {}
 ## Surface control's names for the rock it expects below each Boundary it
-## surveyed, and where (expected_rocks()), as start_surveyed() made them; and
-## the Media the Column has shown, by name, from the Bore Station's record.
+## surveyed, and where (expected_rocks()), as start_surveyed() made them.
 var _expected: Array[Dictionary] = []
-var _confirmed := {}
 ## Seconds simulated this dive, stranded time included: what a point's age is
 ## counted from.
 var _dive_time := 0.0
@@ -553,10 +519,8 @@ func start_glide() -> void:
 		return
 	# The Column is melted from here on: what was being recorded closes as a
 	# stretch of its own, and the Bore Station's observing ends.
-	var part := _distance - _stretch_start
-	if part > 0.0:
-		_close_stretch(part)
-	_observed = -1
+	_keep(_survey.close_part(_distance))
+	_survey.set_observed(-1)
 	if _sweep.running():
 		_end_sweep(false)  # The jet's roar drowns it: a Glide is deaf.
 	_glide.spin_up()
@@ -589,10 +553,8 @@ func drop_out_of_glide() -> void:
 ## nothing. Observing records; nothing is ever cut out of the Column. A
 ## reading, not a setting: it leaves the Bore Station's autopilot as it is.
 func set_observed_feature(id: int) -> void:
-	if id >= 0 and id < _features.size() and _in_column(_features[id]):
-		_observed = id
-	else:
-		_observed = -1
+	var observable := id >= 0 and id < _survey.feature_count() and _in_column(_survey.features()[id])
+	_survey.set_observed(id if observable else -1)
 
 
 ## Bore Station: which waiting survey data goes up the link first, one of the
@@ -1503,9 +1465,9 @@ func _rock_push() -> Vector2:
 ## rock and sealed in dense rock (_update_tunnel()).
 func _glided(place_before: Vector3, travelled: float) -> void:
 	for entry in _layout.features_between(-place_before.y, depth()):
-		_found_templates[entry[1]] = true  # Melted with the Column, never seen.
+		_survey.pass_unseen(entry[1])  # Melted with the Column, never seen.
 	_distance += travelled
-	_stretch_start = _distance  # The survey begins again where the Glide ends.
+	_survey.begin_at(_distance)  # The survey begins again where the Glide ends.
 	_glide.moved(_distance)
 	_remember_path()
 	_watch_boundaries(place_before)
@@ -2177,7 +2139,7 @@ func expected_rocks() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for expected in _expected:
 		found.append({name = expected.name, depth = expected.depth,
-				confirmed = _confirmed.has(expected.name)})
+				confirmed = _survey.confirmed(expected.name)})
 	return found
 
 
@@ -2406,7 +2368,7 @@ func narrowed_targets() -> Array[StringName]:
 ## the Bore Station. In the order recorded; a target passed by, or passed
 ## through unobserved, is not here. A copy, as long as the layout's targets.
 func identified_targets() -> Array[StringName]:
-	return _identified_targets.duplicate()
+	return _survey.identified_targets()
 
 
 ## Seconds since the points this patch was fitted to returned, on average. It
@@ -2638,14 +2600,14 @@ func glide_thrust() -> float:
 ## The Bore Station's survey so far: one SurveyStretch per completed stretch of
 ## the path, oldest first. A copy; changing it does not change the record.
 func survey() -> Array[SurveyStretch]:
-	return _survey.duplicate()
+	return _survey.stretches()
 
 
 ## Every feature of interest the Head has found so far, in the order found,
 ## including those that have left through the Tail. Copies.
 func found_features() -> Array[ColumnFeature]:
 	var result: Array[ColumnFeature] = []
-	for feature in _features:
+	for feature in _survey.features():
 		result.append(feature.copy())
 	return result
 
@@ -2654,7 +2616,7 @@ func found_features() -> Array[ColumnFeature]:
 ## Copies.
 func features_in_column() -> Array[ColumnFeature]:
 	var result: Array[ColumnFeature] = []
-	for feature in _features:
+	for feature in _survey.features():
 		if _in_column(feature):
 			result.append(feature.copy())
 	return result
@@ -2662,7 +2624,7 @@ func features_in_column() -> Array[ColumnFeature]:
 
 ## The id of the feature the Bore Station is observing, or -1 for none.
 func observed_feature() -> int:
-	return _observed
+	return _survey.observed()
 
 
 ## What the survey recorded so far is worth, aboard or already up: every
@@ -2670,7 +2632,7 @@ func observed_feature() -> int:
 ## recorded in full. A feature only part recorded adds nothing. What is
 ## actually paid is paid(), for data that has reached the surface.
 func survey_value() -> float:
-	return _survey_value
+	return _survey.value()
 
 
 ## Events raised since the last call, oldest first, then forgotten. Each is a
@@ -3307,35 +3269,12 @@ func _share_power() -> void:
 ## Records the observed feature for as much of this step as it spends between
 ## the Head and the Tail. The slower the vessel, the longer it stays.
 func _record_observed_feature(dt: float, travelled: float) -> void:
-	if _observed < 0:
-		return
-	var feature := _features[_observed]
-	var behind_before := _distance - feature.at
-	var behind_after := behind_before + travelled
-	var seconds_inside := 0.0
-	if travelled <= 0.0:
-		seconds_inside = dt if _in_column(feature) else 0.0
-	else:
-		var inside := minf(behind_after, _VESSEL_LENGTH_M) - maxf(behind_before, 0.0)
-		seconds_inside = maxf(inside, 0.0) / travelled * dt
-	var was_recorded := feature.is_recorded()
-	feature.recorded = minf(1.0,
-			feature.recorded + seconds_inside * _recording_quality() / _FEATURE_RECORD_S)
-	if feature.is_recorded() and not was_recorded:
-		_queue_feature_record(feature)
-	if behind_after > _VESSEL_LENGTH_M:
-		_observed = -1
-
-
-## A feature recorded in full joins the survey data waiting for the link, as an
-## entry of its own worth feature.worth, sent and paid for like a stretch.
-func _queue_feature_record(feature: ColumnFeature) -> void:
-	var record := SurveyStretch.feature_record(feature,
-			_medium_at_distance(feature.at).name)
-	_link.keep(record)
-	_survey_value += record.value()
-	if feature.target != &"":
-		_identified_targets.append(feature.target)
+	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), _VESSEL_LENGTH_M,
+			_in_column)
+	if feature != null:
+		var record := SurveyStretch.feature_record(feature, _medium_at_distance(feature.at).name)
+		_link.keep(record)
+		_survey.count_record(record, feature)
 
 
 ## Adds the features the Head cut past in this step, placed along the path
@@ -3343,14 +3282,9 @@ func _queue_feature_record(feature: ColumnFeature) -> void:
 func _find_features(depth_before: float, depth_after: float, travelled: float) -> void:
 	for entry in _layout.features_between(depth_before, depth_after):
 		var template: ColumnFeature = entry[1]
-		if _found_templates.has(template):
-			continue
-		_found_templates[template] = true
-		var feature := template.copy()
-		feature.id = _features.size()
-		var share := inverse_lerp(depth_before, depth_after, entry[0])
-		feature.at = _distance + travelled * share
-		_features.append(feature)
+		if not _survey.has_found(template):
+			var share := inverse_lerp(depth_before, depth_after, entry[0])
+			_survey.find(template, _distance + travelled * share)
 
 
 ## Adds a feature for each target whose body the Head cut into in this step,
@@ -3367,7 +3301,7 @@ func _find_targets(place_before: Vector3) -> void:
 		return
 	var way := (_position - place_before) / travelled
 	for body in _layout.targets():
-		if _found_targets.has(body.label):
+		if _survey.has_found_target(body.label):
 			continue
 		var into := travelled if body.holds(place_before) else -1.0
 		if into < 0.0:
@@ -3377,13 +3311,9 @@ func _find_targets(place_before: Vector3) -> void:
 					break
 		if into < 0.0:
 			continue
-		_found_targets[body.label] = true
 		var met: Vector3 = place_before + way * into
-		var feature := ColumnFeature.new(body.kind, body.chord(met, way), body.worth)
-		feature.target = body.label
-		feature.id = _features.size()
-		feature.at = _distance + into
-		_features.append(feature)
+		_survey.find_target(body.label, ColumnFeature.new(body.kind, body.chord(met, way), body.worth),
+				_distance + into)
 
 
 func _in_column(feature: ColumnFeature) -> bool:
@@ -3519,8 +3449,8 @@ func _update_calls() -> void:
 	var tail_to_go := _tunnel.seal_call(_distance, _VESSEL_LENGTH_M)
 	if not is_nan(tail_to_go):
 		StationCalls.offer(calls, STATION_BORE, &"tunnel_about_to_seal", tail_to_go)
-	if _observed < 0:
-		for feature in _features:
+	if _survey.observed() < 0:
+		for feature in _survey.features():
 			if not feature.is_recorded() and _in_column(feature):
 				var to_tail := (_distance - feature.at) / _VESSEL_LENGTH_M
 				StationCalls.offer(calls, STATION_BORE, &"feature_in_column", to_tail)
@@ -3697,11 +3627,7 @@ func _die() -> void:
 ## returns its value.
 func _lose_unsold() -> float:
 	var lost_value := unsold_value()
-	var lost := {}
-	for stretch in _link.aboard():
-		lost[stretch] = true
-	_survey_value -= lost_value
-	_survey.assign(_survey.filter(func(s: SurveyStretch) -> bool: return not lost.has(s)))
+	_survey.forget(_link.aboard(), lost_value)
 	_link.lose_aboard()
 	return lost_value
 
@@ -3769,9 +3695,7 @@ func _rest_at_surface() -> void:
 ## Sells the survey still aboard, the last part-stretch included, and returns
 ## what it was paid.
 func _sell_aboard() -> float:
-	var part := _distance - _stretch_start
-	if part > 0.0:
-		_close_stretch(part)
+	_keep(_survey.close_part(_distance))
 	return _link.sell_aboard()
 
 
@@ -3807,51 +3731,23 @@ func _update_tunnel() -> void:
 # --- Survey ---------------------------------------------------------------
 
 ## Records the Column passing through the Bore between two distances along the
-## path, closing a survey entry each time a whole stretch has been travelled.
+## path; each stretch it completes joins the data aboard.
 func _record_survey(from: float, to: float) -> void:
-	while from < to:
-		var stretch_end := _stretch_start + _SURVEY_STRETCH_M
-		var piece_end := minf(to, stretch_end)
-		var piece := piece_end - from
-		var medium := _medium_at_distance((from + piece_end) * 0.5)
-		for mineral in medium.composition:
-			_stretch_minerals[mineral] = _stretch_minerals.get(mineral, 0.0) \
-					+ medium.composition[mineral] * piece
-		_stretch_media[medium.name] = _stretch_media.get(medium.name, 0.0) + piece
-		_stretch_quality += _recording_quality() * piece
-		_stretch_shuttered = _stretch_shuttered or shuttered()
-		from = piece_end
-		if piece_end >= stretch_end:
-			_close_stretch()
+	for stretch in _survey.record(from, to, _recording_quality(), shuttered(), _medium_at_distance):
+		_link.keep(stretch)
 
 
-func _close_stretch(length := _SURVEY_STRETCH_M) -> void:
-	var composition := {}
-	for mineral in _stretch_minerals:
-		composition[mineral] = _stretch_minerals[mineral] / length
-	var main_medium: StringName = &""
-	for medium_name in _stretch_media:
-		if main_medium == &"" or _stretch_media[medium_name] > _stretch_media[main_medium]:
-			main_medium = medium_name
-	var stretch := SurveyStretch.new(_stretch_start, length,
-			_stretch_quality / length, composition, main_medium, _stretch_shuttered)
-	_survey.append(stretch)
-	_confirmed[main_medium] = true
-	_link.keep(stretch)
-	_survey_value += stretch.value()
-	_stretch_start += length
-	_stretch_minerals = {}
-	_stretch_media = {}
-	_stretch_quality = 0.0
-	_stretch_shuttered = false
+## A stretch the survey closed joins the data aboard; null is none.
+func _keep(stretch: SurveyStretch) -> void:
+	if stretch != null:
+		_link.keep(stretch)
 
 
 ## How well the Bore Station records the Column right now, 0 to 1. Pristine
 ## until something spoils the Column: heat sent into it (ticket #7) and Quiet
 ## Ship shuttering the Bore instruments (ticket #13) lower it here.
 func _recording_quality() -> float:
-	var shutter := _SHUTTERED_QUALITY if shuttered() else 1.0
-	return shutter * _heat.unheated_share(_speed)
+	return Survey.recording_quality(shuttered(), _heat.unheated_share(_speed))
 
 
 ## The Medium of the Column at a distance along the path: the Medium at the
