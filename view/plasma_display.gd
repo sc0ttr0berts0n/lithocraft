@@ -28,7 +28,9 @@
 ## poor scan cannot draw a flat line, and the verdict does not call it safe.
 ##
 ## Under the lanes: the Boundary countdown with its plus-or-minus and a track
-## the Boundary comes down toward NOW, giving way to "BOUNDARY CROSSED" until
+## the Boundary comes down toward NOW, opening out as it nears, with the span
+## either side of it in which a Shift is on time (the plasma's confinement
+## time) drawn green round it; giving way to "BOUNDARY CROSSED" until
 ## the Residual is back inside the Band; the Band beside what it has narrowed
 ## from (a fresh Head's with the hull cool, also the faint lines in each sum);
 ## and the Head's wear. The Caution lamps are in the Station's header strip
@@ -55,6 +57,14 @@ const WAVE_SCALE := 1.25
 const RESIDUAL_SCALE := 0.5
 ## The seconds the countdown's track runs from NOW at its left.
 const TRACK_S := 120.0
+## The track opens out toward NOW, as a logarithm of the seconds: these many
+## seconds off take as much of it as twice as many beyond them, so the last
+## seconds before a Boundary, and the confinement time either side of it,
+## are wide enough to aim a Shift by. Ten seconds off stands mid-way.
+const TRACK_NEAR_S := 1.0
+## The seconds off at which the track is marked, NOW and its far end among
+## them.
+const TRACK_MARKS_S: Array[float] = [0.0, 1.0, 10.0, 60.0, TRACK_S]
 ## The mark on the lane the Reactor's controls tune.
 const TUNING := "TUNING"
 
@@ -162,9 +172,20 @@ static func band_text(band: float, widest: float) -> String:
 
 
 ## Where along the countdown's track a Boundary `seconds` off stands: 0 at
-## NOW, 1 at TRACK_S and beyond.
+## NOW, 1 at TRACK_S and beyond, opening out toward NOW (TRACK_NEAR_S).
 static func track_place(seconds: float) -> float:
-	return clampf(seconds / TRACK_S, 0.0, 1.0)
+	if is_inf(seconds):
+		return 1.0
+	return clampf(log(1.0 + maxf(seconds, 0.0) / TRACK_NEAR_S) / log(1.0 + TRACK_S / TRACK_NEAR_S),
+			0.0, 1.0)
+
+
+## The span of the track in which a Shift is on time, for a Boundary
+## `seconds` off and a plasma that rides a mismatch out for `held` seconds
+## (DiveSimulation.confinement_time()): Vector2(from, to) as track_place()s,
+## `held` either side of the Boundary, NOW at the nearest.
+static func on_time_span(seconds: float, held: float) -> Vector2:
+	return Vector2(track_place(seconds - held), track_place(seconds + held))
 
 
 ## The height on the screen of a wave's `value` in `plot`, with `full_scale`
@@ -568,15 +589,17 @@ func _draw_wave(points: PackedVector2Array, colour: Color, width: float) -> void
 
 
 ## The countdown's track: NOW at its left, the Boundary coming down it, with
-## its plus-or-minus as a span either side. Not drawn once crossed.
+## its plus-or-minus as a span either side and, round the Boundary, the span
+## in which a Shift is on time (on_time_span()), green, opening out as the
+## Boundary nears. Not drawn once crossed.
 func _draw_track() -> void:
 	if sim.settling_in():
 		return
 	var track := _track()
 	var mid := track.get_center().y
 	draw_line(Vector2(track.position.x, mid), Vector2(track.end.x, mid), StationTheme.RULE_COLOUR, 2.0)
-	for i in 5:
-		var x := track.position.x + track.size.x * i / 4.0
+	for mark: float in TRACK_MARKS_S:
+		var x := track.position.x + track.size.x * track_place(mark)
 		draw_line(Vector2(x, mid - 4.0), Vector2(x, mid + 4.0), StationTheme.RULE_COLOUR, 2.0)
 	var seconds := sim.boundary_countdown()
 	if is_inf(seconds):
@@ -586,6 +609,9 @@ func _draw_track() -> void:
 	var from := track.position.x + track.size.x * track_place(seconds - doubt)
 	var to := track.position.x + track.size.x * track_place(seconds + doubt)
 	draw_rect(Rect2(from, mid - 3.0, to - from, 6.0), StationTheme.faded(StationTheme.NOW_COLOUR, 0.45))
+	var span := on_time_span(seconds, sim.confinement_time()) * track.size.x + Vector2.ONE * track.position.x
+	draw_rect(Rect2(span.x, track.position.y - 4.0, maxf(span.y - span.x, 2.0), track.size.y + 8.0),
+			StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.8))
 	draw_rect(Rect2(at - 2.0, track.position.y - 2.0, 4.0, track.size.y + 4.0), StationTheme.NOW_COLOUR)
 
 

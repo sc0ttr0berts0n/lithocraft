@@ -888,7 +888,9 @@ func tune_amplitude(amplitude: float) -> void:
 ## so a second Shift swaps back. The swap itself costs nothing: what tells is
 ## the Residual the new ACTIVE leaves of the Wobble from then on, so a swap
 ## made early, still in the old Medium, puts the Residual outside the Band
-## until the Boundary. Raises &"shift_result". In a Glide no Shift is due (no
+## until the Boundary; within the confinement time of the crossing, either
+## side, the plasma rides that out (confinement_time()). Raises
+## &"shift_result", once the Shift is judged. In a Glide no Shift is due (no
 ## Wobble reaches the plasma) and it is ignored. At the idle a Glide ends in
 ## it also spins the Head up: the Wobble of the rock round the vessel reaches
 ## the plasma again, read against the new ACTIVE, and the Crawl can begin
@@ -1831,6 +1833,15 @@ func band_widest() -> float:
 	return Plasma.band_widest()
 
 
+## The plasma's energy confinement time, in seconds of the dive (dive_time(),
+## whatever the time rate): how long its stored heat rides out a Residual
+## outside the Band before the Head wears, grinds or unsteadies. So a Shift
+## within it of the Head's crossing, either side, is on time (&"shift_result"
+## `on_time`). Shorter as the Head wears, as the Band narrows.
+func confinement_time() -> float:
+	return _plasma.confinement_time()
+
+
 ## True from the step the Head crosses a Boundary until ACTIVE's Residual is
 ## inside the Band in the Medium entered (a Shift, tuning ACTIVE, or the
 ## Reactor's autopilot): the Reactor screen's "crossed, swap now". False for
@@ -1839,9 +1850,10 @@ func settling_in() -> bool:
 	return _look.holding() and out_of_band()
 
 
-## True while ACTIVE's Residual, at its fullest, is outside the Band: the
-## Head wears, grinds and shudders, and the plasma is less steady, for as
-## long as it lasts. After crossing a Boundary it is so until ACTIVE's
+## True while ACTIVE's Residual, at its fullest, is outside the Band: once
+## the plasma's stored heat has ridden it out (confinement_time()), the Head
+## wears, grinds and shudders, and the plasma is less steady, for as long as
+## it lasts. After crossing a Boundary it is so until ACTIVE's
 ## Counter-wave cancels the new Wobble (a Shift, or tuning ACTIVE).
 func out_of_band() -> bool:
 	return _wobble_on_plasma() and _plasma.out_of_band(_wobble())
@@ -2621,10 +2633,15 @@ func survey_value() -> float:
 ##   &"boundary_approaching", &"boundary_crossed",
 ##       &"plasma_lost" {cause, depth, distance}: see ticket #11
 ##       (shift_test.gd); `cause` as outcome()'s plasma_lost_by.
-##   &"shift_result" {clean, residual, band}: the crew made a Shift (the
-##       swap). `residual` is the new ACTIVE's Residual at its fullest
-##       against the Wobble at that moment, `band` the Band, `clean` whether
-##       the Residual is inside it.
+##   &"shift_result" {clean, on_time, residual, band}: the crew made a
+##       Shift (the swap), judged at the swap when the new ACTIVE's Residual
+##       is inside the Band then or the old Counter-wave no longer fits the
+##       rock; otherwise (perhaps early) once the Head crosses within the
+##       confinement time after it, or once that has passed with no crossing.
+##       `residual` is the new ACTIVE's Residual at its fullest against the
+##       Wobble when judged, `band` the Band, `clean` whether the Residual is
+##       inside it; `on_time` when clean and made within the confinement time
+##       of the crossing, either side, so no mismatch took hold.
 ##   &"station_call" {station, reason, urgency}: a Station has begun calling,
 ##       or calls for a new reason (see call_reason()), and sounds. A
 ##       warning returns the time rate to normal (see call_warns()).

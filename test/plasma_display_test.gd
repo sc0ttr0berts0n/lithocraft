@@ -370,9 +370,34 @@ func test_the_countdown_gives_way_to_the_crossing_until_the_residual_is_back_in_
 
 func test_the_boundary_stands_along_the_track_where_the_countdown_puts_it() -> void:
 	assert_float(PlasmaDisplay.track_place(0.0)).is_equal(0.0)
-	assert_float(PlasmaDisplay.track_place(PlasmaDisplay.TRACK_S / 2.0)).is_equal_approx(0.5, 0.0001)
+	assert_float(PlasmaDisplay.track_place(PlasmaDisplay.TRACK_S / 2.0)).is_between(0.0, 1.0)
+	assert_float(PlasmaDisplay.track_place(PlasmaDisplay.TRACK_S / 2.0)).is_less(
+			PlasmaDisplay.track_place(PlasmaDisplay.TRACK_S * 0.75))
+	assert_float(PlasmaDisplay.track_place(PlasmaDisplay.TRACK_S)).is_equal_approx(1.0, 0.0001)
 	assert_float(PlasmaDisplay.track_place(PlasmaDisplay.TRACK_S * 3.0)).is_equal(1.0)
 	assert_float(PlasmaDisplay.track_place(INF)).is_equal(1.0)
+
+
+func test_the_track_opens_out_toward_now() -> void:
+	# A second near NOW takes more of the track than a second far off.
+	var near := PlasmaDisplay.track_place(1.0) - PlasmaDisplay.track_place(0.0)
+	var far := PlasmaDisplay.track_place(61.0) - PlasmaDisplay.track_place(60.0)
+	assert_float(near).is_greater(far * 10.0)
+
+
+func test_the_span_a_shift_is_on_time_in_stands_round_the_boundary_and_widens_as_it_nears() -> void:
+	var held := 0.25
+	for seconds: float in [0.1, 2.0, 30.0]:
+		var span := PlasmaDisplay.on_time_span(seconds, held)
+		var at := PlasmaDisplay.track_place(seconds)
+		assert_float(span.x).is_less_equal(at)
+		assert_float(span.y).is_greater(at)
+	var width := func(seconds: float, of: float) -> float: return PlasmaDisplay.on_time_span(seconds, of).y - PlasmaDisplay.on_time_span(seconds, of).x
+	assert_float(width.call(1.0, held)).is_greater(width.call(30.0, held))
+	# A worn Head's shorter confinement time draws narrower.
+	assert_float(width.call(1.0, held / 2.0)).is_less(width.call(1.0, held))
+	# Due now, it starts at NOW.
+	assert_float(PlasmaDisplay.on_time_span(0.0, held).x).is_equal(0.0)
 
 
 func test_head_wear_reads_live() -> void:
