@@ -14,6 +14,7 @@ The panel, F1 and the dispatch follow with no other change.
 - **Held keys** (`held = true`): not run on a press; read each frame with `KeyMap.held(action)` (one bool per key).
   Use it for walking.
   A key that acts on its press and while held (K, self-destruct: press to start the hold or cancel, release to stop) is a press binding whose handler starts the hold; `_physics_process` reads `KeyMap.held(action)` for the release.
+- **Repeating keys** (#173): a press binding whose action is in `habitat.gd::REPEATING` also runs on the keyboard's own repeat while held (OS key echo, no timer of ours); today only the Reactor's tuning keys (`tune_frequency`, `tune_amplitude`). Every other key ignores echoes.
 - **Prompts**: `KeyPrompt.texture(code)` finds `assets/prompts/keyboard/<Name>_Key_Light.png` by Godot's key name (exceptions in `KeyPrompt._FILE_NAMES`); a key with no picture is drawn as the blank key with `KeyPrompt.glyph(code)` on it, so a new key shows even before its picture is copied in.
   To give it its own, copy the light image from Xelu's pack (https://thoseawesomeguys.com/prompts/, CC0) into that folder.
   Keys that look the same (Enter, keypad Enter) are drawn once (`KeyPrompt.distinct`).

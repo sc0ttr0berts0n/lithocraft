@@ -129,3 +129,10 @@ world-up 3D, target after prospecting: --scenario "Prospecting drill" --look Nav
 # under it, and the target's cyan region and TARGET A below; no word over another, the band or the vessel's marker.
 # No Scenario puts a scanned Boundary nearer a target than this.
 section, target beside the rock bands: --scenario "Prospecting drill" --look Navigation --time 9 --do "0 debug_next_scan_view" --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse"
+
+# The surface drawn on Navigation (#173): on the forward scope a line with the sky shaded above it, named "surface";
+# on world-up a ring over the vessel. The First dive at full power, 6 s in, two pulses sent.
+# Words kept off the scan's points and Boundaries (#173) are checked on the "mid-turn" tiles above: no word but a
+# pane's title or one ring number may lie over a point or a Boundary.
+forward scope, the surface: --look Navigation --time 6 --do "0 set_power 1" --do "2 pulse" --do "5 pulse"
+world-up 3D, the surface: --look Navigation --time 6 --do "0 debug_next_scan_view" --do "0 debug_next_scan_view" --do "0 set_power 1" --do "2 pulse" --do "5 pulse"
