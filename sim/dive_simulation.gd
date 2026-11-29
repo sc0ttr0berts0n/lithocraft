@@ -222,6 +222,9 @@ var _noise := NoiseFloor.new()
 var _pulse_module := Echoes.FIRST_GRADE
 ## Power between the systems during the last step (sim/power_budget.gd).
 var _budget := PowerBudget.new()
+## Quiet Ship's ordered shed and restore, and whether the low power is
+## planned (sim/power_shed.gd).
+var _shed := PowerShed.new()
 ## The Head's plasma, its Counter-waves and the Head's wear (sim/plasma.gd).
 var _plasma: Plasma
 ## Navigation's scan: the point cloud, surface control's survey, the Inferred
@@ -569,8 +572,12 @@ func set_sweep_range(metres: float) -> void:
 
 ## Navigation: Quiet Ship on or off. On, the Head spins down to idle and the
 ## vessel halts whatever the Drive asks, so a pulse is not drowned by the
-## vessel's own noise; the Bore instruments are shuttered while it lasts. Off,
-## the Head spins back up and the Drive's power setting applies again. In a
+## vessel's own noise, and the systems below priority 1 are switched off one
+## priority at a time over about two seconds (PowerShed: by default the
+## Fabricator, the Habitat lights, the Bore Station's shutters, Comms), each
+## raising &"power_stepped". Off, they come back in reverse, the Head spins
+## back up and the Drive's power setting applies again. A Station short of
+## power meanwhile only reports (planned_low_power()). In a
 ## Glide, Quiet Ship drops out of it (drop_out_of_glide()), and the idle the
 ## Glide ends in is held by Quiet Ship once a Shift ends it.
 func set_quiet_ship(on: bool) -> void:
@@ -1172,8 +1179,9 @@ func _step(dt: float) -> void:
 	_relight_asked = false  # Only a lost plasma can be relit.
 	if _self_destructing:
 		_mismanage()
-	var head_target := 0.0 if (_quiet_ship or _glide.idle()) and not _glide.active() else 1.0
-	_head_activity = move_toward(_head_activity, head_target, _HEAD_SPIN_RATE * dt)
+	var idle_held := (_quiet_ship or _glide.idle()) and not _glide.active()
+	_head_activity = move_toward(_head_activity, 0.0 if idle_held else 1.0, _HEAD_SPIN_RATE * dt)
+	_shed.step(dt, _quiet_ship, idle_held, _head_activity, _budget.occupied_priorities(), _events)
 	if _wobble_on_plasma():
 		_plasma.tend(dt, _wobble(), autopilot(STATION_REACTOR) or _self_destructing,
 				_heat.hull_heat_share(surroundings_temperature()), _events, depth(), _distance)
@@ -1410,8 +1418,9 @@ func call_sounding(station: StringName) -> bool:
 
 ## True while this Station's call is a warning, the vessel at risk: every call
 ## but those that only report (a feature in the Column, a Glide ending, the
-## Head at idle, and a Glide off its line while the Drive's autopilot holds
-## it, #161). A sounding warning holds the time rate at 1 (set_time_rate()); a
+## Head at idle, a Glide off its line while the Drive's autopilot holds it,
+## #161, and a Station starved through a planned low power,
+## planned_low_power(), #177). A sounding warning holds the time rate at 1 (set_time_rate()); a
 ## report that becomes a warning sounds again. False when not calling.
 func call_warns(station: StringName) -> bool:
 	return _calls.warns(station)
@@ -1622,9 +1631,10 @@ func quiet_ship() -> bool:
 	return _quiet_ship
 
 
-## Whether the Bore instruments are shuttered now (while Quiet Ship lasts).
+## Whether the Bore instruments are shuttered now: the Bore Station switched
+## off, as Quiet Ship's shed reaches its priority, until its restore does.
 func shuttered() -> bool:
-	return _quiet_ship
+	return not _budget.switched_on(PowerBudget.BORE)
 
 
 ## The moving Head's noise in the last step, the loudest part of
@@ -1900,6 +1910,33 @@ func set_power_priority(system: StringName, priority: int) -> void:
 ## The share of what a system asks it was given in the last step, 0 when shed.
 func power_supplied_to(system: StringName) -> float:
 	return _budget.supplied(system)
+
+
+## Whether a system was switched on in the last step: false once Quiet Ship's
+## shed has reached its priority, until the restore does.
+func power_switched_on(system: StringName) -> bool:
+	return _budget.switched_on(system)
+
+
+## The lowest power priority kept switched on now: 5 with nothing shed, 1 once
+## Quiet Ship's shed is done.
+func powered_to() -> int:
+	return _shed.powered_to()
+
+
+## What the systems switched on must have to keep the crew and the vessel
+## going, in the units of set_power(): their asks, Thermal's base draw alone.
+func habitat_power_need() -> float:
+	return _budget.habitat_need()
+
+
+## Whether the low power now is planned and safe: Quiet Ship, its restore, the
+## Head held at idle (Quiet Ship, the idle after a Glide) or spinning back up
+## from it, with the Reactor still giving at least habitat_power_need(). A
+## Station starved meanwhile only reports, and its Caution lamp shows the
+## planned state.
+func planned_low_power() -> bool:
+	return _shed.planned() and not stranded() and _budget.reactor_output() >= _budget.habitat_need()
 
 
 ## Power every system asked for in the last step. May exceed reactor_output().
@@ -2569,6 +2606,10 @@ func survey_value() -> float:
 ##   &"orders_read": see read_orders().
 ##   &"checklist_step", &"checklist_phase", &"goal_achieved",
 ##       &"surface_message": the Scenario's progress; see Checklist.tend().
+##   &"power_stepped" {powered_to, shedding, priority}: a step of Quiet
+##       Ship's shed (`shedding`) or its restore switched the systems of
+##       `priority` off or on; `powered_to` is the lowest priority now kept
+##       switched on (powered_to()).
 ##   &"self_destruct_started" {stranded}, &"self_destruct_cancelled"
 ##       {stranded}: the crew held the command long enough at Thermal, or
 ##       cancelled it (see hold_self_destruct()); `stranded` whether with the
@@ -3102,7 +3143,7 @@ func _place_at_distance(along_path: float) -> Vector3:
 ## Shares the Reactor's output among the Stations for this step, by the
 ## shortfall rule (PowerBudget); in a Glide the jet takes nearly all of it.
 func _share_power() -> void:
-	var powered_to := 1 if _quiet_ship else PowerBudget.LOWEST_PRIORITY
+	var powered_to := _shed.powered_to()
 	if _glide.active():
 		_budget.share_in_glide(_plasma.stability() * _glide.output(PowerBudget.full_output()), powered_to)
 	else:
@@ -3288,9 +3329,11 @@ func _update_calls() -> void:
 		if _glide.dropping_out() or seconds_left <= Glide.ending_call_seconds():
 			StationCalls.offer(calls, STATION_DRIVE, &"glide_ending",
 					1.0 - seconds_left / Glide.ending_call_seconds())
+	# A planned low power is the crew's choice: a Station short under it only
+	# reports, until the Reactor gives less than the Habitat needs.
 	for starved in [[STATION_THERMAL, thermal_supplied()], [STATION_NAVIGATION, navigation_supplied()]]:
 		if starved[1] < 1.0:
-			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1])
+			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1], planned_low_power())
 	var tail_to_go := _tunnel.seal_call(_distance, _VESSEL_LENGTH_M)
 	if not is_nan(tail_to_go):
 		StationCalls.offer(calls, STATION_BORE, &"tunnel_about_to_seal", tail_to_go)

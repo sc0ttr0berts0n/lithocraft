@@ -163,7 +163,8 @@ static func argued(sim: DiveSimulation) -> Dictionary:
 		"residual": [channel],
 		"wobble_wave": [channel, now], "counter_wave": [channel, now], "residual_wave": [channel, now],
 		"waves": [channel, PlasmaDisplay.SPAN_S, PlasmaDisplay._STEPS],
-		"power_priority": [&"fabricator"], "power_supplied_to": [&"fabricator"], "echo_clarity": [0.5],
+		"power_priority": [&"fabricator"], "power_supplied_to": [&"fabricator"],
+		"power_switched_on": [&"fabricator"], "echo_clarity": [0.5],
 	}
 	var points := sim.points()
 	if not points.is_empty():

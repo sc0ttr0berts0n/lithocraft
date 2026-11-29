@@ -306,12 +306,13 @@ static func swells(wave: Callable, stretch: float, count: int) -> Array[float]:
 
 
 ## A Quiet Ship scan as a crew makes one: Quiet Ship on, wait until the
-## vessel is still and silent, `pulses` pulses, Quiet Ship off again.
+## vessel is still and silent and the shed is done (powered_to() at 1),
+## `pulses` pulses, Quiet Ship off again.
 static func quiet_scan(sim: DiveSimulation, pulses := 3) -> void:
 	sim.set_quiet_ship(true)
 	for i in 600:
 		sim.advance(0.1)
-		if sim.speed() == 0.0 and sim.noise() == 0.0:
+		if sim.speed() == 0.0 and sim.noise() == 0.0 and sim.powered_to() == 1:
 			break
 	for i in pulses:
 		sim.pulse()
