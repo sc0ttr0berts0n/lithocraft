@@ -68,12 +68,24 @@ const RAIL_GAP := 0.15
 ## Running along the Bore to the crew member, the rail stops this short of an
 ## end cap.
 const RAIL_END_GAP := 0.2
-## The Cockpit, the Drive's seat, at the front window: the seated crew's eyes
-## this far out from the Bore's axis, round it where the Drive hangs, and this
-## far along it from the Head end cap, so the end cap and its window are ahead
-## and nothing of the seat reaches a wall at any roll (cockpit_eye()).
-const COCKPIT_RADIUS := (OUTER_RADIUS + BORE_RADIUS) / 2.0
-const COCKPIT_FROM_HEAD_CAP := 1.0
+## The Cockpit, the Drive's seat, right in front of the front window (the
+## developer's ruling of 29 November 2026): the seated crew's eyes this far out
+## from the Bore's axis, over the middle of the window's ring, and this far
+## along it from the Head end cap, nearer it than the ring of Stations so no
+## Station's screen is in the view ahead; round the Bore at COCKPIT_ANGLE,
+## between the Reactor and the Drive, straight below the Bore when level, so
+## the window's ring and the funnel beyond it rise ahead of the seat
+## (cockpit_eye()). Nothing of the seat reaches a wall at any roll.
+const COCKPIT_RADIUS := 1.6
+const COCKPIT_FROM_HEAD_CAP := 0.9
+const COCKPIT_ANGLE := -PI / 2.0
+## Each end cap's ring of window round the Bore (EndWindow): from this far out
+## from the Bore's axis to this far, wide enough that diving or climbing the
+## crew stand on it; the end cap's lettering is on the metal rim outside it,
+## at LETTERING_RADIUS.
+const WINDOW_INNER := BORE_RADIUS + 0.15
+const WINDOW_OUTER := 2.75
+const LETTERING_RADIUS := 3.05
 ## A roll key pressed where the vessel cannot roll: how long its notice shows.
 const ROLL_NOTICE_S := 4.0
 ## How quickly the look settles onto a Station's screen while carried, per second.
@@ -167,6 +179,10 @@ var _column_strip: ColumnStrip
 ## The Column tube's material, and the melt a Glide leaves in its place.
 var _column_look: ShaderMaterial
 var _bore_melt := BoreMelt.new()
+## The view through the Head end cap's window (#181), and each end cap's ring
+## of glass, the Head's first.
+var _front_window := FrontWindow.new()
+var _end_windows: Array[EndWindow] = []
 var _thermal: GimballedStation
 ## Thermal Station setting: share of heat sent into the Column.
 var _heat_split := 0.0
@@ -292,6 +308,16 @@ func bore_melt() -> BoreMelt:
 	return _bore_melt
 
 
+## What the front window shows: the Head's chamber, its plasma and the funnel.
+func front_window() -> FrontWindow:
+	return _front_window
+
+
+## The ring of window in each end cap, the Head's first, then the Tail's.
+func end_windows() -> Array[EndWindow]:
+	return _end_windows
+
+
 ## The room's lights (HabitatLights), dimming to blue as Quiet Ship sheds them.
 func room_lights() -> HabitatLights:
 	return _room_lights
@@ -335,18 +361,12 @@ static func behind_head_at(z: float) -> float:
 
 
 ## Where the seated crew's eyes are in the Cockpit (Habitat frame): round the
-## Bore where the Drive hangs, COCKPIT_RADIUS out, COCKPIT_FROM_HEAD_CAP from
-## the Head end cap. It stays there however the ring of Stations slides.
+## Bore at COCKPIT_ANGLE, COCKPIT_RADIUS out, COCKPIT_FROM_HEAD_CAP from the
+## Head end cap, right in front of its window. It stays there however the
+## ring of Stations slides.
 static func cockpit_eye() -> Vector3:
-	var a := place_angle(_place_of(DiveSimulation.STATION_DRIVE))
+	var a := COCKPIT_ANGLE
 	return Vector3(cos(a), sin(a), 0) * COCKPIT_RADIUS + Vector3(0, 0, -LENGTH / 2.0 + COCKPIT_FROM_HEAD_CAP)
-
-
-static func _place_of(station: StringName) -> int:
-	for place in STATIONS.size():
-		if STATIONS[place][2] == station:
-			return place
-	return -1
 
 
 ## Seats the crew member in the Cockpit at once, as the Arm holds them once it
@@ -970,6 +990,9 @@ func _physics_process(delta: float) -> void:
 	# keep to the wall near the crew, wherever along the Bore they are.
 	_hull_feel.step(delta, felt, _crew.position.z)
 	_bore_melt.step()
+	_front_window.step()
+	for window in _end_windows:
+		window.step()
 	if _sim.surfaced() or _sim.dead():
 		_shake_m = _outcome_screen.step(delta)
 		if _outcome_screen.still() and not _outcome_lines.is_empty():
@@ -1772,7 +1795,8 @@ func _build_room() -> void:
 		strip.basis = Basis(Vector3.BACK, a + PI / 2.0)
 		add_child(strip)
 
-	# End caps: the Head is warm, the Tail cool.
+	# End caps: the Head is warm, the Tail cool; each a ring of window round
+	# the Bore in a metal rim.
 	_add_cap(-LENGTH / 2.0, Color(0.36, 0.22, 0.1), "HEAD", Color("e0964a"))
 	_add_cap(LENGTH / 2.0, Color(0.09, 0.16, 0.24), "TAIL", Color("5aa2e0"))
 
@@ -1809,6 +1833,11 @@ func _build_room() -> void:
 	_bore_melt.sim = _sim
 	add_child(_bore_melt)
 	_bore_melt.attach(_column_look, environment, melt_z, melt_behind)
+	# Through the Head end cap's window: the Head's chamber out to the face.
+	_front_window.sim = _sim
+	add_child(_front_window)
+	_front_window.build(-LENGTH / 2.0, HABITAT_BEHIND_HEAD_M, BORE_RADIUS, COLUMN_RADIUS,
+			OUTER_RADIUS, behind_head_at)
 
 
 ## A Station place's angle round the Bore axis, radians from +X toward +Y.
@@ -2002,28 +2031,26 @@ func _column_material() -> ShaderMaterial:
 	return material
 
 
+## An end cap at `z`: metal round the Bore and in a rim at the wall, a ring of
+## window (EndWindow) between, and its name on the rim at four places round it.
 func _add_cap(z: float, colour: Color, label: String, ink: Color) -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segments := 64
-	for i in segments:
-		var a0 := TAU * i / segments
-		var a1 := TAU * (i + 1) / segments
-		var i0 := Vector3(cos(a0), sin(a0), 0) * BORE_RADIUS
-		var o0 := Vector3(cos(a0), sin(a0), 0) * OUTER_RADIUS
-		var i1 := Vector3(cos(a1), sin(a1), 0) * BORE_RADIUS
-		var o1 := Vector3(cos(a1), sin(a1), 0) * OUTER_RADIUS
-		for v in [i0, o0, o1, i0, o1, i1]:
-			tool.add_vertex(v)
-	tool.generate_normals()
-	var cap := MeshInstance3D.new()
-	cap.mesh = tool.commit()
 	var material := _surface(colour)
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cap.material_override = material
-	cap.position.z = z
-	add_child(cap)
-	# Words on the cap, readable from inside the room, at four places round it.
+	for edge in [[BORE_RADIUS, WINDOW_INNER - EndWindow.FRAME_M], [WINDOW_OUTER + EndWindow.FRAME_M, OUTER_RADIUS]]:
+		var cap := MeshInstance3D.new()
+		cap.mesh = EndWindow.ring(edge[0], edge[1], 64)
+		cap.material_override = material
+		cap.position.z = z
+		add_child(cap)
+	var window := EndWindow.new()
+	window.sim = _sim
+	window.position.z = z
+	add_child(window)
+	window.build(WINDOW_INNER, WINDOW_OUTER)
+	_end_windows.append(window)
+	# Words on the rim, readable from inside the room, at four places round it,
+	# each upright to one standing nearer the Bore looking out at it. None is
+	# in the Cockpit's view ahead, which is all window.
 	var inward := 1.0 if z < 0.0 else -1.0
 	for i in 4:
 		var a := TAU * i / 4.0
@@ -2031,8 +2058,8 @@ func _add_cap(z: float, colour: Color, label: String, ink: Color) -> void:
 		text.text = label
 		text.modulate = ink
 		text.font_size = 96
-		text.pixel_size = 0.004
-		text.position = Vector3(cos(a), sin(a), 0) * 2.05 + Vector3(0, 0, z + inward * 0.01)
+		text.pixel_size = 0.0035
+		text.position = Vector3(cos(a), sin(a), 0) * LETTERING_RADIUS + Vector3(0, 0, z + inward * 0.01)
 		text.basis = Basis(Vector3.BACK, a - PI / 2.0)
 		if inward < 0.0:
 			text.basis = text.basis * Basis(Vector3.UP, PI)

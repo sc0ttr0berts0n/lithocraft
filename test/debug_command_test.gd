@@ -190,11 +190,37 @@ func test_every_debug_command_says_why_once_the_dive_is_over() -> void:
 	var reasons := [sim.debug_wear_hull(0.1), sim.debug_hull_to_brink(), sim.debug_wear_head(0.1),
 			sim.debug_lose_plasma(), sim.debug_strand(), sim.debug_refill_store(), sim.debug_surface(),
 			sim.debug_skip(10.0), sim.debug_self_destruct(), sim.debug_detune(),
-			sim.debug_next_boundary()]
+			sim.debug_next_boundary(), sim.debug_relight()]
 
 	for reason in reasons:
 		assert_str(String(reason)).is_not_empty()
 		assert_str(String(reason)).is_equal(String(reasons[0]))
+
+
+func test_relight_now_strikes_the_stranded_plasma_whatever_its_chance() -> void:
+	var sim := _under_way()
+	sim.debug_strand()
+	# Worn so far a relight would rarely light.
+	sim.debug_wear_head(0.9)
+	var store := sim.emergency_store()
+	sim.take_events()
+
+	assert_str(String(sim.debug_relight())).is_empty()
+
+	assert_bool(sim.plasma_lost()).is_false()
+	assert_bool(sim.stranded()).is_false()
+	# The store paid its pulse, as a relight's does.
+	assert_float(sim.emergency_store()).is_less(store)
+	var results: Array = sim.take_events().filter(func(e: Dictionary) -> bool: return e.type == &"relight_result")
+	assert_int(results.size()).is_equal(1)
+	assert_str(String(results[0].outcome)).is_equal("lit")
+
+
+func test_relight_now_is_refused_with_the_plasma_lit() -> void:
+	var sim := _under_way()
+
+	assert_str(String(sim.debug_relight())).is_not_empty()
+	assert_bool(sim.plasma_lost()).is_false()
 
 
 func test_skipping_time_runs_the_dive_on_whatever_calls() -> void:

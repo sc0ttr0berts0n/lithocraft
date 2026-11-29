@@ -1,5 +1,5 @@
-## The Cockpit: the Drive's seat, the only seat aboard, at the front window by
-## the Head end cap. It always faces the Head, whatever down is: it turns only
+## The Cockpit: the Drive's seat, the only seat aboard, right in front of the
+## front window in the Head end cap. It always faces the Head, whatever down is: it turns only
 ## about the Bore's axis, a gimbal that rolls the seat so the crew's head is
 ## as far from down as facing the Head allows, and keeps its roll while down
 ## lies along the Bore (diving or climbing straight), where no roll is better
@@ -9,8 +9,9 @@
 ##
 ## The node's origin is where the seated crew's eyes are, its basis the seat's:
 ## -z toward the Head, y the crew's up. The Habitat places it (habitat.gd::
-## cockpit_eye()) and turns it each step (follow_up()); in front of the eyes,
-## below the window, it shows the Drive's flight display.
+## cockpit_eye()) and turns it each step (follow_up()); low in front of the
+## eyes, below the view ahead through the window, it shows the Drive's flight
+## display.
 class_name Cockpit
 extends Node3D
 
@@ -20,12 +21,15 @@ const SWING_RATE := 3.0
 ## that must lie across the Bore for the seat to roll to it.
 const ROLL_FREE := 0.05
 ## How far to look down from straight ahead at the Head, radians, as the Arm
-## seats the crew: the flight display low in view, the window above it.
-const LOOK := -0.2
-## The flight display in front of the eyes (seat frame, metres), and its size:
-## low, so the window over it stays in view.
-const DISPLAY_CENTRE := Vector3(0, -0.32, -0.62)
-const DISPLAY_HEIGHT := 0.3
+## seats the crew: a little, so the flight display is whole at the foot of
+## the view and the window fills the rest.
+const LOOK := -0.1
+## The flight display in front of the eyes (seat frame, metres), its size, and
+## how far it leans back to face the eyes (radians about the seat's x): low,
+## so its top edge is well below the view ahead and the window stays clear.
+const DISPLAY_CENTRE := Vector3(0, -0.3, -0.52)
+const DISPLAY_HEIGHT := 0.26
+const DISPLAY_LEAN := -PI / 6.0
 const CASING := 0.015
 const CASING_COLOUR := Color(0.04, 0.07, 0.09)
 const FRAME_COLOUR := Color(0.29, 0.34, 0.37)
@@ -57,13 +61,17 @@ func _ready() -> void:
 func show_display(texture: Texture2D) -> void:
 	var aspect := float(texture.get_width()) / maxf(1.0, float(texture.get_height()))
 	var display_size := Vector2(DISPLAY_HEIGHT * aspect, DISPLAY_HEIGHT)
+	var mount := Node3D.new()
+	mount.position = DISPLAY_CENTRE
+	mount.basis = Basis(Vector3.RIGHT, DISPLAY_LEAN)
+	add_child(mount)
 	var casing := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(display_size.x + 2.0 * CASING, display_size.y + 2.0 * CASING, 0.02)
 	casing.mesh = box
 	casing.material_override = _material(CASING_COLOUR)
-	casing.position = DISPLAY_CENTRE + Vector3(0, 0, -0.012)
-	add_child(casing)
+	casing.position = Vector3(0, 0, -0.012)
+	mount.add_child(casing)
 	_display = MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = display_size
@@ -72,9 +80,20 @@ func show_display(texture: Texture2D) -> void:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_texture = texture
 	_display.material_override = material
-	# Facing the eyes (the quad's front is its +z, toward the seat).
-	_display.position = DISPLAY_CENTRE
-	add_child(_display)
+	# Facing the eyes (the quad's front is its +z, leant back toward them).
+	mount.add_child(_display)
+
+
+## The flight display's corners in the seat's frame (metres), as shown for a
+## picture of this aspect (width over height): top left, top right, bottom
+## right, bottom left.
+static func display_corners(aspect: float) -> Array[Vector3]:
+	var half := Vector2(DISPLAY_HEIGHT * aspect, DISPLAY_HEIGHT) / 2.0
+	var lean := Basis(Vector3.RIGHT, DISPLAY_LEAN)
+	var corners: Array[Vector3] = []
+	for corner in [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		corners.append(DISPLAY_CENTRE + lean * Vector3(corner.x * half.x, corner.y * half.y, 0.0))
+	return corners
 
 
 ## Where the seated crew's eyes are and which way the seat faces (Habitat

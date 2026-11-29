@@ -1135,6 +1135,24 @@ func debug_detune() -> StringName:
 	return &""
 
 
+## Debug: the stranded Lithocraft's plasma is relit now, by the relight's own
+## path, whatever its chance: the store pays the pulse and the plasma lights,
+## as a lucky relight's does (it cannot light a Head worn through, whose chance
+## is none). Refused unless stranded, or when the store cannot pay the pulse.
+## Raises &"relight_result".
+func debug_relight() -> StringName:
+	if _debug_dive_over():
+		return &"dive_over"
+	if not stranded():
+		return &"not_stranded"
+	if emergency_store() < relight_cost():
+		return &"store_empty"
+	_try_relight(DebugCommands.SURE_ROLL)
+	if not stranded():
+		_update_calls()
+	return &""
+
+
 ## Debug: the Head jumps along the way it points to just past where its line
 ## meets the next Boundary ahead, as if it had cut there
 ## in no time: the Column it passed is recorded, its features found, the
@@ -3735,14 +3753,15 @@ func _mismanage() -> void:
 
 ## A relight, asked for while stranded: refused if the store cannot pay its
 ## pulse; otherwise the pulse is spent and the plasma lights or not by its
-## chance. Lit, the stranding is over. Raises &"relight_result".
-func _try_relight() -> void:
+## chance, against `roll` (0 to 1; the relights' own luck when negative).
+## Lit, the stranding is over. Raises &"relight_result".
+func _try_relight(roll := -1.0) -> void:
 	var cost := relight_cost()
 	var chance := relight_chance()
 	var outcome := &"refused"
 	if _stranding.pay(cost):
 		outcome = &"failed"
-		if _plasma.relight(_wobble(), _relight_random.randf()):
+		if _plasma.relight(_wobble(), roll if roll >= 0.0 else _relight_random.randf()):
 			outcome = &"lit"
 			_stranding.relit()
 	_events.append({type = &"relight_result", outcome = outcome, chance = chance,
