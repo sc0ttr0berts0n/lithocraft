@@ -259,6 +259,62 @@ func test_a_station_attended_at_the_same_time_takes_its_command_while_another_is
 	assert_bool(habitat.simulation().attended(DiveSimulation.STATION_DRIVE)).is_false()
 
 
+## The view of the Station of this name in a staged Habitat.
+func _view(habitat: Node, station_name: String) -> StationView:
+	for view: StationView in habitat.get(&"_views"):
+		if view.station.station_name == station_name:
+			return view
+	return null
+
+
+func test_a_key_pressed_at_a_station_shows_its_result_in_the_shot() -> void:
+	var plain := _staged(["--look", "Reactor", "--time", "2"])
+	var power_tab := _staged(["--look", "Reactor", "--time", "2", "--key", "1 reactor_tab"])
+
+	assert_that(_view(plain, "Reactor").get(&"_display").tab).is_equal(PlasmaDisplay.TAB_DIAL)
+	assert_that(_view(power_tab, "Reactor").get(&"_display").tab).is_equal(PlasmaDisplay.TAB_POWER)
+
+
+func test_a_keyless_command_with_its_index_is_pressed_as_a_click_on_its_control_would() -> void:
+	var habitat := _staged(["--look", "Thermal", "--time", "2", "--key", "1 thermal_strip 1"])
+
+	assert_int(_view(habitat, "Thermal").get(&"selected")).is_equal(ThermalStrips.SPLIT)
+
+
+func test_a_key_that_acts_on_the_dive_acts_from_its_time_on() -> void:
+	var early := _staged(["--look", "Thermal", "--time", "6", "--do", "0 set_power 1",
+			"--key", "1 heat_split 1", "--key", "1 heat_split 1"])
+	var never := _staged(["--look", "Thermal", "--time", "6", "--do", "0 set_power 1"])
+
+	assert_float(early.simulation().heat_split()).is_greater(never.simulation().heat_split())
+
+
+func test_keys_and_commands_for_the_same_time_are_sent_in_the_order_given() -> void:
+	# The link's key starts a stopped link and stops a running one.
+	var stopped_first := _staged(["--look", "Comms", "--time", "2",
+			"--do", "1 set_uploading false", "--key", "1 link"])
+	var pressed_first := _staged(["--look", "Comms", "--time", "2",
+			"--key", "1 link", "--do", "1 set_uploading false"])
+
+	assert_bool(stopped_first.simulation().uploading()).is_true()
+	assert_bool(pressed_first.simulation().uploading()).is_false()
+
+
+func test_a_key_that_makes_no_shot_says_why() -> void:
+	var shot := ["--look", "Thermal", "--time", "5"]
+	for wrong in [
+		shot + ["--key", "thermal_strip"],
+		shot + ["--key", "1 fly_home"],
+		shot + ["--key", "1 thermal_strip one"],
+		shot + ["--key", "1 thermal_strip 1 2"],
+		shot + ["--key", "6 thermal_strip 1"],
+		shot + ["--key"],
+	]:
+		assert_str(_plan(wrong).error).override_failure_message(
+				"no error for %s" % [wrong]).is_not_empty()
+	assert_str(_plan(shot + ["--key", "1 thermal_strip 1"]).error).is_empty()
+
+
 const LIST := """# The Drive at rest and under way.
 at rest: --look Drive --time 2
 

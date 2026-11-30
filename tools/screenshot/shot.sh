@@ -18,6 +18,12 @@
 #   --do "<seconds> <command> [arguments]"
 #                        send a DiveSimulation command at that dive time;
 #                        repeat for more: sent in time order, then as given
+#   --key "<seconds> <action> [index]"
+#                        press a key at that dive time as the crew would
+#                        (Habitat.run_key()): a key map action (reactor_tab)
+#                        or a control's keyless command (thermal_strip 1),
+#                        with its index (default 0); filed with the --do
+#                        commands, in time order, then as given
 #   --out <file.png>     where the PNG goes (default tools/screenshot/out/
 #                        <scenario>-<look>-<time>.png, which Godot and git
 #                        both ignore)
@@ -67,7 +73,7 @@ pass=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
-    --out|--size|--scenario|--look|--time|--do|--tilt|--turn|--sheet|--tile|--columns)
+    --out|--size|--scenario|--look|--time|--do|--key|--tilt|--turn|--sheet|--tile|--columns)
       [ $# -ge 2 ] || fail "$1 needs a value (see --help)"
       case "$1" in
         --out) out="$2" ;;
@@ -76,7 +82,7 @@ while [ $# -gt 0 ]; do
         --look) look="$2"; pass+=("$1" "$2") ;;
         --time) time="$2"; pass+=("$1" "$2") ;;
         --sheet) sheet="$2" ;;
-        --do|--tilt|--turn|--tile|--columns) pass+=("$1" "$2") ;;
+        --do|--key|--tilt|--turn|--tile|--columns) pass+=("$1" "$2") ;;
       esac
       shift 2 ;;
     *) pass+=("$1"); shift ;;
