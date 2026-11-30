@@ -267,7 +267,7 @@ func _draw_density(patches: Array[BoundaryPatch], sides: Array[PackedVector2Arra
 			var alpha := DENSITY_ALPHA * maxf(patch.confidence, DENSITY_LEAST_ALPHA) \
 					* (1.0 if sounded else DENSITY_UNSOUNDED)
 			_canvas.draw_colored_polygon(PackedVector2Array([from, to, to + shift, from + shift]),
-					DensityPalette.colour(estimate.x, alpha))
+					DensityPalette.colour(estimate.x, alpha, StationTheme.SCREEN_COLOUR))
 
 
 ## The density palette's key (DensityPalette.draw_strip()) at the top right
