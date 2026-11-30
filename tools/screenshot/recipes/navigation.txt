@@ -175,8 +175,8 @@ SCOPE, zoomed to 500 m: --scenario "Prospecting drill" --look Navigation --time 
 SCOPE, 3D view: --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60" --key "7 scope_3d"
 # BEAM's close-up: narrow, aimed right 15, the transducer's heat bar.
 BEAM close-up: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse" --key "1 navigation_strip 1"
-# GLIDE PLOT pending: the Drive's autopilot on, a 150 m Glide plotted at 12 s: pending, dashed amber.
-GLIDE PLOT, pending: --look Navigation --time 40 --do "0 set_power 0.6" --do "0 set_course 0 60" --do "10 set_autopilot drive true" --do "12 plot_glide 150" --key "13 navigation_strip 2"
+# GLIDE PLOT under the autopilot: the Drive's autopilot on, a 150 m Glide plotted at 12 s: live at once (#240), solid cyan, no dashes, no PEND.
+GLIDE PLOT, under the autopilot: --look Navigation --time 40 --do "0 set_power 0.6" --do "0 set_course 0 60" --do "10 set_autopilot drive true" --do "12 plot_glide 150" --key "13 navigation_strip 2"
 # PROSPECT: a 100 m Sweep running at Quiet Ship, its spiral on SWEEP's close-up; the transducer warming.
 PROSPECT, Sweep running: --scenario "Prospecting drill" --look Navigation --time 30 --do "0 set_sweep_range 100" --do "6 start_sweep" --key "1 navigation_strip 3"
 # TARGETS: target A from the Orders, its distance, picked cyan.

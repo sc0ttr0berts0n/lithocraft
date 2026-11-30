@@ -159,7 +159,7 @@ The roll's default: the vessel's top kept to gravity's up (straight up or down, 
 _Avoid_: Auto-level, self-righting
 
 **Pending set**:
-The Course and Glide plot dialled while the Drive's autopilot is engaged, held until EXEC makes them live; disengaging the autopilot drops it.
+The Course dialled while the Drive's autopilot is engaged, held until EXEC makes it live; disengaging the autopilot drops it. A Glide plot never pends: it acts at once, autopilot on or off (#240).
 _Avoid_: Draft
 
 **EXEC**:

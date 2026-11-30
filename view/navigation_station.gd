@@ -447,13 +447,13 @@ func _key_beam_pulsing(_index: int) -> void:
 ## The Glide's plot shorter (-) / longer (=), the simulation holding it to
 ## what the scan shows.
 func _key_plot_glide_step(index: int) -> void:
-	sim.plot_glide(maxf(sim.dialled_glide() + minus_plus(index) * GLIDE_STEP_M, 0.0))
+	sim.plot_glide(maxf(sim.glide_plotted() + minus_plus(index) * GLIDE_STEP_M, 0.0))
 
 
 ## A Glide of all the scan shows along the Course (or all the heat allows),
 ## or with one plotted, none: a second press undoes the first (finding 13).
 func _key_plot_glide_all(_index: int) -> void:
-	sim.plot_glide(0.0 if sim.dialled_glide() > 0.0 else glide_plot_all(sim))
+	sim.plot_glide(0.0 if sim.glide_plotted() > 0.0 else glide_plot_all(sim))
 
 
 ## Start a Sweep (V), or cut the running one short.

@@ -1,7 +1,8 @@
 # The autopilot's pending set (#195), as a Boeing flight management
 # computer's modified route and EXEC key: while the Drive's autopilot holds,
-# a new Course and a new Glide plot wait, pending, until EXEC makes them live;
-# hand-flying (the autopilot off) they act at once. Throttle and steering
+# a new Course waits, pending, until EXEC makes it live; hand-flying (the
+# autopilot off) it acts at once. A Glide plot never pends (#240): a Glide does
+# not happen when EXEC is pressed, so it is plotted at once and started at the Drive. Throttle and steering
 # effort are levers: they act at once and leave the autopilot engaged.
 # Tested at the simulation's interface. Assert relationships, never tuned
 # constants (ADR 0001).
@@ -121,35 +122,48 @@ func test_dialling_back_to_the_live_course_leaves_nothing_pending() -> void:
 	assert_bool(sim.has_pending()).is_false()
 
 
-func test_under_the_drives_autopilot_a_glide_plot_pends_until_exec() -> void:
+func test_under_the_drives_autopilot_a_glide_plot_acts_at_once_and_nothing_pends() -> void:
 	var sim := _sim(true)
 
 	sim.plot_glide(100.0)
 
-	assert_float(sim.glide_plotted()).is_equal(0.0)
-	assert_bool(sim.has_pending_glide()).is_true()
-	assert_float(sim.pending_glide()).is_greater(0.0)
-	assert_float(sim.dialled_glide()).is_equal(sim.pending_glide())
-	assert_array(_of(sim.take_events(), &"glide_plotted")).is_empty()
-
-	sim.exec_pending()
-
 	assert_float(sim.glide_plotted()).is_greater(0.0)
 	assert_bool(sim.has_pending()).is_false()
 	assert_int(_of(sim.take_events(), &"glide_plotted").size()).is_equal(1)
+	assert_bool(sim.autopilot(DiveSimulation.STATION_DRIVE)).is_true()
 
 
-func test_a_pending_glide_plot_is_held_to_the_reach_as_a_live_one_is() -> void:
-	var pending := _sim(true)
-	var live := _sim(false)
+func test_under_the_drives_autopilot_a_plotted_glide_starts_with_no_exec() -> void:
+	var sim := _sim(true)
+	sim.set_attended(DiveSimulation.STATION_DRIVE, true)
+	sim.plot_glide(100.0)
 
-	pending.plot_glide(1.0e6)
-	live.plot_glide(1.0e6)
+	sim.start_glide()
 
-	assert_float(pending.pending_glide()).is_equal_approx(live.glide_plotted(), 0.001)
+	assert_str(String(sim.glide_state())).is_equal(String(DiveSimulation.GLIDE_GLIDING))
 
 
-func test_exec_makes_a_pending_course_and_glide_plot_live_together_the_glide_along_the_new_course() -> void:
+func test_a_glide_plot_under_the_autopilot_is_held_to_the_reach_as_one_hand_flown_is() -> void:
+	var held := _sim(true)
+	var flown := _sim(false)
+
+	held.plot_glide(1.0e6)
+	flown.plot_glide(1.0e6)
+
+	assert_float(held.glide_plotted()).is_equal_approx(flown.glide_plotted(), 0.001)
+
+
+func test_a_dialled_course_still_pends_after_a_glide_is_plotted() -> void:
+	var sim := _sim(true)
+	sim.plot_glide(100.0)
+
+	sim.set_course(90.0, 30.0)
+
+	assert_bool(sim.has_pending_course()).is_true()
+	assert_float(sim.glide_plotted()).is_greater(0.0)
+
+
+func test_exec_making_a_new_course_live_gives_up_the_glide_plotted_along_the_old_one() -> void:
 	var sim := _sim(true)
 	sim.set_course(90.0, 30.0)
 	sim.plot_glide(100.0)
@@ -157,9 +171,7 @@ func test_exec_makes_a_pending_course_and_glide_plot_live_together_the_glide_alo
 	sim.exec_pending()
 
 	assert_float(sim.course_heading()).is_equal(90.0)
-	# A Course made live gives up a Glide plotted along the old one, not the
-	# one pending with it.
-	assert_float(sim.glide_plotted()).is_greater(0.0)
+	assert_float(sim.glide_plotted()).is_equal(0.0)
 
 
 func test_exec_with_nothing_pending_does_nothing() -> void:
@@ -178,14 +190,12 @@ func test_switching_the_drives_autopilot_off_drops_the_pending_set_and_says_so()
 	var sim := _sim(true)
 	var live := Vector2(sim.course_heading(), sim.course_pitch())
 	sim.set_course(30.0, 45.0)
-	sim.plot_glide(100.0)
 	sim.take_events()
 
 	sim.set_autopilot(DiveSimulation.STATION_DRIVE, false)
 
 	assert_bool(sim.has_pending()).is_false()
 	assert_vector(Vector2(sim.course_heading(), sim.course_pitch())).is_equal(live)
-	assert_float(sim.glide_plotted()).is_equal(0.0)
 	var dropped := _of(sim.take_events(), &"pending_dropped")
 	assert_int(dropped.size()).is_equal(1)
 	assert_str(String(dropped[0].cause)).is_equal(String(DiveSimulation.AUTOPILOT_OFF_BY_SWITCH))

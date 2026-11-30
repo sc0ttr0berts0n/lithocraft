@@ -89,17 +89,12 @@ var _plot := Rect2()
 var _plot_legend := Label.new()
 
 
-## The words for what waits for EXEC: the pending Course and the pending
-## Glide plot, or that nothing does.
+## The words for what waits for EXEC: the pending Course, or that nothing
+## does. A Glide plot never pends (#240).
 static func pending_text(of: DiveSimulation) -> String:
 	if not of.has_pending():
 		return "nothing pending"
-	var parts := PackedStringArray()
-	if of.has_pending_course():
-		parts.append("Course %03.0f  %+.0f deg" % [of.pending_course_heading(), of.pending_course_pitch()])
-	if of.has_pending_glide():
-		parts.append("Glide plot %d m" % roundi(of.pending_glide()))
-	return " · ".join(parts)
+	return "Course %03.0f  %+.0f deg" % [of.pending_course_heading(), of.pending_course_pitch()]
 
 
 ## The strip shown: the one selected on the left panel.
@@ -381,9 +376,6 @@ func _write_glide() -> void:
 	else:
 		_caption.text = "reach %d m · %s" % [roundi(sim.glide_reach()),
 				StationView.glide_refusal_words(sim.glide_refusal()) if not sim.glide_refusal().is_empty() else ""]
-	if sim.has_pending_glide():
-		_bar_legend.text = "PENDING %d m · EXEC to make it live" % roundi(sim.pending_glide())
-		_mean(_bar_legend, StationTheme.CAUTION)
 
 
 ## The close-up's room: under the title, over the status lines and the

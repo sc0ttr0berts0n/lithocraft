@@ -7,7 +7,7 @@
 - SCOPE is the plan (north up, `plan_place(offset)`) over the section, sliced along the live Course's heading with the Beam's width faint (`section_place(offset, slice_degrees, exaggeration)`), "V.E. xn" at its foot, "+n deg true" on the path, HEADING and PITCH dials (`CourseDial`, coarse 15 deg, fine 1 deg), COURSE TO TARGET and EXEC.
   The pair's must-show words (the span, V.E., "true", PENDING) may lie over the scan (`must = true`).
   The density palette's key sits at the plan's top right (`plan_key()`), and words keep off it.
-- **EXEC at Navigation** (Backspace, `exec_navigation`): amber while a set is pending, and a pending Course or Glide is drawn dashed amber; `course_to_target(label)` pends under the Drive's autopilot, as a dialled Course does.
+- **EXEC at Navigation** (Backspace, `exec_navigation`): amber while a Course is pending, drawn dashed amber (a Glide plot never pends, #240); `course_to_target(label)` pends under the Drive's autopilot, as a dialled Course does.
 - A click or drag on the scope goes through `NavigationStation.hover()` and the keyless `plot_click` and `scope_orbit`; the 3D drag is tested through `hover()` and `dot_on()` only.
 - PROSPECT: `SweepSpiral` draws the Sweep, `BeamAim` the Beam's aim on BEAM, and TARGET looks down the projected path (`DownThePath`, `offset_of()`, `outer_ring()`).
   `SweepSpiral` (#242) draws each ray sent as a dot on an equal-area (Lambert) disc (`share_out()`), the latest green; dots, not a line, since the golden angle jumps 137.5 degrees a ray.

@@ -1338,17 +1338,8 @@ func _draw_over_scan(canvas: Control, place: Callable, heading_m: float) -> void
 ## from the Head as far as it runs, or the running one's range left, a broad
 ## green bar to its end; each with a bar across its end. Past a plotted one,
 ## a thin line on to the reach the Head's heat allows, the plot's cap (#172).
-## Nothing with neither. A pending plot (#195) is a dashed amber line along
-## the Course as dialled to its length, with a bar across its end (#197).
+## Nothing with neither. A plot never pends (#240), so none is dashed.
 func _draw_glide(canvas: Control, place: Callable) -> void:
-	if sim.has_pending_glide() and sim.pending_glide() > 0.0:
-		var way := DriveSteering.direction_of(sim.dialled_heading(), sim.dialled_pitch())
-		var from: Vector2 = place.call(Vector3.ZERO)
-		var end: Vector2 = place.call(way * sim.pending_glide())
-		_dashes(canvas, from, end, StationTheme.CAUTION_COLOUR)
-		if from.distance_to(end) > 1.0:
-			var bar := (end - from).orthogonal().normalized() * GLIDE_END_PX
-			canvas.draw_line(end - bar, end + bar, StationTheme.CAUTION_COLOUR, 2.0)
 	if not sim.gliding() and sim.glide_plotted() > 0.0 and sim.glide_reach() > sim.glide_plotted():
 		var on: Vector2 = place.call(sim.course_direction() * sim.glide_plotted())
 		var cap: Vector2 = place.call(sim.course_direction() * sim.glide_reach())
