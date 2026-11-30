@@ -177,9 +177,10 @@ func test_no_two_keys_at_one_place_clash() -> void:
 func test_the_drive_has_no_key_that_sets_dive_level_or_climb() -> void:
 	var drive := [KeyMap.ANYWHERE, DiveSimulation.STATION_DRIVE]
 	var navigation := [KeyMap.ANYWHERE, DiveSimulation.STATION_NAVIGATION]
-	for code in KeyMap.binding(&"plot_pitch").keys:
-		assert_dict(KeyMap.find(code, navigation)).is_not_empty()
-		assert_dict(KeyMap.find(code, drive)).is_empty()
+	for action: StringName in [&"plot_pitch_step", &"plot_pitch_fine", &"dial_wheel"]:
+		for code in KeyMap.binding(action).keys:
+			assert_str(String(KeyMap.find(code, navigation).get(&"action", &""))).is_equal(String(action))
+			assert_str(String(KeyMap.find(code, drive).get(&"action", &""))).is_not_equal(String(action))
 	for binding in KeyMap.bindings_at(DiveSimulation.STATION_DRIVE):
 		for word in ["dive", "level", "climb"]:
 			assert_str((binding.does as String).to_lower()).not_contains(word)
@@ -278,3 +279,22 @@ func test_the_links_keys_work_at_comms_and_not_at_the_bore_station() -> void:
 		for code in binding.keys:
 			var found := KeyMap.find(code, [KeyMap.ANYWHERE, DiveSimulation.STATION_BORE])
 			assert_str(String(found.get(&"action", &""))).is_not_equal(String(action))
+
+
+## The wheel is keys of its own (#226): a notch over Navigation's dials turns
+## them; where nothing binds it, a notch presses as a click did before.
+func test_a_wheel_notch_is_its_own_key_and_a_click_where_nothing_binds_it() -> void:
+	for button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var notch := InputEventMouseButton.new()
+		notch.button_index = button
+		notch.pressed = true
+		var code := KeyMap.code_of(notch)
+		assert_int(code).is_not_equal(KeyMap.MOUSE)
+		assert_str(String(KeyMap.find(code, [KeyMap.ANYWHERE, DiveSimulation.STATION_NAVIGATION]).action)).is_equal(
+				"dial_wheel")
+		assert_str(String(KeyMap.find(code, [KeyMap.ANYWHERE, DiveSimulation.STATION_REACTOR]).action)).is_equal(
+				"click")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	assert_int(KeyMap.code_of(click)).is_equal(KeyMap.MOUSE)

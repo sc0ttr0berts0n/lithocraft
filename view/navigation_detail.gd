@@ -6,10 +6,12 @@
 ##               world-up 3D view; clicking the plan sets the Course's
 ##               heading toward the dot, the section its pitch, dragging the
 ##               3D view orbits its eye; the HEADING and PITCH dials
-##               (CourseDial) with their coarse and fine keys; COURSE TO
-##               TARGET, NEXT TARGET and EXEC (lit amber while a pending set
-##               waits); ZOOM, the 3D view's switch, DIVE / LEVEL / CLIMB.
-##   BEAM        its aim (BeamAim), its width, reach and pulsing, the
+##               (CourseDial) with their coarse and fine keys, turned too by
+##               the wheel or a drag over them (#226); COURSE TO TARGET,
+##               NEXT TARGET and EXEC (lit amber while a pending set waits);
+##               ZOOM, the 3D view's switch, PULSE and QUIET SHIP.
+##   BEAM        its aim (BeamAim) beside its cone in section (BeamCone,
+##               #226), its width, reach and pulsing, the
 ##               transducer's heat; PULSE, AUTO PULSE, QUIET SHIP, the
 ##               autopilot, WIDTH, AIM and DEAD AHEAD.
 ##   GLIDE PLOT  the plan over the section with the Glide on them, the plot
@@ -43,6 +45,9 @@ const LINES: Array[Array] = [[0, 1, 5], [2, 3, 4], [5, 6], [2], [0], [0, 1]]
 ## The scope's pictures a click lands on (the plan, the section) or drags
 ## (the 3D view), by reading name.
 const PICTURES: Array[StringName] = [&"scope_plan", &"scope_section", &"scope_3d"]
+## The dials as places the centre dot finds (#226): HEADING, PITCH. A click
+## on one begins its drag (dial_drag), the wheel over one turns it.
+const DIALS: Array[StringName] = [&"dial_heading", &"dial_pitch"]
 ## Targets listed on TARGETS at most.
 const ROWS_MOST := 5
 
@@ -58,6 +63,8 @@ const _DIAL_WIDE_PX := 150.0
 const _LINE_PX := 13.0
 const _SIDE_PX := 200.0
 const _ROW_PX := 30.0
+## BEAM's aim and cone pictures' height (#226), the two side by side.
+const _BEAM_PX := 170.0
 
 var sim: DiveSimulation
 ## The point cloud, whose picture the SCOPE and GLIDE PLOT close-ups show.
@@ -79,6 +86,9 @@ var _picture := TextureRect.new()
 var _heading := CourseDial.new()
 var _pitch := CourseDial.new()
 var _aim := BeamAim.new()
+var _cone := BeamCone.new()
+## The places over the dials, HEADING's and PITCH's.
+var _on_dials: Array[PanelButton] = [PanelButton.new(), PanelButton.new()]
 var _spiral := SweepSpiral.new()
 var _path := DownThePath.new()
 ## The places to click on the scope's pictures.
@@ -112,7 +122,7 @@ func refresh() -> void:
 	_write()
 	_place()
 	queue_redraw()
-	for picture: Control in [_heading, _pitch, _aim, _spiral, _path]:
+	for picture: Control in [_heading, _pitch, _aim, _cone, _spiral, _path]:
 		picture.queue_redraw()
 
 
@@ -217,6 +227,7 @@ func labels() -> Array[Label]:
 ## Every control of the panel, showing or not.
 func buttons() -> Array[PanelButton]:
 	var all: Array[PanelButton] = [_on_plan, _on_section, _on_3d]
+	all.append_array(_on_dials)
 	for button: PanelButton in _controls.values():
 		all.append(button)
 	return all
@@ -230,6 +241,16 @@ func control(name: StringName) -> PanelButton:
 func dials() -> Array[CourseDial]:
 	var both: Array[CourseDial] = [_heading, _pitch]
 	return both
+
+
+## A dial's size on the panel, its pixels, by its place's name (DIALS): what
+## a drag over it is measured in.
+func dial_px(dial: StringName) -> Vector2:
+	return _on_dials[DIALS.find(dial)].size
+
+
+func cone() -> BeamCone:
+	return _cone
 
 
 func path() -> DownThePath:
@@ -246,7 +267,7 @@ func _init() -> void:
 	_heading.kind = CourseDial.HEADING
 	_pitch.kind = CourseDial.PITCH
 	_path.big = true
-	for picture: Control in [_picture, _heading, _pitch, _aim, _spiral, _path]:
+	for picture: Control in [_picture, _heading, _pitch, _aim, _cone, _spiral, _path]:
 		add_child(picture)
 	_own(_title, StationTheme.PANEL_FONT_SMALL, true, StationTheme.TRACKING_WIDE)
 	_own(_subtitle, StationTheme.PANEL_FONT_TAG, false, StationTheme.TRACKING)
@@ -269,6 +290,12 @@ func _init() -> void:
 		button.reading_name = each[0]
 		button.command = {action = each[2], index = each[3]}
 		add_child(button)
+	for i in DIALS.size():
+		var button := _on_dials[i]
+		button.framed = false
+		button.reading_name = DIALS[i]
+		button.command = {action = &"dial_drag", index = i}
+		add_child(button)
 	var small := StationTheme.PANEL_FONT_SMALL
 	# name, words, action, index, font size, in a group
 	for each: Array in [
@@ -276,9 +303,7 @@ func _init() -> void:
 			[&"pitch_down", "", &"plot_pitch_step", 0], [&"pitch_up", "", &"plot_pitch_step", 1],
 			[&"course_to_target", "COURSE TO A", &"course_to_target", 0], [&"next_target", "NEXT TARGET", &"next_target", 0],
 			[&"exec", "EXEC", &"exec_navigation", 0], [&"zoom", "ZOOM 500 m", &"scope_zoom", 0],
-			[&"three_d", "3D VIEW", &"scope_3d", 0], [&"dive", "DIVE", &"plot_pitch", 0],
-			[&"level", "LEVEL", &"plot_pitch", 1], [&"climb", "CLIMB", &"plot_pitch", 2],
-			[&"pulse", "PULSE", &"pulse", 0], [&"auto_pulse", "AUTO PULSE", &"beam_pulsing", 0],
+			[&"three_d", "3D VIEW", &"scope_3d", 0], [&"pulse", "PULSE", &"pulse", 0], [&"auto_pulse", "AUTO PULSE", &"beam_pulsing", 0],
 			[&"quiet_ship", "QUIET SHIP", &"quiet_ship", 0], [&"autopilot", "AUTOPILOT", &"autopilot_navigation", 0],
 			[&"wider", "wide", &"beam_width", 0], [&"narrower", "narrow", &"beam_width", 1],
 			[&"aim_left", "left", &"beam_aim_across", 0], [&"aim_right", "right", &"beam_aim_across", 1],
@@ -302,7 +327,7 @@ func _init() -> void:
 		add_child(name)
 		_group_names[group] = name
 	for name: StringName in [&"heading_down", &"heading_up", &"heading_left", &"heading_right", &"pitch_down",
-			&"pitch_up", &"pitch_climb", &"pitch_dive", &"dive", &"level", &"climb", &"wider", &"narrower", &"aim_left",
+			&"pitch_up", &"pitch_climb", &"pitch_dive", &"wider", &"narrower", &"aim_left",
 			&"aim_right", &"aim_down", &"aim_up", &"shorter", &"longer", &"range_shorter", &"range_longer"]:
 		_controls[name].in_group = true
 
@@ -323,7 +348,7 @@ func _shown_controls() -> Array:
 		NavigationStation.SCOPE:
 			return [&"heading_down", &"heading_up", &"heading_left", &"heading_right", &"pitch_down", &"pitch_up",
 					&"pitch_climb", &"pitch_dive", &"course_to_target", &"next_target", &"exec", &"zoom", &"three_d",
-					&"dive", &"level", &"climb"]
+					&"pulse", &"quiet_ship"]
 		NavigationStation.BEAM:
 			return [&"pulse", &"auto_pulse", &"quiet_ship", &"autopilot", &"wider", &"narrower", &"aim_left",
 					&"aim_right", &"aim_down", &"aim_up", &"dead_ahead"]
@@ -337,7 +362,7 @@ func _shown_controls() -> Array:
 
 
 func _write() -> void:
-	for picture: Variant in [_heading, _pitch, _aim, _spiral]:
+	for picture: Variant in [_heading, _pitch, _aim, _cone, _spiral]:
 		picture.sim = sim
 	_path.sim = sim
 	_path.target = target
@@ -353,7 +378,10 @@ func _write() -> void:
 	_on_3d.visible = strip == NavigationStation.SCOPE and three_d
 	_heading.visible = strip == NavigationStation.SCOPE
 	_pitch.visible = strip == NavigationStation.SCOPE
+	for button in _on_dials:
+		button.visible = strip == NavigationStation.SCOPE
 	_aim.visible = strip == NavigationStation.BEAM
+	_cone.visible = strip == NavigationStation.BEAM
 	_spiral.visible = strip == NavigationStation.SWEEP
 	_path.visible = strip == NavigationStation.TARGET
 	var shown := _shown_controls()
@@ -420,7 +448,7 @@ func _relabel(name: StringName, words: String) -> void:
 
 func _write_beam() -> void:
 	var next := sim.beam_next_pulse_in()
-	_note.text = "width %s · a %d deg cone · reaches %d m in the rock here\naim %s\n%s" % [
+	_note.text = "width %s · a %d deg cone · reaches %d m in the rock here\naim %s · %s" % [
 			String(sim.beam_width()).to_upper(), roundi(2.0 * sim.beam_half_angle()), roundi(sim.beam_reach()),
 			ScanDisplay.aim_words(sim.beam_aim()),
 			"pulses by hand only" if is_inf(next) else "pulses by itself · next in %d m" % ceili(next)]
@@ -483,14 +511,18 @@ func _place() -> void:
 		NavigationStation.SCOPE:
 			y = _place_picture(y)
 			y = _place_dials(y)
-			y = _row(y, [[&"zoom"], [&"three_d"], [&"", &"dive", &"level", &"climb"]])
+			y = _row(y, [[&"zoom"], [&"three_d"], [&"pulse"], [&"quiet_ship"]])
 		NavigationStation.BEAM:
-			var side := minf(_SIDE_PX, size.x * 0.45)
+			# The aim and the cone in section side by side, the words under them.
+			var side := minf(_BEAM_PX, size.x * 0.45)
 			_aim.position = Vector2(0.0, y)
 			_aim.size = Vector2(side, side)
-			_note.position = Vector2(side + 12.0, y)
-			_note.size = Vector2(size.x - side - 12.0, 0.0)
-			y = _place_bar(y + side + _GAP_PX)
+			_cone.position = Vector2(side + _GAP_PX, y)
+			_cone.size = Vector2(size.x - side - _GAP_PX, side)
+			y += side + _GAP_PX
+			_note.position = Vector2(0.0, y)
+			_note.size = Vector2(size.x, 0.0)
+			y = _place_bar(y + _note.get_minimum_size().y + _GAP_PX)
 			y = _row(y, [[&"pulse"], [&"auto_pulse"], [&"quiet_ship"], [&"autopilot"]])
 			y = _row(y, [[&"WIDTH", &"wider", &"narrower"], [&"AIM", &"aim_left", &"aim_right"]])
 			y = _row(y, [[&"TILT", &"aim_down", &"aim_up"], [&"dead_ahead"]])
@@ -569,6 +601,9 @@ func _place_dials(y: float) -> float:
 		var dial: CourseDial = each[0]
 		dial.position = Vector2(x, y)
 		dial.size = Vector2(_DIAL_WIDE_PX, _DIAL_PX)
+		var place: PanelButton = _on_dials[0 if dial == _heading else 1]
+		place.position = dial.position
+		place.size = dial.size
 		_group(x, y + _DIAL_PX + 2.0, [&""] + each[1])
 		x += _DIAL_WIDE_PX + 8.0
 	var side := y

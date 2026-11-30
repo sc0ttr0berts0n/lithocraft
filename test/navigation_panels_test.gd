@@ -101,6 +101,8 @@ func test_every_navigation_key_is_on_a_control() -> void:
 					shown[button.key_text()] = true
 	for binding in KeyMap.bindings_at(DiveSimulation.STATION_NAVIGATION):
 		for i in binding.keys.size():
+			if binding.keys[i] < 0:
+				continue  # The mouse's wheel turns the dials themselves (#226), no control of its own.
 			var key := KeyMap.label(binding.action, i) if binding.keys.size() > 1 else KeyMap.label(binding.action)
 			assert_bool(shown.has(key)).override_failure_message("%s is on no control" % key).is_true()
 
@@ -275,6 +277,117 @@ func test_the_dials_turn_the_course_coarse_and_fine() -> void:
 	assert_float(sim.course_pitch()).is_less(30.0)  # Up climbs.
 
 
+## A wheel's notch at Navigation, as the Habitat gets it.
+func _wheel(habitat: Node3D, button: MouseButton) -> void:
+	var notch := InputEventMouseButton.new()
+	notch.button_index = button
+	notch.pressed = true
+	habitat._unhandled_input(notch)
+
+
+func test_the_wheel_over_a_dial_turns_it_fine_and_with_shift_coarse_and_off_the_dials_nothing() -> void:
+	var habitat := await _seated()
+	var sim: DiveSimulation = habitat.simulation()
+	var view := _view(habitat)
+	var shift := [false]
+	view.coarse = func() -> bool: return shift[0]
+	sim.set_course(100.0, 30.0)
+
+	view.dot_on(&"dial_heading", Vector2(0.5, 0.5))
+	_wheel(habitat, MOUSE_BUTTON_WHEEL_UP)
+	var fine := sim.course_heading() - 100.0
+	shift[0] = true
+	_wheel(habitat, MOUSE_BUTTON_WHEEL_UP)
+	var coarse := sim.course_heading() - 100.0 - fine
+
+	assert_float(fine).is_greater(0.0)  # Up turns the heading clockwise.
+	assert_float(coarse).is_greater(fine)
+	assert_float(sim.course_pitch()).is_equal(30.0)
+
+	shift[0] = false
+	view.dot_on(&"dial_pitch", Vector2(0.5, 0.5))
+	_wheel(habitat, MOUSE_BUTTON_WHEEL_UP)
+	assert_float(sim.course_pitch()).is_less(30.0)  # Up turns the bug up, toward climbing.
+	var pitch := sim.course_pitch()
+	_wheel(habitat, MOUSE_BUTTON_WHEEL_DOWN)
+	assert_float(sim.course_pitch()).is_greater(pitch)
+
+	var heading := sim.course_heading()
+	pitch = sim.course_pitch()
+	view.dot_on(&"scope_plan", Vector2(0.5, 0.5))
+	_wheel(habitat, MOUSE_BUTTON_WHEEL_UP)
+	assert_float(sim.course_heading()).is_equal(heading)
+	assert_float(sim.course_pitch()).is_equal(pitch)
+
+
+func test_a_dial_turns_as_it_is_dragged_and_stops_when_let_go() -> void:
+	var habitat := await _seated()
+	var sim: DiveSimulation = habitat.simulation()
+	var view := _view(habitat)
+	var held := [true]
+	view.pressing = func() -> bool: return held[0]
+	view.coarse = func() -> bool: return false
+	sim.set_course(100.0, 30.0)
+	_step(habitat)
+	var station := _station(habitat)
+	assert_bool(station.buttons().any(func(b: PanelButton) -> bool: return b.reading_name == &"dial_heading")).is_true()
+
+	# A click on the heading dial, then the dot dragged right across it.
+	view.dot_on(&"dial_heading", Vector2(0.3, 0.5))
+	view._key_dial_drag(0)
+	view.dot_on(&"dial_heading", Vector2(0.5, 0.5))
+	var a_little := sim.course_heading() - 100.0
+	view.dot_on(&"dial_heading", Vector2(0.7, 0.5))
+	var further := sim.course_heading() - 100.0
+	assert_float(a_little).is_greater(0.0)
+	assert_float(further).is_greater(a_little)
+
+	# Back to where it began: back to where the Course was.
+	view.dot_on(&"dial_heading", Vector2(0.3, 0.5))
+	assert_float(sim.course_heading()).is_equal_approx(100.0, 0.01)
+
+	# Dragged up, the pitch's bug follows it up, toward climbing.
+	view.dot_on(&"dial_pitch", Vector2(0.5, 0.6))
+	view._key_dial_drag(1)
+	view.dot_on(&"dial_pitch", Vector2(0.5, 0.2))
+	assert_float(sim.course_pitch()).is_less(30.0)
+
+	held[0] = false
+	var pitch := sim.course_pitch()
+	view.dot_on(&"dial_pitch", Vector2(0.5, 0.0))
+	view.dot_on(&"dial_pitch", Vector2(0.5, 0.0))
+	assert_float(sim.course_pitch()).is_equal(pitch)
+
+
+func test_a_click_on_a_dial_from_the_arm_begins_its_drag() -> void:
+	var habitat := await _seated()
+	var view := _view(habitat)
+	view.pressing = func() -> bool: return true
+	var station := _station(habitat)
+	var index := _reading(station, &"dial_heading")
+	assert_int(index).is_greater_equal(0)
+	habitat.look_onto(station.reading_point(index))
+	view.hover(habitat._dot.under(), habitat._crew.view())
+
+	assert_bool(habitat.press_under_dot()).is_true()
+
+	assert_dict(view._dial_drag).is_not_empty()
+
+
+func test_scope_has_no_pitch_presets_and_pulse_and_quiet_ship_are_on_it() -> void:
+	var habitat := await _seated()
+	var view := _view(habitat)
+	_step(habitat)
+
+	for name: StringName in [&"dive", &"level", &"climb"]:
+		assert_object(view.detail().control(name)).is_null()
+	for binding in KeyMap.bindings_at(DiveSimulation.STATION_NAVIGATION):
+		for word in ["dive / level", "level / climb"]:
+			assert_str((binding.does as String).to_lower()).not_contains(word)
+	for name: StringName in [&"pulse", &"quiet_ship"]:
+		assert_bool(view.detail().control(name).is_visible_in_tree()).is_true()
+
+
 func test_under_the_drives_autopilot_the_dials_pend_and_navigation_s_exec_makes_them_live() -> void:
 	var habitat := await _seated()
 	var sim: DiveSimulation = habitat.simulation()
@@ -436,3 +549,74 @@ func test_the_sweep_s_close_up_shows_the_transducer_heat_it_adds() -> void:
 	_step(habitat)
 
 	assert_str("\n".join(view.detail().texts())).contains("TRANSDUCER")
+
+
+# --- The gaps the side-by-side showed (#226) ------------------------------------------
+
+## The angle between the cone's two edges as drawn, degrees.
+static func _cone_degrees(cone: BeamCone) -> float:
+	var drawn := cone.cone()
+	return rad_to_deg((drawn[1] - drawn[0]).angle_to(drawn[2] - drawn[0]))
+
+
+func test_beam_s_close_up_draws_the_cone_in_section_as_wide_as_the_beam_and_turned_with_its_aim() -> void:
+	var habitat := await _seated()
+	var sim: DiveSimulation = habitat.simulation()
+	var view := _view(habitat)
+	view._key_navigation_strip(NavigationStation.BEAM)
+	_step(habitat)
+	var cone := view.detail().cone()
+	assert_bool(cone.is_visible_in_tree()).is_true()
+
+	sim.set_beam_width(DiveSimulation.BEAM_WIDTHS[0])
+	var wide := _cone_degrees(cone)
+	sim.set_beam_width(DiveSimulation.BEAM_WIDTHS[-1])
+	var narrow := _cone_degrees(cone)
+	assert_float(wide).is_greater(narrow)
+	assert_float(narrow).is_equal_approx(2.0 * sim.beam_half_angle(), 0.5)
+
+	# Its axis as drawn follows the aim: aimed up, the cone's middle turns.
+	var ahead := cone.cone()
+	sim.set_beam_aim(0.0, 45.0)
+	var up := cone.cone()
+	var middle := func(drawn: PackedVector2Array) -> Vector2: return (drawn[1] + drawn[2]) * 0.5 - drawn[0]
+	assert_float(rad_to_deg(absf(middle.call(ahead).angle_to(middle.call(up))))).is_greater(10.0)
+
+
+func test_the_plan_draws_the_survey_s_crosses_only_zoomed_out_and_one_where_many_lie_on_one_spot() -> void:
+	var stacked := PackedVector2Array()
+	for i in 12:
+		stacked.append(Vector2(50.0, 50.0) + Vector2(0.3, 0.2) * i)
+	var spread := PackedVector2Array([Vector2(10.0, 10.0), Vector2(200.0, 10.0), Vector2(10.0, 200.0)])
+
+	assert_int(ScanDisplay.calm_crosses(stacked).size()).is_equal(1)
+	assert_int(ScanDisplay.calm_crosses(spread).size()).is_equal(spread.size())
+	# Near in, the plan draws none: the survey shows through its Boundaries' fills.
+	var near := ScanDisplay.plan_crosses(spread, ScanDisplay.ZOOM_STEPS_M[0]).size()
+	var wide := ScanDisplay.plan_crosses(spread, ScanDisplay.ZOOM_STEPS_M[-1]).size()
+	assert_int(near).is_less(wide)
+
+	var habitat := await _seated()
+	var display := _view(habitat).scan_view
+	assert_bool(display.pair_plan(0)).is_true()
+	assert_bool(display.pair_plan(1)).is_false()
+	display.framed = true
+	assert_bool(display.pair_plan(0)).is_false()
+	display.framed = false
+
+
+func test_the_section_draws_the_orders_depth_and_names_it() -> void:
+	var habitat := await _seated()
+	var sim: DiveSimulation = habitat.simulation()
+	var view := _view(habitat)
+	_step(habitat)
+	assert_bool(is_nan(sim.target_depth())).is_false()
+	var display := view.scan_view
+	var panes := display.pane_rects()
+	var frame := display._frame(1, panes[1].size)
+
+	# Deeper than the vessel, it lies lower down the section.
+	assert_float(display.orders_depth_y(frame.vessel, frame.vertical)).is_greater(frame.vessel.y)
+	var texts := (display.label_boxes().labels as Array).map(func(word: Array) -> String: return word[0])
+	assert_bool(texts.any(func(word: String) -> bool: return word.begins_with("ORDERS' DEPTH %d m" %
+			roundi(sim.target_depth())))).is_true()
