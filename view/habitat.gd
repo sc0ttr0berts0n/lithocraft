@@ -122,8 +122,6 @@ const SLIP_SHAKE_M := 0.006
 ## How far a Glide's jet shakes the crew's view at full thrust, metres: the
 ## hull carrying the jet's thrust, a steadier, harder shake than the slip's.
 const GLIDE_SHAKE_M := 0.009
-## How long a passing notice stays on screen, in seconds.
-const NOTICE_S := 8.0
 ## Hull creep as the Thermal screen shows it, percent of the hull a minute,
 ## per unit of hull_creep_rate() (a share of the hull a second).
 const PERCENT_PER_MIN := 100.0 * 60.0
@@ -203,18 +201,11 @@ var _arm := new_arm()
 var _in_use: Array[GimballedStation] = []
 ## The simulation's name for each Station in use (GimballedStation -> StringName).
 var _sim_names := {}
-## The centre notice: where the dive stands (a stranding, a death, the
-## breakdown of what a dive was paid) or a passing word.
-var _notice: Label
-## Seconds left showing a passing notice; 0 while the notice stays until
-## replaced, or none shows.
-var _notice_left := 0.0
+## The centre notice, and what it says as the dive's events come and as it
+## ends.
+var _notices := DiveNotices.new()
 ## Sparks, shake and groans while heat wears the hull.
 var _hull_feel := HullFeel.new()
-## The end of a dive: the lurch that settles to still, then the outcome
-## sentence over the breakdown, held in _outcome_lines until the view is still.
-var _outcome_screen := OutcomeScreen.new()
-var _outcome_lines: Array = []
 ## The crew's shake last frame, metres: what the end-of-dive lurch starts from.
 var _shake_m := 0.0
 ## The centre dot: marks what the crew is looking at while the mouse looks.
@@ -268,14 +259,15 @@ func _ready() -> void:
 	_place_ring()
 	# Under the notice, so a notice reads clear of it.
 	_build_dot()
-	_build_notice()
+	_notices.sim = _sim
+	_notices.build($Overlay, STATIONS[0][1])
 	# Over the notice: the developer opened it to use it.
 	_build_debug_menu()
-	_show_notice([
+	_notices.show([
 		"%s: %s" % [scenario.title, scenario.summary],
 		"%s the checklist: your orders and what to do next   %s controls" % [
 				KeyMap.label(&"toggle_checklist"), KeyMap.label(&"toggle_controls")],
-	], NOTICE_S)
+	], DiveNotices.NOTICE_S)
 	_crew.bore_radius = BORE_RADIUS
 	_crew.outer_radius = OUTER_RADIUS
 	_crew.length = LENGTH
@@ -333,6 +325,11 @@ func end_windows() -> Array[EndWindow]:
 ## The room's lights (HabitatLights), dimming to blue as Quiet Ship sheds them.
 func room_lights() -> HabitatLights:
 	return _room_lights
+
+
+## The centre notice and what it says (DiveNotices).
+func notices() -> DiveNotices:
+	return _notices
 
 
 ## Where the Bore Station hangs now (Habitat frame): the side of the Column
@@ -612,7 +609,7 @@ func _key_cockpit_roll(index: int) -> void:
 	if _sim.steers_straight_up_or_down() and not _sim.gliding():
 		_sim.nudge_heading(_minus_plus(index))
 		return
-	_show_notice([
+	_notices.show([
 		"The Lithocraft rolls only steering straight up or down, where %s turns the lean" % KeyMap.label(&"cockpit_roll"),
 	], ROLL_NOTICE_S)
 
@@ -639,7 +636,7 @@ func _key_acknowledge_calls(_index: int) -> void:
 ## Back to the start menu once the dive is over and its end has settled into
 ## its outcome.
 func _key_new_dive(_index: int) -> void:
-	if not (_sim.surfaced() or _sim.dead()) or _outcome_screen.settling():
+	if not (_sim.surfaced() or _sim.dead()) or _notices.settling():
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file(START_MENU)
@@ -1005,15 +1002,15 @@ func _physics_process(delta: float) -> void:
 	_column_strip.stepped()
 	for event in _sim.take_events():
 		match event.type:
-			&"stranded": _on_stranded(event)
-			&"hull_failed": _on_hull_failed(event)
-			&"relight_result": _on_relight_result(event)
-			&"paid": _on_paid(event)
+			&"stranded": _notices.stranded(event)
+			&"hull_failed": _notices.hull_failed(event, _shake_m)
+			&"relight_result": _notices.relight_result(event)
+			&"paid": _notices.paid(event, _shake_m)
 			&"self_destruct_started": _on_self_destruct_started(event)
-			&"self_destruct_cancelled": _on_self_destruct_cancelled(event)
+			&"self_destruct_cancelled": _notices.self_destruct_cancelled(event)
 			&"autopilot_off": _on_autopilot_off(event)
 			&"power_stepped": _power_steps.play_step(event)
-	_fade_notice(delta)
+	_notices.fade(delta)
 	_show_calls()
 	_place_ring()
 	var felt := _sim.felt_acceleration()
@@ -1044,10 +1041,7 @@ func _physics_process(delta: float) -> void:
 	for window in _end_windows:
 		window.step()
 	if _sim.surfaced() or _sim.dead():
-		_shake_m = _outcome_screen.step(delta)
-		if _outcome_screen.still() and not _outcome_lines.is_empty():
-			_show_notice(_outcome_lines, 0.0)
-			_outcome_lines = []
+		_shake_m = _notices.ending_shake(delta)
 	else:
 		_shake_m = _sim.shudder() * SHUDDER_SHAKE_M + _sim.slip() * SLIP_SHAKE_M \
 				+ _hull_feel.shake_metres() + _sim.glide_thrust() * GLIDE_SHAKE_M
@@ -1367,156 +1361,11 @@ func _relight_line() -> String:
 	return odds + "  %s relight" % KeyMap.label(&"relight")
 
 
-## The plasma is lost and the tunnel sealed: stranded, on the emergency
-## store, a rescue on its way. Tell the crew where, the race between the
-## rescue and the stranding clock, what is aboard, and what the store can buy:
-## a relight at the Reactor, cooling at Thermal, or the link sending the
-## survey up as insurance.
-func _on_stranded(event: Dictionary) -> void:
-	_show_notice([
-		"STRANDED  at %.0f m" % event.depth,
-		"The plasma is lost and the tunnel behind is sealed: on the emergency store.",
-		"Rescue in %s.  Hull lasts %s as the rock's heat soaks in." % [
-			_duration(event.rescue_time), _duration(event.clock)],
-		"Survey aboard: %d stretches, worth %.0f: home with the rescue, lost if the hull fails" % [
-			event.aboard_stretches, event.aboard],
-		"",
-		"%s at the Reactor: relight the Head (chance %d%%, costs %d%% of the store)" % [
-			KeyMap.label(&"relight"), roundi(_sim.relight_chance() * 100.0),
-			roundi(_sim.relight_store_share() * 100.0)],
-		"%s at Thermal: run the pumps on the store to cool the hull" % KeyMap.label(&"heat_split", 1),
-		"%s at Comms: stop or start the link, which runs on the store" % KeyMap.label(&"link"),
-		_stranded_self_destruct_line(),
-		"%s wait faster" % KeyMap.label(&"time_faster"),
-	], 0.0)
-
-
-## The STRANDED notice's word on self-destruct: one running carries on as
-## the store dumped into the hull, else how to give up that way.
-func _stranded_self_destruct_line() -> String:
-	if _sim.self_destructing():
-		return "SELF-DESTRUCT runs on: the store is dumping into the hull.  %s at Thermal to cancel" % (
-				KeyMap.label(&"self_destruct"))
-	return "Hold %s at Thermal %.0f s: self-destruct, dumping the store into the hull" % [
-			KeyMap.label(&"self_destruct"), _sim.self_destruct_hold_length()]
-
-
-## A relight's outcome: lit, the dive goes on; failed or refused, the crew
-## are still stranded, with what is left in the store.
-func _on_relight_result(event: Dictionary) -> void:
-	var left := roundi(event.store / _sim.emergency_store_capacity() * 100.0)
-	match event.outcome:
-		&"lit":
-			_show_notice(["RELIT  The Head's plasma holds again",
-					"Store left %d%%. Power up at the Drive %s." % [left, KeyMap.label(&"power_step", 0)]], NOTICE_S)
-		&"failed":
-			_show_notice(["RELIGHT FAILED  the pulse is spent", "Store left %d%%" % left,
-					"%s try again, or wait for the rescue" % KeyMap.label(&"relight")], 0.0)
-		&"refused":
-			_show_notice(["RELIGHT REFUSED  the store cannot pay the pulse",
-					"Store left %d%%" % left, "Wait for the rescue"], 0.0)
-
-
-## The hull failed and the crew died: the dive is over. Under the outcome
-## sentence, the breakdown: the unsold survey lost, what was paid and kept,
-## and the rebuy (shown, not charged while there is no balance to take it
-## from).
-func _on_hull_failed(event: Dictionary) -> void:
-	_end_dive([
-		"Unsold survey lost: %d stretches, worth %.0f" % [event.lost_stretches, event.lost],
-		"Paid for this dive: %.0f   Paid in all: %.0f" % [event.amount, event.total_paid],
-		"Rebuy: %.0f  (charged %.0f: no balance yet)" % [event.rebuy, event.rebuy_charged],
-		"",
-		"%s back to the start menu" % KeyMap.label(&"new_dive"),
-	])
-
-
-## The dive has ended: the view lurches from its shake now and settles to
-## still, then shows the outcome sentence (DiveSimulation.outcome()) above
-## the `breakdown`. Whatever notice was up goes as the lurch begins.
-func _end_dive(breakdown: Array) -> void:
-	_outcome_lines = [OutcomeScreen.sentence(_sim.outcome()), ""] + breakdown
-	_outcome_screen.start(_shake_m)
-	_notice.visible = false
-	_notice_left = 0.0
-
-
-## Self-destruct has started: under way the Stations are taken off the crew
-## and every bit of heat goes outward; stranded, the store goes into the hull.
-## Either way a cancel puts the crew's settings back.
+## Self-destruct has started: the hold that armed it is done, and the notice
+## says what it does.
 func _on_self_destruct_started(event: Dictionary) -> void:
 	_holding_self_destruct = false
-	_show_notice([
-		"SELF-DESTRUCT",
-		"The emergency store is dumping into the hull as heat." if event.stranded
-			else "Reactor to full, all heat outward. The Stations are off the crew.",
-		"%s at Thermal to cancel and put your settings back.  %s wait faster" % [
-			KeyMap.label(&"self_destruct"), KeyMap.label(&"time_faster")],
-	], NOTICE_S)
-
-
-## Self-destruct cancelled: the Stations are the crew's again, set as they
-## were just before it started; only the wear done (and the store spent) stay.
-func _on_self_destruct_cancelled(event: Dictionary) -> void:
-	_show_notice([
-		"SELF-DESTRUCT CANCELLED",
-		"The Stations are yours again, set as before it began. Pumps on store %d%%." % roundi(
-				_sim.heat_split() * 100.0) if event.stranded
-			else "The Stations are yours again, set as before it began: Drive %d%%, heat %d%% to the Column." % [
-				roundi(_sim.power() * 100.0), roundi(_sim.heat_split() * 100.0)],
-		"The store it spent stays spent, and the wear it did stays." if event.stranded
-			else "The wear it did stays.",
-	], NOTICE_S)
-
-
-## However the Lithocraft reached the surface (surfaced, rescued, or brought
-## home through the open tunnel) and the survey sold: under the outcome
-## sentence, what this dive was paid and why, the repairs to its hull and Head
-## and any rescue taken out, until the crew starts another dive.
-func _on_paid(event: Dictionary) -> void:
-	var lines := ["The survey is sold."]
-	lines.append_array([
-		"Paid for this dive: %.0f" % event.amount,
-		"  up the link under way %.0f, carried home %.0f" % [event.by_link, event.carried_home],
-		"  hull repair -%.0f, Head repair -%.0f" % [event.hull_repair, event.head_repair],
-	])
-	if event.rescue > 0.0:
-		lines.append("  rescue -%.0f" % event.rescue)
-	if event.covered > 0.0:
-		lines.append("  the rest, %.0f beyond what the dive earned, is on us" % event.covered)
-	lines.append("Column recorded %.0f m in %d stretches, quality %d%%" % [
-			event.metres, event.stretches, roundi(event.mean_quality * 100.0)])
-	if event.lost_to_quality >= 0.5:
-		lines.append("  heat and shuttering cost %.0f of pristine records" % event.lost_to_quality)
-	if event.features > 0:
-		lines.append("Features recorded: %d, worth %.0f" % [event.features, event.feature_worth])
-	if not event.targets.is_empty():
-		lines.append("Targets identified: %s, worth %.0f" % [", ".join(event.targets.map(
-				func(label: StringName) -> String: return String(label))), event.target_worth])
-	var by_medium: Dictionary = event.by_medium
-	var media := PackedStringArray()
-	for medium in by_medium:
-		media.append("%s %.0f" % [String(medium).capitalize(), by_medium[medium]])
-	lines.append("By rock: " + "  ".join(media))
-	lines.append("Paid in all: %.0f" % event.total_paid)
-	lines.append("")
-	lines.append("%s back to the start menu" % KeyMap.label(&"new_dive"))
-	_end_dive(lines)
-
-
-## Shows the centre notice; for `seconds` if above 0, else until replaced.
-func _show_notice(lines: Array, seconds: float) -> void:
-	_notice.text = "\n".join(lines)
-	_notice.visible = true
-	_notice_left = seconds
-
-
-func _fade_notice(delta: float) -> void:
-	if _notice_left <= 0.0:
-		return
-	_notice_left -= delta
-	if _notice_left <= 0.0:
-		_notice.visible = false
+	_notices.self_destruct_started(event)
 
 
 ## The F1 controls in the lower left, hidden until asked for (story 52),
@@ -1579,26 +1428,6 @@ func _build_dot() -> void:
 	$Overlay.add_child(_dot)
 
 
-## A plain notice in the middle of the screen, hidden until needed.
-func _build_notice() -> void:
-	_notice = Label.new()
-	_notice.set_anchors_preset(Control.PRESET_CENTER)
-	_notice.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_notice.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_notice.add_theme_font_size_override(&"font_size", 26)
-	_notice.add_theme_color_override(&"font_color", Color("ffd0b0"))
-	var backing := StyleBoxFlat.new()
-	backing.bg_color = Color(0.08, 0.02, 0.0, 0.85)
-	backing.border_color = STATIONS[0][1]
-	backing.set_border_width_all(2)
-	backing.set_content_margin_all(24)
-	_notice.add_theme_stylebox_override(&"normal", backing)
-	_notice.visible = false
-	$Overlay.add_child(_notice)
-
-
 ## A bar of tenths: '#' power drawn, '-' asked for but not given, '.' unused.
 static func _bar(requested: float, drawn: float) -> String:
 	var got := roundi(drawn * 10.0)
@@ -1647,7 +1476,7 @@ static func comms_reading(sim: DiveSimulation) -> Array:
 		lines.append(["Link SOUND through the rock: a trickle", StationTheme.CAUTION])
 	lines.append_array(TunnelPanel.seal_warning(sim))
 	if sim.stranded():
-		lines.append(["Rescue cutting down: here in %s" % _duration(sim.rescue_time()), StationTheme.NOW])
+		lines.append(["Rescue cutting down: here in %s" % DiveNotices.duration(sim.rescue_time()), StationTheme.NOW])
 	var messages := sim.surface_messages()
 	var shown := messages.slice(maxi(0, messages.size() - COMMS_MESSAGES_SHOWN))
 	for i in shown.size():
@@ -1798,22 +1627,12 @@ func _self_destruct_line() -> Array:
 func _race_line() -> Array:
 	var clock := _sim.stranding_clock()
 	var rescue := _sim.rescue_time()
-	var line := "Hull lasts %s | Rescue %s" % [_duration(clock), _duration(rescue)]
+	var line := "Hull lasts %s | Rescue %s" % [DiveNotices.duration(clock), DiveNotices.duration(rescue)]
 	if not _sim.stranded():
 		return ["If stranded: " + line, StationTheme.NOW]
 	if rescue < clock:
 		return [line + "  RESCUE FIRST", StationTheme.NOW]
 	return [line + "  CLOCK FIRST", StationTheme.WARNING]
-
-
-## Seconds as h:mm:ss or m:ss; for ever as "holds".
-static func _duration(seconds: float) -> String:
-	if is_inf(seconds):
-		return "holds"
-	var s := roundi(seconds)
-	if s >= 3600:
-		return "%d:%02d:%02d" % [s / 3600, (s / 60) % 60, s % 60]
-	return "%d:%02d" % [s / 60, s % 60]
 
 
 func _build_room() -> void:

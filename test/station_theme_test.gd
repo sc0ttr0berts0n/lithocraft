@@ -20,6 +20,7 @@ const NOT_ON_A_SCREEN: Array[String] = [
 	"aft_window.gd", "aft_look.gd",  # the Tail seen through the aft window: the bead and the jet (#182)
 	"start_menu.gd", "outcome_screen.gd", "controls_panel.gd",
 	"debug_panel.gd", "dive_view.gd", "key_prompt.gd", "key_map.gd",
+	"dive_notices.gd",  # the centre notice, screen-space text over the crew's view
 ]
 
 
