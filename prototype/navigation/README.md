@@ -9,7 +9,7 @@ Open `prototype/navigation/index.html` in a browser (double-click it). Right cli
 One 16:9 screen, 1600 by 900. The scope is the Station: the plan, north up, with the section beside it, sliced along the Course's heading. The section is as tall as the space allows, 660 by 640. Controls are docked round the scope's edges:
 
 - **Top**: SPEED, DEPTH, NEXT BOUNDARY (metres and time, amber under 30 s, red under 5 s, "—" until Listening or an echo has found it), NEXT PULSE (metres and time), GLIDE ENDS. Lamps for AUTOPILOT, QUIET SHIP and GLIDE.
-- **Left**: the Beam (one three-position width control, WID / MID / NAR with the lit pip current, a click stepping it; AHEAD, PULSE, EVERY 15 m, the transducer's heat), the Sweep, QUIET SHIP, the Glide plot (its length, with no EXEC).
+- **Left**: the Beam (one three-position width control, WID / MID / NAR with the lit pip current, a click or B cycling it; AHEAD, PULSE, EVERY 15 m, the transducer's heat), the Sweep, QUIET SHIP, the Glide plot (its length, with no EXEC).
 - **Under the section**: compact HEADING and PITCH dials (wheel, drag, Shift for the coarse step), COURSE TO TARGET, and EXEC (lit only while a Course is pending under the Drive's autopilot).
 - **Bottom**: zoom (100 m, 250 m, 500 m, 2 km, 10 km; C out, Shift+C in), ARC / ROSE, 3D VIEW, and the Target (‹ › and Y, its range and how far it is off the nose).
 
@@ -19,7 +19,7 @@ Checked against `view/key_map.gd` on `origin/dev`.
 
 | Key | Does | Note |
 |---|---|---|
-| B / N | Beam wider / narrower | today's `beam_width`, printed on the width control |
+| B | Beam width: WID → MID → NAR → WID, as a click does | one key of today's `beam_width` pair (B / N); N is freed |
 | P | PULSE | as today |
 | R | AHEAD: the Beam's aim dead ahead along the path | today's `beam_aim_ahead` |
 | V | SWEEP | today's `sweep`; S is walk (ANYWHERE) |
