@@ -46,7 +46,7 @@ const STATIONS := [
 	["Reactor", Color("ff7a45"), DiveSimulation.STATION_REACTOR, 220.0, 1, preload("res://view/reactor_station.gd")],
 	["Drive", Color("ffd24a"), DiveSimulation.STATION_DRIVE, 294.0, 2, preload("res://view/drive_station.gd")],
 	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1, preload("res://view/navigation_station.gd")],
-	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3, null],
+	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3, preload("res://view/thermal_station.gd")],
 	["", Color.GRAY, &"", 0.0, 0, null],
 	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2, null],
 	["Comms", Color("b48cff"), DiveSimulation.STATION_COMMS, 440.0, 3, null],
@@ -91,8 +91,6 @@ const HABITAT_BEHIND_HEAD_M := 3.0
 ## Resolution of the Column's surface texture. LENGTH times this should be a
 ## whole number of pixels so the texture spans the Bore exactly.
 const COLUMN_PIXELS_PER_METRE := 125.0
-## How much one press moves the heat split at the Thermal Station.
-const HEAT_SPLIT_STEP := 0.1
 ## How close the crew must be to a Station's pivot to work it, in metres.
 const STATION_REACH := 2.0
 ## The actions a held key repeats, at the keyboard's own repeat rate (#173,
@@ -109,9 +107,6 @@ const SLIP_SHAKE_M := 0.006
 ## How far a Glide's jet shakes the crew's view at full thrust, metres: the
 ## hull carrying the jet's thrust, a steadier, harder shake than the slip's.
 const GLIDE_SHAKE_M := 0.009
-## Hull creep as the Thermal screen shows it, percent of the hull a minute,
-## per unit of hull_creep_rate() (a share of the hull a second).
-const PERCENT_PER_MIN := 100.0 * 60.0
 ## Upload priorities in the order Comms' U key cycles them.
 const UPLOAD_PRIORITIES: Array[StringName] = [
 	DiveSimulation.UPLOAD_OLDEST_FIRST,
@@ -166,11 +161,7 @@ var _front_window := FrontWindow.new()
 ## and the spiral bead it is laid as, or a Glide's jet.
 var _aft_window := AftWindow.new()
 var _end_windows: Array[EndWindow] = []
-var _thermal: GimballedStation
-## Thermal Station setting: share of heat sent into the Column.
-var _heat_split := 0.0
-## True while the crew holds K at Thermal to arm self-destruct.
-var _holding_self_destruct := false
+var _thermal: ThermalStation
 var _navigation: NavigationStation
 var _cockpit := Cockpit.new()
 var _crew := CrewMember.new()
@@ -213,7 +204,6 @@ func _ready() -> void:
 	_sim = scenario.start()
 	# The Scenario set the Stations up (a drill may start under way): the
 	# Habitat's copies of their settings follow the simulation's.
-	_heat_split = _sim.heat_split()
 	_dive_view.attach(_sim)
 	# Nothing is drawn over the crew's view (story 52): the overlay is a
 	# developer's debug view, the controls a menu.
@@ -703,16 +693,7 @@ func _key_link(_index: int) -> void:
 	_sim.set_uploading(not _sim.uploading())
 
 
-## Thermal: heat outward (C) / into the Column (V).
-func _key_heat_split(index: int) -> void:
-	_split_heat(_heat_split + _minus_plus(index) * HEAT_SPLIT_STEP)
-
-
 ## E at each Station: its autopilot's switch, on / off.
-func _key_autopilot_thermal(_index: int) -> void:
-	_switch_autopilot(DiveSimulation.STATION_THERMAL)
-
-
 func _key_autopilot_bore(_index: int) -> void:
 	_switch_autopilot(DiveSimulation.STATION_BORE)
 
@@ -732,15 +713,6 @@ func _on_autopilot_off(event: Dictionary) -> void:
 			station.autopilot_off()
 
 
-## Thermal: pressed, starts holding to arm self-destruct (released, the hold
-## stops: see _physics_process); pressed while it runs, cancels it.
-func _key_self_destruct(_index: int) -> void:
-	if _sim.self_destructing():
-		_sim.cancel_self_destruct()
-	else:
-		_holding_self_destruct = true
-
-
 func _physics_process(delta: float) -> void:
 	# The simulation knows which Stations a crew member is at (for commands
 	# that need the crew there); each autopilot's switch alone decides
@@ -749,8 +721,7 @@ func _physics_process(delta: float) -> void:
 		_sim.set_attended(_sim_names[station], _at(station))
 	# Where along the Column the crew are, for observing what they locked on to.
 	_sim.set_crew_behind_head(behind_head_at(_crew.eye().origin.z))
-	_holding_self_destruct = _holding_self_destruct and KeyMap.held(&"self_destruct")[0]
-	_sim.hold_self_destruct(_holding_self_destruct and _at(_thermal))
+	_thermal.hold(_at(_thermal.station))
 	_sim.advance(delta)
 	# The Column in the Bore moves smoothly between steps only while the game
 	# runs its own; stepped by hand (a tool, a test) it shows the step's own.
@@ -802,13 +773,12 @@ func _physics_process(delta: float) -> void:
 		_shake_m = _sim.shudder() * SHUDDER_SHAKE_M + _sim.slip() * SLIP_SHAKE_M \
 				+ _hull_feel.shake_metres() + _sim.glide_thrust() * GLIDE_SHAKE_M
 	_crew.shake(_shake_m)
-	_thermal.set_supplied(_sim.thermal_supplied())
 	_reactor.show(_at(_reactor.station))
 	_drive.show(_at(_drive.station))
 	_bore_station.show_lines(_bore_reading())
 	_comms.show_lines(comms_reading(_sim))
 	_place_feature_ring()
-	_show_thermal()
+	_thermal.show(_at(_thermal.station))
 	_navigation.show(_at(_navigation.station))
 
 
@@ -876,10 +846,8 @@ func _at(station: GimballedStation) -> bool:
 ## Each Station calls with its own tone and light as urgently as the
 ## simulation says, and every screen's header strip shows its autopilot and
 ## its Caution lamps (CautionLamps), its footer the time rate and, while any
-## call sounds, the master acknowledge's key. Thermal's autopilot may have
-## moved the heat split, so the Habitat's copy follows it.
+## call sounds, the master acknowledge's key.
 func _show_calls() -> void:
-	_heat_split = _sim.heat_split()
 	var rate := _sim.time_rate()
 	var footer := "Time x%d  %s faster %s normal" % [roundi(rate), KeyMap.label(&"time_faster"),
 			KeyMap.label(&"time_normal")] if rate > 1.0 \
@@ -896,18 +864,10 @@ func _show_calls() -> void:
 		station.show_lamps(CautionLamps.of(_sim, _sim_names[station]))
 
 
-## A Station's power as a status line: set against actual, as shares of the
-## Reactor's full output (PowerLine); a caution while starved.
-func _power_line(requested: float, drawn: float) -> Array:
-	var full := _sim.reactor_full_output()
-	return [PowerLine.text(requested, drawn, full),
-			StationTheme.CAUTION if PowerLine.starved(requested, drawn, full) else StationTheme.NOW]
-
-
 ## Self-destruct has started: the hold that armed it is done, and the notice
 ## says what it does.
 func _on_self_destruct_started(event: Dictionary) -> void:
-	_holding_self_destruct = false
+	_thermal.self_destruct_started()
 	_notices.self_destruct_started(event)
 
 
@@ -969,13 +929,6 @@ func _build_dot() -> void:
 	_dot.add_theme_stylebox_override(&"panel", round)
 	_dot.visible = false
 	$Overlay.add_child(_dot)
-
-
-## A bar of tenths: '#' power drawn, '-' asked for but not given, '.' unused.
-static func _bar(requested: float, drawn: float) -> String:
-	var got := roundi(drawn * 10.0)
-	var asked := maxi(got, roundi(requested * 10.0))
-	return "[%s%s%s]" % ["#".repeat(got), "-".repeat(asked - got), ".".repeat(maxi(0, 10 - asked))]
 
 
 ## Comms: which waiting survey data goes up the link first, cycling
@@ -1090,92 +1043,6 @@ func _place_feature_ring() -> void:
 		(_feature_ring.material_override as StandardMaterial3D).albedo_color = (
 				FeatureLook.RECORDED_COLOUR if feature.is_recorded() else FeatureLook.OBSERVING_COLOUR)
 		_feature_ring.visible = true
-
-
-## The heat split, worked at the Thermal Station.
-func _split_heat(to_column: float) -> void:
-	_heat_split = clampf(snappedf(to_column, HEAT_SPLIT_STEP), 0.0, 1.0)
-	_sim.set_heat_split(_heat_split)
-
-
-## The Thermal Station's instrument: the hull's temperature on a gauge
-## against what the hull bears, and the heat split drawn as a split.
-func _thermal_instrument() -> Control:
-	var gauge := ThermalGauge.new()
-	gauge.sim = _sim
-	return gauge
-
-
-## The Thermal Station's status lines, under its gauge (which shows the
-## hull's temperature and where the heat is going): its power, and the
-## hull's integrity and how fast it is creeping. It calls with its light
-## while the simulation warns of heat damage.
-func _show_thermal() -> void:
-	var warning := _sim.heat_warning()
-	var creeping := _sim.hull_creep_rate() > 0.0
-	var lines := [
-		_power_line(_sim.thermal_request(), _sim.thermal_draw()),
-	]
-	if _sim.gliding():
-		lines.append(["GLIDE: the jet carries the heat away, no Column", StationTheme.LEGEND])
-	lines.append_array([
-		["Integrity %.1f%%  creep %.2f%%/min" % [
-			_sim.hull_integrity() * 100.0, _sim.hull_creep_rate() * PERCENT_PER_MIN],
-			StationTheme.WARNING if creeping else StationTheme.NOW],
-	])
-	if _sim.stranded():
-		lines.append(["Pumps on store %d%%" % roundi(_heat_split * 100.0), StationTheme.SELECTED])
-	if _sim.stranded() or _sim.tunnel_sealed():
-		lines.append(_race_line())
-	var self_destruct := _self_destruct_line()
-	if not self_destruct.is_empty():
-		lines.append(self_destruct)
-	if _sim.dead():
-		lines.append(["%s" % _death_headline(), StationTheme.WARNING])
-	elif creeping:
-		lines.append(["HULL CREEPING  over %.0f K" % (
-			_sim.vessel_temperature() - _sim.hull_damage_temperature()), StationTheme.WARNING])
-	elif warning:
-		lines.append(["HEAT WARNING", StationTheme.CAUTION])
-	_thermal.show_lines(lines)
-
-
-## How the crew died, as the notice heads it: by self-destruct or the heat.
-func _death_headline() -> String:
-	return "SELF-DESTRUCT" if _sim.cause_of_death() == &"self_destruct" else "HULL FAILED"
-
-
-## Self-destruct at Thermal: the hold filling while K is held, the running
-## self-destruct and how to cancel it, how to arm it, or why it cannot be
-## (stranded with the store empty: nothing to dump). Empty once the dive is
-## over.
-func _self_destruct_line() -> Array:
-	if _sim.self_destructing():
-		return ["SELF-DESTRUCT  %s cancel" % KeyMap.label(&"self_destruct"), StationTheme.WARNING]
-	if _sim.surfaced() or _sim.dead():
-		return []
-	if not _sim.can_self_destruct():
-		return ["Self-destruct: store empty, nothing to dump into the hull", StationTheme.LEGEND]
-	var held := _sim.self_destruct_hold()
-	if held > 0.0:
-		return ["ARMING SELF-DESTRUCT %s  keep holding %s" % [_bar(1.0, held),
-				KeyMap.label(&"self_destruct")], StationTheme.WARNING]
-	return ["Self-destruct: hold %s %.0f s" % [KeyMap.label(&"self_destruct"),
-			_sim.self_destruct_hold_length()], StationTheme.LEGEND]
-
-
-## The stranding clock beside the rescue time, live: while stranded the race
-## itself (a warning when the hull would fail first); sealed in but under
-## way, what it would be if the plasma went now.
-func _race_line() -> Array:
-	var clock := _sim.stranding_clock()
-	var rescue := _sim.rescue_time()
-	var line := "Hull lasts %s | Rescue %s" % [DiveNotices.duration(clock), DiveNotices.duration(rescue)]
-	if not _sim.stranded():
-		return ["If stranded: " + line, StationTheme.NOW]
-	if rescue < clock:
-		return [line + "  RESCUE FIRST", StationTheme.NOW]
-	return [line + "  CLOCK FIRST", StationTheme.WARNING]
 
 
 func _build_room() -> void:
@@ -1360,9 +1227,8 @@ func _build_stations() -> void:
 		elif station.station_name == "Comms":
 			_comms = station
 			_comms.screen().set_instrument(_comms_instrument())
-		elif station.station_name == "Thermal":
-			_thermal = station
-			_thermal.screen().set_instrument(_thermal_instrument())
+		elif view is ThermalStation:
+			_thermal = view
 		elif view is NavigationStation:
 			_navigation = view
 
