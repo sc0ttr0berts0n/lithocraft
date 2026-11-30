@@ -1481,7 +1481,7 @@ const BORE = {
   why: { g: () => canCore(), delete: () => `CORE ${W.bore.csel + 1} IS EMPTY` },
   mkey: () => W.bore.mode,
 };
-const CORE_PH = { cut: "CROSS-CUTTING THE COLUMN AT THE HEAD", blow: "GAS BLOWS THE COLUMN DOWN THE BORE · THE BLADE CUTS A AND B AS THEY PASS", drop: "THE CORE SAMPLE DROPS INTO ITS CHAMBER", clear: "BLOWING THE REST OUT PAST THE TAIL" };
+const CORE_PH = { cut: "CROSS-CUTTING THE COLUMN AT THE HEAD", blow: "GAS BLOWS THE COLUMN DOWN THE BORE · THE BLADE CUTS A AND B AS THEY PASS", bladeA: "THE BLADE CUTS AT A", bladeB: "THE BLADE CUTS AT B", drop: "THE CORE SAMPLE DROPS INTO ITS CHAMBER", clear: "BLOWING THE REST OUT PAST THE TAIL" };
 function boreLine(){ const B = W.bore, c = B.core;
   if (c.phase === "cut") return `<span class="c">CROSS-CUT AT THE HEAD</span>`;
   if (c.phase === "bladeA" || c.phase === "bladeB") return `<span class="c">BLADE CUTTING AT ${c.phase === "bladeA" ? "A" : "B"}</span>`;
