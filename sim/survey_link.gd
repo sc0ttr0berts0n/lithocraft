@@ -25,6 +25,9 @@ extends RefCounted
 const OLDEST_FIRST := &"oldest_first"
 const NEWEST_FIRST := &"newest_first"
 const MOST_VALUABLE_FIRST := &"most_valuable_first"
+## The crew's own order, set by moving records in the queue (move()): the
+## queue as it stood, each new record joining at its foot.
+const CREW_ORDER := &"crew_order"
 
 ## What the link draws while sending, in the units of set_power(). Counted
 ## only once the plasma is lost, when it runs on the emergency store. Real
@@ -78,11 +81,55 @@ func keep(stretch: SurveyStretch) -> void:
 
 
 static func is_priority(priority: StringName) -> bool:
-	return priority in [OLDEST_FIRST, NEWEST_FIRST, MOST_VALUABLE_FIRST]
+	return priority in [OLDEST_FIRST, NEWEST_FIRST, MOST_VALUABLE_FIRST, CREW_ORDER]
 
 
+## Which waiting record goes up first. CREW_ORDER keeps the queue as it
+## stands now.
 func set_priority(priority: StringName) -> void:
+	if priority == CREW_ORDER:
+		_waiting = queue()
 	_priority = priority
+	_sending = null
+
+
+## The records aboard in the order the link sends them, the one going up
+## first: by the priority in force, or as the crew ordered them. A copy.
+func queue() -> Array[SurveyStretch]:
+	var order := _waiting.duplicate()
+	match _priority:
+		NEWEST_FIRST:
+			order.reverse()
+		MOST_VALUABLE_FIRST:
+			# Stable, so equal worth keeps the oldest first, as _next_to_send().
+			var values := {}
+			for stretch in order:
+				values[stretch] = stretch.value()
+			var ranked: Array[SurveyStretch] = []
+			for stretch in order:
+				var at := ranked.size()
+				for i in ranked.size():
+					if values[stretch] > values[ranked[i]]:
+						at = i
+						break
+				ranked.insert(at, stretch)
+			order = ranked
+	return order
+
+
+## Moves the record at place `from` in the queue() to place `to` (each
+## clamped into the queue), and the queue becomes the crew's order
+## (CREW_ORDER). The one in flight is set aside keeping its progress, as a
+## priority change does. Nothing with nothing aboard, or a record put back
+## where it was.
+func move(from: int, to: int) -> void:
+	var last := _waiting.size() - 1
+	if last < 0 or clampi(from, 0, last) == clampi(to, 0, last):
+		return
+	_waiting = queue()
+	_priority = CREW_ORDER
+	var record: SurveyStretch = _waiting.pop_at(clampi(from, 0, last))
+	_waiting.insert(clampi(to, 0, last), record)
 	_sending = null
 
 

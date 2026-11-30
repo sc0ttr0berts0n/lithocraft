@@ -54,6 +54,7 @@ const PACED_AT := {
 	"SurveyPanel": DiveSimulation.STATION_BORE,
 	"TunnelPanel": DiveSimulation.STATION_COMMS,
 	"ThermalStrips": DiveSimulation.STATION_THERMAL,
+	"CommsStrips": DiveSimulation.STATION_COMMS,
 	"PlasmaDisplay": DiveSimulation.STATION_REACTOR,
 	"FlightDisplay": DiveSimulation.STATION_DRIVE,
 }

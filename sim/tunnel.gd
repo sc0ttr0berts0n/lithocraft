@@ -138,6 +138,16 @@ func seal_call(distance: float, vessel_length: float) -> float:
 	return share
 
 
+## Metres the vessel has still to go before its Tail leaves the tunnel in the
+## dense rock the Head has entered and seals it, with the Head at `distance`
+## and the Tail `vessel_length` behind; NAN while no seal is coming (the dense
+## rock not yet reached, or already sealed). O(1).
+func seal_in(distance: float, vessel_length: float) -> float:
+	if _sealed or is_nan(_seal_coming_at):
+		return NAN
+	return maxf(_seal_coming_at + vessel_length - distance, 0.0)
+
+
 ## Adds the tunnel from `from` to `to` behind the Tail, with this wall,
 ## lengthening the newest piece when it has the same wall. A rough piece adds
 ## its metres, and one that follows another wall (or none) begins a new rough

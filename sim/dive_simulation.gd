@@ -49,6 +49,8 @@ const _PATH_SAMPLE_M := 0.5
 const UPLOAD_OLDEST_FIRST := SurveyLink.OLDEST_FIRST
 const UPLOAD_NEWEST_FIRST := SurveyLink.NEWEST_FIRST
 const UPLOAD_MOST_VALUABLE_FIRST := SurveyLink.MOST_VALUABLE_FIRST
+## The crew's own order, set by move_in_queue(): new records join its foot.
+const UPLOAD_CREW_ORDER := SurveyLink.CREW_ORDER
 
 ## The walls of the tunnel behind (tunnel_walls()): lined with glass by the
 ## Crawl in porous rock, left lumpy and rough by a Glide in porous rock, or
@@ -576,6 +578,16 @@ func set_upload_priority(priority: StringName) -> void:
 	if SurveyLink.is_priority(priority):
 		_disengage_on_command(STATION_COMMS)
 		_link.set_priority(priority)
+
+
+## Comms: moves the record at place `from` in upload_queue() to place `to`
+## (#198, dragged in Comms' QUEUE), so the queue becomes the crew's order
+## (UPLOAD_CREW_ORDER). A transmission set aside keeps what it has sent, as
+## a priority change does. Nothing with nothing aboard, or a record put
+## back where it was.
+func move_in_queue(from: int, to: int) -> void:
+	_disengage_on_command(STATION_COMMS)
+	_link.move(from, to)
 
 
 ## Comms: whether the link sends the survey aboard up to the surface.
@@ -3440,6 +3452,20 @@ func checklist_phase() -> int:
 ## or {} when none is left.
 func next_step() -> Dictionary:
 	return _checklist.next_step()
+
+
+## The survey records aboard in the order the link sends them, the
+## transmission() first: by upload_priority(), or the crew's order
+## (move_in_queue()). A copy; a few records, sorted per call.
+func upload_queue() -> Array[SurveyStretch]:
+	return _link.queue()
+
+
+## Metres the vessel has still to go before the Tail seals the tunnel behind
+## in the dense rock the Head has entered (the light up it lost, the link
+## dropping to sound); NAN while no seal is coming. O(1).
+func metres_to_seal() -> float:
+	return _tunnel.seal_in(_distance, VESSEL_LENGTH_M)
 
 
 ## Surface control's messages that have arrived this dive, oldest first.

@@ -92,6 +92,8 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_COMMS, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_comms"},
 	{where = DiveSimulation.STATION_COMMS, keys = [KEY_U], does = "which survey goes up first", action = &"upload_priority"},
 	{where = DiveSimulation.STATION_COMMS, keys = [KEY_B], does = "stop / start the link", action = &"link"},
+	{where = DiveSimulation.STATION_COMMS, keys = [KEY_Y, KEY_H], does = "the selected record up / down the queue", action = &"queue_move"},
+	{where = DiveSimulation.STATION_COMMS, keys = [KEY_N], does = "read the oldest unread message", action = &"read_message"},
 	{where = DiveSimulation.STATION_THERMAL, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_thermal"},
 	{where = DiveSimulation.STATION_THERMAL, keys = [KEY_C, KEY_V], does = "heat out / into the Column", action = &"heat_split"},
 	{where = DiveSimulation.STATION_THERMAL, keys = [KEY_K], does = "hold: self-destruct; again: cancel", action = &"self_destruct"},
