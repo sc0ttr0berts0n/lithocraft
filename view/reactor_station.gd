@@ -8,9 +8,8 @@ extends StationView
 const FREQUENCY_STEP := 0.02
 const AMPLITUDE_STEP := 0.02
 
-## The right panel, which shows the Reactor's power lines until its POWER tab
-## (#194) does.
-var _detail: ReactorDetail
+## The left panel, whose POWER tab shows the Reactor's power lines (#194).
+var _display: PlasmaDisplay
 
 
 func paired() -> bool:
@@ -18,10 +17,12 @@ func paired() -> bool:
 
 
 ## The Reactor Station's pair of panels (#184): on the left, in the body of
-## its screen, the Shift dial's two lanes, the Boundary countdown with its
-## shift lights and the tuning controls (PlasmaDisplay); on the right, the
-## selected lane's Residual close up, the Band, the Head's wear and the rest
-## of its controls (ReactorDetail).
+## its screen, two tabs (#194): SHIFT DIAL, the Shift dial's two lanes with
+## the spot shot in STANDBY's, the Boundary countdown with its shift lights
+## and the tuning controls, and POWER, its power lines (PlasmaDisplay); on
+## the right, the selected lane's Residual close up, or the emergency store
+## while running on it, the Band, the Head's wear and the rest of its
+## controls (ReactorDetail).
 func build(_room: Node3D) -> void:
 	var display := PlasmaDisplay.new()
 	display.sim = sim
@@ -31,18 +32,18 @@ func build(_room: Node3D) -> void:
 	display.detail = detail
 	station.screen().set_instrument(display)
 	station.right_panel().set_instrument(detail)
-	_detail = detail
+	_display = display
 
 
-## The Reactor Station's power lines, on its right panel under the Band and
-## the Head's wear (ReactorDetail.show_power(): off the left panel, so the
-## lanes have its room, #218, until the POWER tab, #194): how steady the
-## plasma is, the power it supplies against what the Stations draw (shares of
-## its full output, as each Station reads its own), one bar per Station on one
-## line, its request outlined and what it gets filled, so a starved Station
-## shows here too. The emergency store reads beside the supply (a caution
-## while the Lithocraft runs on it: it is all there is), and the relight
-## under them once the plasma is lost (the instrument says that it is).
+## The Reactor Station's power lines, on its left panel's POWER tab
+## (PlasmaDisplay.show_power(), #194, so the lanes keep their room): how
+## steady the plasma is, and the power it supplies against what the Stations
+## draw (shares of its full output, as each Station reads its own); each
+## Station's own power is a bar under them (PlasmaDisplay.power_rows()), so a
+## starved Station shows here too. The emergency store reads beside the
+## supply (a caution while the Lithocraft runs on it: it is all there is),
+## and the relight under them once the plasma is lost (the instrument says
+## that it is).
 func show(at: bool) -> void:
 	# Its panels fold out while the crew is at it (#184).
 	station.set_open(at)
@@ -61,21 +62,10 @@ func show(at: bool) -> void:
 			PowerLine.percent(sim.power_drawn(), full), short, "ON STORE" if on_store else "store",
 			roundi(sim.emergency_store() / sim.emergency_store_capacity() * 100.0)],
 			StationTheme.CAUTION if short > 0 or on_store else StationTheme.NOW])
-	var bars := PackedStringArray()
-	var starved := PackedStringArray()
-	for row in [["Nav", sim.navigation_request(), sim.navigation_draw()],
-			["Thm", sim.thermal_request(), sim.thermal_draw()],
-			["Drv", sim.drive_request(), sim.drive_draw()]]:
-		# A Glide's Drive draws many times the full output: the bar shows it full.
-		bars.append("%s %s" % [row[0], bar(minf(row[1] / full, 1.0), minf(row[2] / full, 1.0))])
-		if PowerLine.starved(row[1], row[2], full):
-			starved.append(row[0])
-	lines.append(["  ".join(bars) + ("" if starved.is_empty() else "  STARVED " + " ".join(starved)),
-			StationTheme.NOW if starved.is_empty() else StationTheme.CAUTION])
 	if sim.plasma_lost():
 		lines.append(_relight_line())
-	if _detail:
-		_detail.show_power(lines)
+	if _display:
+		_display.show_power(lines)
 
 
 ## How the Head runs, as the Reactor's first line says it: in a Glide no
@@ -101,6 +91,12 @@ func _relight_line() -> String:
 	if sim.emergency_store() < sim.relight_cost():
 		return odds + "  STORE TOO LOW"
 	return odds + "  %s relight" % KeyMap.label(&"relight")
+
+
+## The left panel's other tab: SHIFT DIAL or POWER (#194).
+func _key_reactor_tab(_index: int) -> void:
+	_display.tab = PlasmaDisplay.TAB_POWER if _display.tab == PlasmaDisplay.TAB_DIAL else PlasmaDisplay.TAB_DIAL
+	_display.refresh()
 
 
 ## Which channel of the Shift dial the tuning keys tune.

@@ -23,7 +23,13 @@ var at: Callable
 var run_key: Callable
 ## Where a click that presses no control locks on.
 var riding: ArmRiding
+## The actions whose control, held down under the dot, repeats as its held
+## key does (Habitat.REPEATING, #194); none unless given.
+var repeating: Array[StringName] = []
 var _dot: Panel
+## The control a click pressed that repeats while held, or null.
+var _held: PanelButton
+var _repeat := HoldRepeat.new()
 
 
 ## The dot, a small round mark at the middle of the screen, hidden until the
@@ -76,17 +82,45 @@ func under() -> Dictionary:
 ## says whether one was pressed. One that would do nothing now (not enabled)
 ## takes the click and does nothing.
 func press() -> bool:
-	var under_now := under()
-	if under_now.is_empty() or not at.call(under_now.station):
-		return false
-	var station: GimballedStation = under_now.station
-	var view := crew.view()
-	var button := station.button_at(Pointing.on_face(view.origin, -view.basis.z, station.face()))
+	var button := _button_under()
 	if button == null:
 		return false
 	if button.enabled:
 		_press(button.command)
+		_hold(button)
 	return true
+
+
+## Each frame: a control a click pressed whose action is one of `repeating`
+## repeats while the mouse stays `held` and the dot stays on it, after a
+## moment, as its held key would (HoldRepeat); let go, looked off it, or
+## dimmed, it stops.
+func repeat_held(delta: float, held: bool) -> void:
+	if _held == null:
+		return
+	if not held or not _held.enabled or _button_under() != _held:
+		_held = null
+		_repeat.stop()
+		return
+	for i in _repeat.step(delta, held):
+		_press(_held.command)
+
+
+## Starts counting the hold of a control just pressed, if it repeats.
+func _hold(button: PanelButton) -> void:
+	_held = button if repeating.has(button.command.get("action", &"")) else null
+	if _held:
+		_repeat.start()
+
+
+## The control under the centre dot at the Station the crew is at, or null.
+func _button_under() -> PanelButton:
+	var under_now := under()
+	if under_now.is_empty() or not at.call(under_now.station):
+		return null
+	var station: GimballedStation = under_now.station
+	var view := crew.view()
+	return station.button_at(Pointing.on_face(view.origin, -view.basis.z, station.face()))
 
 
 ## What a control's command does: a key's action, as that key would, or a
