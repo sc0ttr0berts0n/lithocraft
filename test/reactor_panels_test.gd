@@ -5,7 +5,6 @@ extends GdUnitTestSuite
 
 const ACTIVE := DiveSimulation.CHANNEL_ACTIVE
 const STANDBY := DiveSimulation.CHANNEL_STANDBY
-const _Habitat := preload("res://view/habitat.gd")
 
 
 ## A Habitat seated at `station`, stepped long enough for the panels to
@@ -89,7 +88,7 @@ func test_clicking_frequency_up_tunes_the_selected_channel_one_step() -> void:
 	assert_bool(_click(habitat, &"tune_frequency_1")).is_true()
 
 	assert_float(sim.counter_wave_frequency(sim.selected_channel())) \
-			.is_equal_approx(before * (1.0 + _Habitat.FREQUENCY_STEP), 0.0001)
+			.is_equal_approx(before * (1.0 + ReactorStation.FREQUENCY_STEP), 0.0001)
 
 
 func test_clicking_a_lane_picks_it_and_the_tuning_control_swaps_back() -> void:

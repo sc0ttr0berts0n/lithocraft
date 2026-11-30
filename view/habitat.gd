@@ -40,15 +40,16 @@ const STATION_HANG := 0.85
 ## Bore Station, whose survey it sends up (#191).
 ## Each: name, hue (its call light's and its name's on the checklist; never
 ## its screen's, whose colours are StationTheme's), the simulation's name for
-## it, and its call: tone in hertz and pips per beat, so no two sound alike.
+## it, its call: tone in hertz and pips per beat, so no two sound alike, and
+## the StationView that holds its view logic (null for the empty mount).
 const STATIONS := [
-	["Reactor", Color("ff7a45"), DiveSimulation.STATION_REACTOR, 220.0, 1],
-	["Drive", Color("ffd24a"), DiveSimulation.STATION_DRIVE, 294.0, 2],
-	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1],
-	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3],
-	["", Color.GRAY, &"", 0.0, 0],
-	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2],
-	["Comms", Color("b48cff"), DiveSimulation.STATION_COMMS, 440.0, 3],
+	["Reactor", Color("ff7a45"), DiveSimulation.STATION_REACTOR, 220.0, 1, preload("res://view/reactor_station.gd")],
+	["Drive", Color("ffd24a"), DiveSimulation.STATION_DRIVE, 294.0, 2, null],
+	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1, null],
+	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3, null],
+	["", Color.GRAY, &"", 0.0, 0, null],
+	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2, null],
+	["Comms", Color("b48cff"), DiveSimulation.STATION_COMMS, 440.0, 3, null],
 ]
 ## Each press of the faster key multiplies the time rate by this.
 const TIME_RATE_STEP := 4.0
@@ -107,14 +108,13 @@ const COLUMN_PIXELS_PER_METRE := 125.0
 const HEAT_SPLIT_STEP := 0.1
 ## How close the crew must be to a Station's pivot to work it, in metres.
 const STATION_REACH := 2.0
-## How much one press tunes the selected channel's Counter-wave: its
-## frequency as a share of itself, its amplitude outright.
-const FREQUENCY_STEP := 0.02
-const AMPLITUDE_STEP := 0.02
 ## The actions a held key repeats, at the keyboard's own repeat rate (#173,
 ## the play test's finding 7): stepping a setting toward a value. Every other
 ## key acts once a press, so a held Shift or switch never flips back and forth.
 const REPEATING: Array[StringName] = [&"tune_frequency", &"tune_amplitude"]
+## The parts of the room besides the Stations that handle keys of their own
+## (`_key_<action>`), with the Habitat itself: what run_key() asks.
+const ROOM_KEY_HANDLERS: Array[Script] = []
 ## How far the Head's shudder shakes the crew's view, metres per m/s^2.
 const SHUDDER_SHAKE_M := 0.004
 ## How far slipping grip waves shake the crew's view at full slip, metres.
@@ -164,7 +164,7 @@ var _effort_setting := 1.0
 var _stations: Array[GimballedStation] = []
 ## Each Station place's strut from the outer wall, which slides with it.
 var _struts: Array[MeshInstance3D] = []
-var _reactor: GimballedStation
+var _reactor: ReactorStation
 var _drive: GimballedStation
 var _bore_station: GimballedStation
 var _comms: GimballedStation
@@ -201,6 +201,11 @@ var _arm := new_arm()
 var _in_use: Array[GimballedStation] = []
 ## The simulation's name for each Station in use (GimballedStation -> StringName).
 var _sim_names := {}
+## Each Station's view logic (StationView), in order round the ring: its
+## screen, its status lines, its keys and clicks.
+var _views: Array[StationView] = []
+## What runs a key's `_key_<action>(index)`: the first of these that has it.
+var _key_handlers: Array[Object] = []
 ## The centre notice, and what it says as the dive's events come and as it
 ## ends.
 var _notices := DiveNotices.new()
@@ -256,6 +261,8 @@ func _ready() -> void:
 	add_child(_hull_feel)
 	_build_room()
 	_build_stations()
+	_key_handlers.append(self)
+	_key_handlers.append_array(_views)
 	_place_ring()
 	# Under the notice, so a notice reads clear of it.
 	_build_dot()
@@ -484,8 +491,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		repeat = code != KEY_NONE
 	var found := KeyMap.find(code, _wheres())
 	if not found.is_empty() and (not repeat or REPEATING.has(found.action)):
-		call("_key_%s" % found.action, found.index)
+		run_key(found.action, found.index)
 		_debug_menu.flash(code)
+
+
+## Runs a key's action, as its key or a click on its control does: the
+## `_key_<action>(index)` of the Habitat, or of the Station's view logic
+## (StationView) or other part of the room that handles it.
+func run_key(action: StringName, index: int) -> void:
+	var method := "_key_%s" % action
+	for handler in _key_handlers:
+		if handler.has_method(method):
+			handler.call(method, index)
+			return
 
 
 ## The key a keyboard's repeat of a held key is (an echo), or KEY_NONE.
@@ -552,7 +570,7 @@ func _press(command: Dictionary) -> void:
 	if command.has("select_channel"):
 		_sim.select_channel(command.select_channel)
 		return
-	call("_key_%s" % command.action, command.index)
+	run_key(command.action, command.index)
 
 
 func _key_release_mouse(_index: int) -> void:
@@ -902,49 +920,7 @@ func _key_heat_split(index: int) -> void:
 	_split_heat(_heat_split + _minus_plus(index) * HEAT_SPLIT_STEP)
 
 
-## Reactor: which channel of the Shift dial the tuning keys tune.
-func _key_select_channel(_index: int) -> void:
-	_sim.select_channel(DiveSimulation.CHANNEL_ACTIVE
-			if _sim.selected_channel() == DiveSimulation.CHANNEL_STANDBY
-			else DiveSimulation.CHANNEL_STANDBY)
-
-
-## Reactor: the selected channel's Counter-wave, its frequency one step down
-## / up.
-func _key_tune_frequency(index: int) -> void:
-	_sim.tune_frequency(_sim.counter_wave_frequency(_sim.selected_channel())
-			* (1.0 + FREQUENCY_STEP * _minus_plus(index)))
-
-
-## Reactor: the selected channel's Counter-wave, its amplitude one step down
-## / up.
-func _key_tune_amplitude(index: int) -> void:
-	_sim.tune_amplitude(_sim.counter_wave_amplitude(_sim.selected_channel())
-			+ AMPLITUDE_STEP * _minus_plus(index))
-
-
-## Reactor: the Shift, swapping STANDBY and ACTIVE.
-func _key_shift(_index: int) -> void:
-	_sim.shift()
-
-
-## Reactor: try to relight the Head from the emergency store; the simulation
-## ignores it unless stranded.
-func _key_relight(_index: int) -> void:
-	_sim.relight()
-
-
-## Reactor: the spot shot, its own pulse aimed by itself at where the
-## projected path crosses the next Boundary; Navigation's Beam is untouched.
-func _key_spot_shot(_index: int) -> void:
-	_sim.spot_shot()
-
-
 ## E at each Station: its autopilot's switch, on / off.
-func _key_autopilot_reactor(_index: int) -> void:
-	_switch_autopilot(DiveSimulation.STATION_REACTOR)
-
-
 func _key_autopilot_drive(_index: int) -> void:
 	_switch_autopilot(DiveSimulation.STATION_DRIVE)
 
@@ -1049,7 +1025,7 @@ func _physics_process(delta: float) -> void:
 	_drive.set_supplied(_sim.drive_supplied())
 	_thermal.set_supplied(_sim.thermal_supplied())
 	_navigation.set_supplied(_sim.navigation_supplied())
-	_show_reactor()
+	_reactor.show(_at(_reactor.station))
 	_show_drive()
 	_bore_station.show_lines(_bore_reading())
 	_comms.show_lines(comms_reading(_sim))
@@ -1292,73 +1268,6 @@ func _power_line(requested: float, drawn: float) -> Array:
 	var full := _sim.reactor_full_output()
 	return [PowerLine.text(requested, drawn, full),
 			StationTheme.CAUTION if PowerLine.starved(requested, drawn, full) else StationTheme.NOW]
-
-
-## The Reactor Station's status lines, under its instrument (which shows the
-## Residual, the Band, the Boundary and the Head's wear): how steady the
-## plasma is, the power it supplies against what the Stations draw (shares of
-## its full output, as each Station reads its own), one bar per Station on one
-## line, its request outlined and what it gets filled, so a starved Station
-## shows here too. The emergency store reads beside the supply (a caution
-## while the Lithocraft runs on it: it is all there is), and the relight
-## under them once the plasma is lost (the instrument says that it is).
-func _show_reactor() -> void:
-	# Its panels fold out while the crew is at it (#184).
-	_reactor.set_open(_at(_reactor))
-	var full := _sim.reactor_full_output()
-	var steady := _sim.plasma_stability() >= 1.0
-	var short := PowerLine.percent(_sim.power_requested(), full) - PowerLine.percent(_sim.power_drawn(), full)
-	var lines := []
-	# Lost, the instrument says so and these lines give what is left to work.
-	if not _sim.plasma_lost():
-		lines.append(["Plasma %s %d%%  Head %s" % ["STEADY" if steady else "UNSTEADY",
-			roundi(_sim.plasma_stability() * 100.0),
-			_head_words(_sim)],
-			StationTheme.NOW if steady else StationTheme.CAUTION])
-	var on_store := _sim.on_emergency_store()
-	lines.append(["Supply %d%%  drawn %d%%  short %d%%  %s %d%%" % [PowerLine.percent(_sim.reactor_output(), full),
-			PowerLine.percent(_sim.power_drawn(), full), short, "ON STORE" if on_store else "store",
-			roundi(_sim.emergency_store() / _sim.emergency_store_capacity() * 100.0)],
-			StationTheme.CAUTION if short > 0 or on_store else StationTheme.NOW])
-	var bars := PackedStringArray()
-	var starved := PackedStringArray()
-	for row in [["Nav", _sim.navigation_request(), _sim.navigation_draw()],
-			["Thm", _sim.thermal_request(), _sim.thermal_draw()],
-			["Drv", _sim.drive_request(), _sim.drive_draw()]]:
-		# A Glide's Drive draws many times the full output: the bar shows it full.
-		bars.append("%s %s" % [row[0], _bar(minf(row[1] / full, 1.0), minf(row[2] / full, 1.0))])
-		if PowerLine.starved(row[1], row[2], full):
-			starved.append(row[0])
-	lines.append(["  ".join(bars) + ("" if starved.is_empty() else "  STARVED " + " ".join(starved)),
-			StationTheme.NOW if starved.is_empty() else StationTheme.CAUTION])
-	if _sim.plasma_lost():
-		lines.append(_relight_line())
-	_reactor.show_lines(lines)
-
-
-## How the Head runs, as the Reactor's first line says it: in a Glide no
-## Wobble reaches the plasma, and after one the Head idles until a Shift.
-static func _head_words(sim: DiveSimulation) -> String:
-	if sim.gliding():
-		return "GLIDE: no Wobble"
-	if sim.glide_state() == DiveSimulation.GLIDE_IDLE:
-		return "AT IDLE: tune STANDBY here, %s spins up" % KeyMap.label(&"shift")
-	if sim.head_activity() >= 1.0:
-		return "running"
-	return "idling %d%%" % roundi(sim.head_activity() * 100.0)
-
-
-## The relight the Reactor can try while stranded: its pulse against the
-## store, its chance on this Head, and the key, or why it cannot.
-func _relight_line() -> String:
-	var odds := "Relight: pulse %d%% of store, chance %d%%" % [
-			roundi(_sim.relight_store_share() * 100.0),
-			roundi(_sim.relight_chance() * 100.0)]
-	if not _sim.stranded():
-		return odds
-	if _sim.emergency_store() < _sim.relight_cost():
-		return odds + "  STORE TOO LOW"
-	return odds + "  %s relight" % KeyMap.label(&"relight")
 
 
 ## Self-destruct has started: the hold that armed it is done, and the notice
@@ -1786,17 +1695,24 @@ func _build_stations() -> void:
 		station.call_tone_hz = STATIONS[i][3]
 		station.call_pips = STATIONS[i][4]
 		station.position = pivot(i)
-		# The Reactor is a pair of panels (#184); the others' pairs follow.
-		station.paired = station.station_name == "Reactor"
+		var view: StationView = null if STATIONS[i][5] == null else STATIONS[i][5].new()
+		# A Station's view logic says whether it is a pair of panels (#184).
+		station.paired = view != null and view.paired()
 		add_child(station)
 		_stations.append(station)
 		if not station.station_name.is_empty():
 			_in_use.append(station)
 			_sim_names[station] = STATIONS[i][2]
 			station.show_keys(KeyMap.bindings_at(STATIONS[i][2]))
-		if station.station_name == "Reactor":
-			_reactor = station
-			_build_reactor_panels()
+		if view != null:
+			view.sim = _sim
+			view.station = station
+			view.sim_name = STATIONS[i][2]
+			view.stop = _in_use.size() - 1
+			view.build(self)
+			_views.append(view)
+		if view is ReactorStation:
+			_reactor = view
 		elif station.station_name == "Drive":
 			_drive = station
 			var flight := _flight_display()
@@ -1823,22 +1739,6 @@ func _build_cockpit(flight: Texture2D) -> void:
 	_cockpit.position = cockpit_eye()
 	add_child(_cockpit)
 	_cockpit.show_display(flight)
-
-
-## The Reactor Station's pair of panels (#184): on the left, in the body of
-## its screen, the Shift dial's two lanes, the Boundary countdown with its
-## shift lights and the tuning controls (PlasmaDisplay); on the right, the
-## selected lane's Residual close up, the Band, the Head's wear and the rest
-## of its controls (ReactorDetail).
-func _build_reactor_panels() -> void:
-	var display := PlasmaDisplay.new()
-	display.sim = _sim
-	var detail := ReactorDetail.new()
-	detail.sim = _sim
-	detail.display = display
-	display.detail = detail
-	_reactor.screen().set_instrument(display)
-	_reactor.right_panel().set_instrument(detail)
 
 
 ## The Drive's primary flight display, shown on the Drive Station's screen.
