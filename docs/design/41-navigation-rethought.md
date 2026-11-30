@@ -68,3 +68,13 @@ The fact behind the slits: the prototype drew each panel wide, but in the Habita
 ## Tickets
 
 - Spec #238, Navigation rethought: #239 right click framing, #240 a Glide plot never pending, #241 the shift lights at 5 s, #242 the equal-area Sweep, #243 Listening, #244 the wording cull, #245 Navigation's prototype (the developer's pick), #246 Navigation as one scope, blocked by #245.
+
+## The pick
+
+- **The developer picked the prototype as built** ("this looks good to implement"), on branch `prototype/navigation` at 591686c: `prototype/navigation/index.html` and its README, which lists the screen, the keys, the 3D view and the cuts with why. #246 builds it.
+- **Everything shown stays**, by the developer's word: the echo dust, bearings in tens, NEXT BOUNDARY reading "—" until Listening or an echo has found the Boundary, no click-to-plot, the look down the path cut, the reworked 3D view in the section's place.
+- **The Beam's width is one control on one line**, WID / MID / NAR with the current lit, cycled by a click or B; N is freed.
+- **The violet line is the Glide plot**, unchanged: a line along the path for its length, an end bar and a flag.
+- **The expected crossing is drawn**: a bow-tie where the path meets the next Boundary, its brackets the unsureness (wide on Listening alone, tight once echoes firm it), a ring on the Boundary in 3D, coloured as NEXT BOUNDARY; nothing until something has found the Boundary, or during a Glide.
+- **The README's open choices are taken as built**: U toggles ARC / ROSE; the section turns to a pending Course; Listening's look as drawn. The dials keep the game's steps (letters 15°, arrows 1°), not the prototype's.
+- **Keys the prototype cut are kept in the game**: F / H and K / I still aim the Beam, for keyboard players, beside dragging the cone.
