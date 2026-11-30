@@ -8,7 +8,8 @@
 ## logic that stands on its own to a class it owns: each Station's to its
 ## StationView (STATIONS), locking on and riding to ArmRiding, the centre dot
 ## and clicks to CentreDot, the room, Bore and windows to HabitatRoom, the
-## notice to DiveNotices, the debug keys to DebugPanel (docs/conventions/view.md).
+## notice to DiveNotices, the debug keys to DebugPanel, Esc's settings menu to
+## SettingsMenu (docs/conventions/view.md).
 extends Node3D
 
 const BORE_RADIUS := 0.8
@@ -162,6 +163,8 @@ var _controls := ControlsPanel.new()
 var _debug_menu := DebugPanel.new()
 ## The checklist (Tab): the Orders and the next step.
 var _checklist := ChecklistPanel.new()
+## The settings menu (Esc, #230): the dive pauses while it is open.
+var _settings := SettingsMenu.new()
 ## The sound of each step of Quiet Ship's shed and restore of the room's
 ## lamps (HabitatRoom.lights).
 var _power_steps := PowerStepSound.new()
@@ -205,6 +208,8 @@ func _ready() -> void:
 	_notices.build($Overlay, STATIONS[0][1])
 	# Over the notice: the developer opened it to use it.
 	_build_debug_menu()
+	# Over everything: the dive is paused under it.
+	_build_settings_menu()
 	_notices.show([
 		"%s: %s" % [scenario.title, scenario.summary],
 		"%s the checklist: your orders and what to do next   %s controls" % [
@@ -232,6 +237,11 @@ func _ready() -> void:
 ## by commands (tools/screenshot).
 func simulation() -> DiveSimulation:
 	return _sim
+
+
+## The settings menu over the dive (#230), for a test that opens it.
+func settings_menu() -> SettingsMenu:
+	return _settings
 
 
 ## The Bore Station's analysis head and its laser spot (#193).
@@ -429,6 +439,17 @@ func _key_acknowledge_calls(_index: int) -> void:
 func _key_new_dive(_index: int) -> void:
 	if not (_sim.surfaced() or _sim.dead()) or _notices.settling():
 		return
+	_to_start_menu()
+
+
+## Esc, wherever the crew are (#230): the settings menu, pausing the dive.
+## While it is open the paused Habitat hears no keys; the menu hears Esc and
+## closes itself (SettingsMenu).
+func _key_settings_menu(_index: int) -> void:
+	_settings.open()
+
+
+func _to_start_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file(START_MENU)
 
@@ -466,6 +487,10 @@ func _on_autopilot_off(event: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Paused under the settings menu: the tree takes no steps, nor does a
+	# tool or test that steps the Habitat by hand.
+	if _settings.is_open():
+		return
 	# The simulation knows which Stations a crew member is at (for commands
 	# that need the crew there); each autopilot's switch alone decides
 	# whether its Station steadies itself.
@@ -651,6 +676,13 @@ func _build_debug_menu() -> void:
 	_debug_menu.offset_bottom = -16.0
 	_debug_menu.visible = false
 	$Overlay.add_child(_debug_menu)
+
+
+## The settings menu in the middle of the view, hidden until Esc.
+func _build_settings_menu() -> void:
+	_settings.crew = _crew
+	_settings.leave = _to_start_menu
+	$Overlay.add_child(_settings)
 
 
 ## The centre dot over the crew's view, and what a click on it does.

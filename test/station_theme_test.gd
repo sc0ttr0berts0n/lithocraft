@@ -22,6 +22,7 @@ const NOT_ON_A_SCREEN: Array[String] = [
 	"debug_panel.gd", "dive_view.gd", "key_prompt.gd", "key_map.gd",
 	"dive_notices.gd",  # the centre notice, screen-space text over the crew's view
 	"centre_dot.gd",  # the centre dot over the crew's view
+	"settings_menu.gd",  # Esc's settings menu over the paused dive (#230)
 ]
 
 

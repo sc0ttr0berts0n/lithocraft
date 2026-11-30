@@ -143,6 +143,3 @@ func _key_click(_index: int) -> void:
 	if not press():
 		riding.lock_on_under_dot()
 
-
-func _key_release_mouse(_index: int) -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

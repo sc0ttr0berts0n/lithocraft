@@ -52,12 +52,12 @@ const _WHEELS := {
 const BINDINGS: Array[Dictionary] = [
 	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse; then press a control at your Station, or lock on to / let go of a feature", action = &"click"},
 	# The Cockpit: steering is one habit, W/S pitch, A/D yaw, Q/E roll.
-	{where = COCKPIT, keys = [KEY_F, KEY_ESCAPE], does = "out of the Cockpit, to the Arm", action = &"leave_cockpit"},
+	{where = COCKPIT, keys = [KEY_F], does = "out of the Cockpit, to the Arm", action = &"leave_cockpit"},
 	{where = COCKPIT, keys = [KEY_W, KEY_S], does = "pitch down / up (a Glide: finely)", action = &"cockpit_pitch"},
 	{where = COCKPIT, keys = [KEY_A, KEY_D], does = "yaw left / right (a Glide: finely)", action = &"cockpit_yaw"},
 	{where = COCKPIT, keys = [KEY_Q, KEY_E], does = "roll left / right (straight up or down: the lean too)", action = &"cockpit_roll"},
 	{where = COCKPIT, keys = [KEY_R], does = "Drive autopilot on / off", action = &"autopilot_cockpit"},
-	{where = ANYWHERE, keys = [KEY_ESCAPE], does = "let go of the mouse", action = &"release_mouse"},
+	{where = ANYWHERE, keys = [KEY_ESCAPE], does = "settings: pauses the dive and lets go of the mouse; again to resume", action = &"settings_menu"},
 	{where = ANYWHERE, keys = [KEY_W, KEY_A, KEY_S, KEY_D], does = "walk", action = &"walk", held = true},
 	{where = ANYWHERE, keys = [KEY_SPACE], does = "call the Arm / let go", action = &"arm"},
 	{where = ANYWHERE, keys = [KEY_A, KEY_D], does = "carried: next Station left / right", action = &"next_station"},

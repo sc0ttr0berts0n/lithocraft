@@ -1,7 +1,7 @@
 # The Cockpit, the Drive's seat (#180). Its seat at the seam of down: given
 # the felt up, it faces the Head and rolls about the Bore only. Then a real
 # Habitat, keys sent as the engine sends them: F at the Drive takes the crew
-# in, F or Esc out, and in it W/S, A/D and Q/E steer and the Drive is attended.
+# in, F out, and in it W/S, A/D and Q/E steer and the Drive is attended.
 extends GdUnitTestSuite
 
 const Habitat := preload("res://view/habitat.gd")
@@ -196,7 +196,7 @@ func test_f_at_the_drive_takes_the_crew_into_the_cockpit() -> void:
 	assert_float((-eye.basis.z).dot(DiveSimulation.TOWARD_HEAD)).is_greater(0.99)
 
 
-func test_f_or_esc_takes_the_crew_out_of_the_cockpit_to_the_arm_at_the_drive() -> void:
+func test_f_takes_the_crew_out_of_the_cockpit_to_the_arm_at_the_drive() -> void:
 	for index in KeyMap.binding(&"leave_cockpit").keys.size():
 		var habitat := _in_the_cockpit()
 
@@ -208,12 +208,12 @@ func test_f_or_esc_takes_the_crew_out_of_the_cockpit_to_the_arm_at_the_drive() -
 		assert_bool(habitat.simulation().attended(DiveSimulation.STATION_DRIVE)).is_true()
 
 
-func test_esc_in_the_cockpit_leaves_it_and_keeps_the_mouse() -> void:
-	# Esc leaves the Cockpit; only an Esc outside it lets go of the mouse.
+func test_esc_in_the_cockpit_opens_the_settings_menu_as_anywhere() -> void:
+	# Since #230 F alone leaves the seat; Esc is the settings menu everywhere.
 	var habitat := _in_the_cockpit()
 	var found := KeyMap.find(KEY_ESCAPE, habitat._wheres())
 
-	assert_str(String(found.action)).is_equal("leave_cockpit")
+	assert_str(String(found.action)).is_equal("settings_menu")
 
 
 func test_being_in_the_cockpit_attends_the_drive_and_only_the_drive() -> void:

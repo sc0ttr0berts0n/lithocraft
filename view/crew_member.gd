@@ -22,7 +22,9 @@ var bore_radius := 0.8
 var outer_radius := 3.3
 var length := 2.4
 ## The player's mouse sensitivity, a multiple of MOUSE_SENSITIVITY
-## (PlayerSettings.mouse_sensitivity(), which the Habitat hands it).
+## (PlayerSettings.mouse_sensitivity(), which the Habitat hands it as a dive
+## starts and the settings menu as its slider moves, #230): the next mouse
+## travel turns by it.
 var sensitivity := 1.0
 
 var _velocity := Vector3.ZERO
