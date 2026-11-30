@@ -36,6 +36,9 @@ const SPECTRUM_TO_NM := 800.0
 ## How many sparks a second the analysis head fires while reading
 ## (AnalysisHead's, as ChemCam).
 const SPARKS_PER_S := 3.0
+## A run of rock on the zoomed Column is named only when wider than this, in
+## the panel's pixels (the prototype's).
+const ROCK_NAME_LEAST_PX := 50.0
 
 const _STRIP_HIGH_PX: Array[float] = [76.0, 82.0, 56.0]
 const _GAP_PX := 8.0
@@ -145,6 +148,8 @@ static func draw_column(canvas: CanvasItem, plot: Rect2, from_m: float, to_m: fl
 			canvas.draw_rect(Rect2(near, top, maxf(2.0, far - near), bottom - top), StationTheme.faded(StationTheme.SCREEN_COLOUR, 0.82))
 			if feature.is_recorded():
 				canvas.draw_line(Vector2(near, bottom), Vector2(maxf(near + 2.0, far), bottom), StationTheme.ENGAGED_COLOUR, 2.0)
+		if not mini:
+			_draw_rock_names(canvas, x, bottom, maxf(0.0, from_m), minf(length, to_m), sim)
 	var a := BoreMarks.behind(sim, bore_marks.a) if bore_marks else NAN
 	var b := BoreMarks.behind(sim, bore_marks.b) if bore_marks else NAN
 	if not mini and not sim.gliding():
@@ -196,11 +201,64 @@ static func draw_column(canvas: CanvasItem, plot: Rect2, from_m: float, to_m: fl
 				plot.size.y - 2.0), StationTheme.SELECTED_COLOUR, false, 1.0)
 
 
-## The rock from `from_m` to `to_m` behind the Head, a tenth of a metre at a
-## time, one box for each run of one Medium.
+## The rock from `from_m` to `to_m` behind the Head, one box for each run
+## of one Medium (rock_runs()). Off the overview, the names go on after the
+## features (_draw_rock_names(), as the prototype's zoomed Column has, #223).
 static func _draw_rock(canvas: CanvasItem, x: Callable, top: float, bottom: float, from_m: float, to_m: float,
 		sim: DiveSimulation) -> void:
+	for run: Dictionary in rock_runs(sim, from_m, to_m):
+		var colour := StationTheme.faded(StationTheme.CAUTION_COLOUR, 0.3) if run.medium == null \
+				else StationTheme.faded(ColumnLook.matrix_colour(run.medium), 0.6)
+		var near: float = x.call(run.from)
+		var far: float = x.call(run.to)
+		canvas.draw_rect(Rect2(near, top, far - near, bottom - top), colour)
+
+
+## Each run's name along its foot, in the widest part of it no feature
+## covers, where that is wider than ROCK_NAME_LEAST_PX (drawn over the
+## features, so a feature never hides the name).
+static func _draw_rock_names(canvas: CanvasItem, x: Callable, bottom: float, from_m: float, to_m: float,
+		sim: DiveSimulation) -> void:
+	for run: Dictionary in rock_runs(sim, from_m, to_m):
+		if run.medium == null:
+			continue
+		var clear := _clear_of_features(sim, run.from, run.to)
+		var near: float = x.call(clear.x)
+		var far: float = x.call(clear.y)
+		if far - near > ROCK_NAME_LEAST_PX:
+			_draw_rock_name(canvas, rock_name(run.medium), (near + far) / 2.0, bottom - 4.0)
+
+
+## The widest stretch from `from_m` to `to_m` behind the Head that no
+## feature in the Column covers, as (from, to); (from, from) if all of it is.
+static func _clear_of_features(sim: DiveSimulation, from_m: float, to_m: float) -> Vector2:
+	var pieces: Array[Vector2] = [Vector2(from_m, to_m)]
+	for feature in sim.features_in_column():
+		var middle := sim.distance() - feature.at
+		var covered := Vector2(middle - feature.size_m / 2.0, middle + feature.size_m / 2.0)
+		var left: Array[Vector2] = []
+		for piece in pieces:
+			if covered.y <= piece.x or covered.x >= piece.y:
+				left.append(piece)
+				continue
+			if covered.x > piece.x:
+				left.append(Vector2(piece.x, covered.x))
+			if covered.y < piece.y:
+				left.append(Vector2(covered.y, piece.y))
+		pieces = left
+	var widest := Vector2(from_m, from_m)
+	for piece in pieces:
+		if piece.y - piece.x > widest.y - widest.x:
+			widest = piece
+	return widest
+
+
+## The Column from `from_m` to `to_m` behind the Head as runs of one rock, a
+## tenth of a metre at a time: each {from, to, medium}, the medium null
+## where the Column is absent (cut away); none where there is no Column.
+static func rock_runs(sim: DiveSimulation, from_m: float, to_m: float) -> Array[Dictionary]:
 	const CELL_M := 0.1
+	var runs: Array[Dictionary] = []
 	var start := from_m
 	var medium: Medium = null
 	var absent := false
@@ -211,15 +269,45 @@ static func _draw_rock(canvas: CanvasItem, x: Callable, top: float, bottom: floa
 		var gone := false if end else sim.column_absent(at)
 		if end or here != medium or gone != absent:
 			if at > start and (medium != null or absent):
-				var colour := StationTheme.faded(StationTheme.CAUTION_COLOUR, 0.3) if absent \
-						else StationTheme.faded(ColumnLook.matrix_colour(medium), 0.6)
-				canvas.draw_rect(Rect2(x.call(start), top, x.call(minf(at, to_m)) - x.call(start), bottom - top), colour)
+				runs.append({from = start, to = minf(at, to_m), medium = null if absent else medium})
 			start = at
 			medium = here
 			absent = gone
 		if end:
 			break
 		at = minf(at + CELL_M, to_m)
+	return runs
+
+
+## The rocks named along a Column drawn across `plot` from `from_m` to
+## `to_m` (draw_column(), not mini): each run with room for its name clear
+## of the features, in order from the Head.
+static func rock_names(sim: DiveSimulation, plot: Rect2, from_m: float, to_m: float) -> PackedStringArray:
+	var names := PackedStringArray()
+	if sim.gliding():
+		return names
+	var length := DiveSimulation.VESSEL_LENGTH_M
+	for run: Dictionary in rock_runs(sim, maxf(0.0, from_m), minf(length, to_m)):
+		if run.medium == null:
+			continue
+		var clear := _clear_of_features(sim, run.from, run.to)
+		if x_of(plot, from_m, to_m, clear.y) - x_of(plot, from_m, to_m, clear.x) > ROCK_NAME_LEAST_PX:
+			names.append(rock_name(run.medium))
+	return names
+
+
+## A rock's name as the zoomed Column writes it: "SANDSTONE".
+static func rock_name(medium: Medium) -> String:
+	return String(medium.name).replace("_", " ").to_upper()
+
+
+## A rock's name centred on `middle_x`, its baseline at `base`, in the
+## prototype's faint white.
+static func _draw_rock_name(canvas: CanvasItem, text: String, middle_x: float, base: float) -> void:
+	var font := StationTheme.font()
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, StationTheme.PANEL_FONT_TAG).x
+	canvas.draw_string(font, Vector2(middle_x - wide / 2.0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			StationTheme.PANEL_FONT_TAG, StationTheme.faded(StationTheme.NOW_COLOUR, 0.8))
 
 
 ## Where the Arm is locked on, at `spot_x`: on the close-up the analysis head

@@ -34,6 +34,9 @@ const STORE := &"store"
 const STRIPS: Array[StringName] = [TRANSMISSION, QUEUE, LINK, MESSAGES, RESCUE, STORE]
 ## A queue row's reading name is this and its place (CommsDetail).
 const QUEUE_ROW := "queue_row_"
+## How long, in dive seconds, TRANSMISSION's close-up says a record was paid
+## (the prototype's "PAID · name").
+const PAID_SAID_S := 4.0
 
 ## The strip selected: its close-up is the right panel.
 var selected_strip := TRANSMISSION
@@ -53,6 +56,12 @@ var _read := {}
 ## The Habitat, asked what lies under the centre dot while a record is
 ## carried.
 var _room: Node3D
+## The transmission and what had been paid at the last step, to see a record
+## paid (follow_paid()); the record last paid by the link and when.
+var _was_sending: SurveyStretch = null
+var _was_paid := 0.0
+var _paid_record: SurveyStretch = null
+var _paid_at := -INF
 
 
 func paired() -> bool:
@@ -76,13 +85,35 @@ func build(room: Node3D) -> void:
 
 
 ## Its panels fold out while the crew is at it; a stranded strip selected
-## gives way to TRANSMISSION once relit; a carried record follows the dot.
+## gives way to TRANSMISSION once relit; a carried record follows the dot; a
+## record the link has just paid for is noted (follow_paid()).
 func show(at: bool) -> void:
+	follow_paid()
 	station.set_open(at)
 	if not selected_strip in shown_strips(sim):
 		selected_strip = TRANSMISSION
 	if held_record != null:
 		follow_drag(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), _place_under_dot())
+
+
+## Notes a record paid since the last step: the pay went up while the
+## record that was going up is going no longer. Read from what the
+## simulation already answers (transmission(), paid()), each O(1), so no
+## event is needed; pay that comes at the surface has no transmission going.
+func follow_paid() -> void:
+	var sending := sim.transmission()
+	var paid := sim.paid()
+	if paid > _was_paid and _was_sending != null and sending != _was_sending:
+		_paid_record = _was_sending
+		_paid_at = sim.dive_time()
+	_was_sending = sending
+	_was_paid = paid
+
+
+## The record the link has paid for within the last PAID_SAID_S, or null.
+func just_paid() -> SurveyStretch:
+	var since := sim.dive_time() - _paid_at
+	return _paid_record if since >= 0.0 and since < PAID_SAID_S else null
 
 
 ## The strips shown now: RESCUE and STORE only while stranded.

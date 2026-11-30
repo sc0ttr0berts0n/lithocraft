@@ -8,10 +8,12 @@
 ##             autopilot and what waits for EXEC; back to the Course, back
 ##             upright, EXEC and into the Cockpit.
 ##   SPEED     the speed as a figure, what holds it, and the throttle set;
-##             the throttle's pair and the autopilot.
+##             under it the speed's history; the throttle's pair and the
+##             autopilot.
 ##   STEERING  the steering effort set, and the autopilot's own limit; its
 ##             pair and back to the Course.
-##   DEPTH     the depth and how fast it changes.
+##   DEPTH     the depth and how fast it changes; under it the depth's
+##             history, deeper lower.
 ##   GLIDE     the range left in a Glide, else the plot and the reach the
 ##             Head's heat allows, or why it cannot start; start it or drop
 ##             out.
@@ -19,8 +21,8 @@
 ## Under every close-up, the Drive's status lines (show_lines()): the Course
 ## as Navigation writes it, whether the Drive follows it, and the Glide.
 ##
-## It reads only the simulation and the glance's selection, and keeps no
-## state. Its writing is Labels under the pair's Theme; its colours are
+## It reads only the simulation, the glance's selection and the histories
+## DriveStation keeps (ReadingHistory), and keeps no state. Its writing is Labels under the pair's Theme; its colours are
 ## StationTheme's.
 class_name DriveDetail
 extends Control
@@ -42,10 +44,22 @@ const _ROW_PX := 18.0
 const _LINE_PX := 15.0
 const _COMPASS_PX := 190.0
 const _KEY_COLUMN_PX := 78.0
+## The history plots' heights at their most (the prototype's), and the least
+## worth drawing.
+const _SPEED_PLOT_PX := 120.0
+const _DEPTH_PLOT_PX := 140.0
+const _PLOT_LEAST_PX := 40.0
+## The speed plot's top is at least the glance's crawl scale; the depth
+## plot spans at least this many metres, so a halt is not drawn as noise.
+const DEPTH_SPAN_LEAST_M := 1.0
 
 var sim: DiveSimulation
 ## The left panel, whose selection this one shows.
 var glance: DriveGlance
+## The speed and the depth over the last minutes (DriveStation's); none, no
+## plot.
+var speed_history: ReadingHistory
+var depth_history: ReadingHistory
 
 var _title := Label.new()
 var _subtitle := Label.new()
@@ -70,6 +84,9 @@ var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_drive")
 var _glide := PanelButton.for_key("START THE GLIDE", &"glide")
 ## The groups' boxes, as last placed.
 var _groups: Array[Rect2] = []
+## The history plot's box, as last placed; empty while none shows.
+var _plot := Rect2()
+var _plot_legend := Label.new()
 
 
 ## The words for what waits for EXEC: the pending Course and the pending
@@ -114,7 +131,8 @@ func texts() -> PackedStringArray:
 
 
 func labels() -> Array[Label]:
-	var all: Array[Label] = [_title, _subtitle, _figure, _unit, _caption, _bar_legend, _throttle_name, _effort_name]
+	var all: Array[Label] = [_title, _subtitle, _figure, _unit, _caption, _bar_legend, _plot_legend, _throttle_name,
+			_effort_name]
 	all.append_array(_rows)
 	all.append_array(_values)
 	all.append_array(_lines)
@@ -150,6 +168,38 @@ func readings() -> Dictionary:
 	return {StringName("%s_detail" % strip()): _close_up()}
 
 
+## The close-up's history plot, in the panel's pixels; empty while none
+## shows (only SPEED and DEPTH have one).
+func plot() -> Rect2:
+	return _plot
+
+
+## The history the close-up plots, or null.
+func plotted() -> ReadingHistory:
+	match strip():
+		DriveGlance.SPEED:
+			return speed_history
+		DriveGlance.DEPTH:
+			return depth_history
+	return null
+
+
+## The values at the plot's foot and top: the speed from rest up to the
+## fastest kept (at least the glance's crawl scale); the depth turned over,
+## the shallowest kept at the top and the deepest at the foot, at least
+## DEPTH_SPAN_LEAST_M apart.
+func plot_range() -> Vector2:
+	var history := plotted()
+	if history == null:
+		return Vector2.ZERO
+	var span := history.span()
+	if strip() == DriveGlance.SPEED:
+		return Vector2(0.0, maxf(span.y, DriveGlance.SPEED_SCALE_MPS))
+	var middle := (span.x + span.y) / 2.0
+	var half := maxf(span.y - span.x, DEPTH_SPAN_LEAST_M) / 2.0
+	return Vector2(middle + half, middle - half)
+
+
 ## The big compass, in the Course's close-up: its centre and radius.
 func compass_circle() -> Dictionary:
 	var box := _close_up()
@@ -177,6 +227,7 @@ func _init() -> void:
 	_own(_unit, StationTheme.PANEL_FONT_UNIT)
 	_own(_caption, StationTheme.PANEL_FONT_SMALL)
 	_own(_bar_legend, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
+	_own(_plot_legend, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
 	_caption.clip_text = true
 	for i in COURSE_ROWS:
 		var key := Label.new()
@@ -410,6 +461,7 @@ func _place() -> void:
 		_caption.position = Vector2(0.0, y + _FIGURE_ROW_PX)
 		_caption.size = Vector2(size.x, _CAPTION_ROW_PX)
 		_bar_legend.position = Vector2(0.0, _bar().end.y + 4.0)
+	_place_plot(box)
 	var line_y := _lines_top()
 	for line in _lines:
 		if not line.visible:
@@ -444,6 +496,30 @@ func _place_controls() -> void:
 		y += PanelButton.HEIGHT_PX + 6.0
 
 
+## The history plot under the bar and its legend, as tall as the
+## prototype's or the room left; its legend (the span and how long it
+## covers) over it. None on a close-up without one, or with too little room.
+func _place_plot(box: Rect2) -> void:
+	_plot = Rect2()
+	var history := plotted()
+	_plot_legend.visible = false
+	if history == null:
+		return
+	var top := _bar().end.y + 4.0 + _bar_legend.get_minimum_size().y + _GAP_PX
+	var legend := _plot_legend.get_minimum_size().y + 2.0
+	var most := _SPEED_PLOT_PX if strip() == DriveGlance.SPEED else _DEPTH_PLOT_PX
+	var tall := minf(most, box.end.y - top - legend)
+	if tall < _PLOT_LEAST_PX:
+		return
+	var span := plot_range()
+	_plot_legend.text = "LAST %d MIN · %s" % [roundi(ReadingHistory.LENGTH * ReadingHistory.SAMPLE_S / 60.0),
+			("0 to %.1f m/s" % span.y) if strip() == DriveGlance.SPEED else ("%.0f m to %.0f m" % [span.y, span.x])]
+	_plot_legend.visible = true
+	_mean(_plot_legend, StationTheme.LEGEND)
+	_plot_legend.position = Vector2(0.0, top)
+	_plot = Rect2(0.0, top + legend, size.x, tall)
+
+
 ## The close-up's bar, under its figure and caption, for every strip but the
 ## Course's.
 func _bar() -> Rect2:
@@ -463,6 +539,9 @@ func _draw() -> void:
 		return
 	for group in _groups:
 		PanelButton.draw_group(self, group)
+	if _plot.has_area():
+		var span := plot_range()
+		plotted().draw(self, _plot, span.x, span.y, StationTheme.NOW_COLOUR)
 	match strip():
 		DriveGlance.COURSE:
 			var circle := compass_circle()
