@@ -328,6 +328,10 @@ var _crossing_for := []
 var _transducer := Transducer.new()
 ## The Reactor's spot shot is to go out on the next step (spot_shot()).
 var _spot_shot_pending := false
+## Where the spot shot would go now (LookAhead.shot_at()), and what it was
+## worked out for (_shot()): once a step at most, so a view may ask each frame.
+var _shot_now: LookAhead.Shot = null
+var _shot_for := []
 ## Stranding, rescue and death: what losing the plasma or the hull comes to
 ## (sim/stranding.gd).
 var _stranding := Stranding.new()
@@ -667,6 +671,85 @@ func spot_shot() -> void:
 		_events.append({type = &"pulse_refused", station = STATION_REACTOR})
 		return
 	_spot_shot_pending = true
+
+
+## The width the Reactor's spot shot would go out at now (spot_shot()), one
+## of BEAM_WIDTHS: the narrowest whose cone takes in the stretch of the
+## projected path where its crossing of the Inferred Boundary ahead may truly
+## lie; BEAM_NARROW with no crossing. What it is sent at and drawn at alike.
+func spot_shot_width() -> StringName:
+	return _shot().width
+
+
+## The half-angle of the spot shot's cone at spot_shot_width(), degrees.
+func spot_shot_half_angle() -> float:
+	return Beam.half_angle_of(_shot().width)
+
+
+## The spot shot's axis now, unit length in the world frame: from the Head
+## at spot_shot_crossing(), or heading() with no crossing. Navigation's Beam
+## (beam_axis()) is its own and never follows it.
+func spot_shot_axis() -> Vector3:
+	return _shot().axis
+
+
+## Where the projected path crosses the Inferred Boundary ahead, the place
+## the spot shot is aimed at, in the world frame (as head_position()); NAN in
+## every part with no crossing the scan shows.
+func spot_shot_crossing() -> Vector3:
+	return _shot().crossing
+
+
+## How far either way along the projected path that crossing may truly lie,
+## metres (the Boundary's plus-or-minus there); 0 with no crossing.
+func spot_shot_crossing_doubt() -> float:
+	return _shot().doubt
+
+
+## How much a spot shot sent now would firm STANDBY's guess, against one
+## sent with the transducer cool: its echo off the crossing (from as far as
+## the crossing is, at its width's gain, through the Medium the Head is in)
+## heard clearly over the noise now, as a share of how clearly a cool
+## transducer would hear it over the same noise. 1 cool, less the hotter.
+## Real basis: a receiver's sensitivity falls as it heats, and an echo's
+## worth to a stack goes as its signal over noise.
+func spot_shot_firming() -> float:
+	var shot := _shot()
+	var metres := 0.0 if not shot.aimed() else _position.distance_to(shot.crossing)
+	var gain := Echoes.gain_of(Beam.half_angle_of(shot.width))
+	var strength := gain * exp(-Echoes.fading(metres, _medium_here().sound_carrying)) * navigation_supplied()
+	var cool := Echoes.clarity(strength, Echoes.heard_noise(_noise.total(), _pulse_module))
+	if cool <= 0.0:
+		return 0.0
+	return Echoes.clarity(strength, _heard_noise()) / cool
+
+
+## The level way the spot shot's section looks (spot_shot_section()), unit
+## length: toward the crossing across the ground, or along the compass
+## heading (heading_degrees()) when the crossing lies straight below or
+## above, or there is none.
+func spot_shot_onward() -> Vector3:
+	var shot := _shot()
+	var level := Vector3.ZERO
+	if shot.aimed():
+		level = shot.crossing - _position
+		level.y = 0.0
+	if level.length() < 1.0:
+		level = Vector3(_direction.x, 0.0, _direction.z)
+	if level.length() < 0.01:
+		var bearing := deg_to_rad(_bearing)
+		return Vector3(sin(bearing), 0.0, -cos(bearing))
+	return level.normalized()
+
+
+## The Inferred Boundary the spot shot is aimed at, in section along
+## spot_shot_onward() (LookAhead.section_of()): `count` places from `behind`
+## metres before the crossing to `beyond` past it across the ground, each
+## with how far up or down it may truly lie. Empty with no crossing. A walk
+## over the patches each call: a view asks it at its pace, not every frame.
+func spot_shot_section(behind: float, beyond: float, count: int) -> LookAhead.Section:
+	return LookAhead.section_of(_scan.inferred(), _shot().crossing, spot_shot_onward(), _position,
+			behind, beyond, count)
 
 
 ## Navigation: the Beam's width, one of BEAM_WIDTHS (an unknown one is
@@ -4425,30 +4508,30 @@ func _send_pulse() -> void:
 ## pulse's, through the same transducer, which it heats; Navigation's Beam is
 ## left as it was. Drowned in a Glide, as any pulse is.
 func _send_spot_shot() -> void:
-	var path := _path_ahead()
-	var crossing := LookAhead.crossing_on(_scan.inferred(), path, _look.spent_ahead(_distance))
-	var origin := head_position()
-	var axis := _direction
-	var width := BEAM_NARROW
-	if not crossing.is_empty():
-		var place: Vector3 = crossing[0]
-		if not place.is_equal_approx(origin):
-			axis = (place - origin).normalized()
-		var doubt := LookAhead.doubt_metres(crossing[1], crossing[2])
-		var may_lie: Array[Vector3] = [LookAhead.place_along(path, crossing[1] - doubt),
-				LookAhead.place_along(path, crossing[1] + doubt)]
-		width = Beam.narrowest_taking_in(origin, axis, may_lie)
+	var shot := _shot()
+	var width := shot.width
 	var drowned := _glide.active()
 	if drowned:
 		_scan.pulse_drowned()
 	else:
 		var gain := Echoes.gain_of(Beam.half_angle_of(width))
-		_scan.take_pulse(origin, Beam.rays_of(width, axis, _scan.random(), _direction),
+		_scan.take_pulse(head_position(), Beam.rays_of(width, shot.axis, _scan.random(), _direction),
 				_layout.echoes_along.bind(gain, Echoes.reach(gain)), navigation_supplied(), _heard_noise(),
 				_dive_time)
 	_transducer.fired()
-	_events.append({type = &"spot_shot_sent", width = width, aimed = not crossing.is_empty(),
-			drowned = drowned})
+	_events.append({type = &"spot_shot_sent", width = width, aimed = shot.aimed(), drowned = drowned})
+
+
+## Where the spot shot would go now (LookAhead.shot_at() along _path_ahead()),
+## worked out afresh only when the time, the scan or the Drive's setting has
+## changed since.
+func _shot() -> LookAhead.Shot:
+	var looking_for := [_dive_time, _position, _direction, _scan.revision(), _speed,
+			_drive.wanted_direction(), _effective_steering_effort(), _look.spent_ahead(_distance)]
+	if _shot_now == null or looking_for != _shot_for:
+		_shot_for = looking_for
+		_shot_now = LookAhead.shot_at(_scan.inferred(), _path_ahead(), _direction, _look.spent_ahead(_distance))
+	return _shot_now
 
 
 ## The running Sweep's time goes on by a step: the rays now due are cast from
