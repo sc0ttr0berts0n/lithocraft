@@ -7,9 +7,10 @@
 ## the Arm, the Cockpit, _at()), runs the step, and hands each body of view
 ## logic that stands on its own to a class it owns: each Station's to its
 ## StationView (STATIONS), locking on and riding to ArmRiding, the centre dot
-## and clicks to CentreDot, the room, Bore and windows to HabitatRoom, the
-## notice to DiveNotices, the debug keys to DebugPanel, Esc's settings menu to
-## SettingsMenu (docs/conventions/view.md).
+## and clicks to CentreDot, a right click's framed panel to PanelFraming,
+## the room, Bore and windows to HabitatRoom, the notice to DiveNotices, the
+## debug keys to DebugPanel, Esc's settings menu to SettingsMenu
+## (docs/conventions/view.md).
 extends Node3D
 
 const BORE_RADIUS := 0.8
@@ -155,6 +156,8 @@ var _shake_m := 0.0
 ## The centre dot: marks what the crew is looking at while the mouse looks,
 ## and what a click does (CentreDot).
 var _dot := CentreDot.new()
+## The panel a right click frames (#239), the eye square-on to it.
+var _framing := PanelFraming.new()
 
 @onready var _dive_view: DiveView = %DiveView
 ## The F1 controls, built from the key map.
@@ -224,6 +227,7 @@ func _ready() -> void:
 	_crew.position = Vector3(0, -(OUTER_RADIUS + BORE_RADIUS) / 2.0, -LENGTH / 2.0 + CrewMember.BODY)
 	_crew.basis = Basis.looking_at(Vector3.RIGHT, Vector3.BACK)
 	add_child(_crew)
+	_framing.build(self)
 	var arm_view := ArmView.new()
 	arm_view.arm = _arm
 	arm_view.rail_radius = BORE_RADIUS + RAIL_GAP
@@ -356,10 +360,46 @@ func seat_at(station: StringName) -> void:
 
 
 ## Turns the crew member's look onto a point (Habitat frame), as the mouse
+## would; framed (#239), puts the centre dot on it, held on the panel framed;
 ## would, so the centre dot lies on it. For a tool or a test that points at a
 ## reading; the crew's own way is the mouse.
 func look_onto(point: Vector3) -> void:
-	_crew.look_onto(point)
+	if _framing.is_framed():
+		_framing.dot_onto(point)
+	else:
+		_crew.look_onto(point)
+
+
+## The mouse's travel, in pixels, once it looks: framed (#239), it moves the
+## centre dot across the panel, held on it; otherwise it turns the head
+## (CrewMember.look()).
+func look(relative: Vector2) -> void:
+	if _framing.is_framed():
+		_framing.move_dot(relative)
+	else:
+		_crew.look(relative)
+
+
+## A right click (#239, CentreDot.toggle_framing()): frames the panel under the
+## centre dot at the Station the crew is at, or, framed, lets go; says
+## whether a panel is framed after it. What a right click does once the mouse
+## looks; for a tool or a test, as look_onto() points.
+func frame_under_dot() -> bool:
+	return _dot.toggle_framing()
+
+
+## Whether a panel is framed (#239).
+func framed() -> bool:
+	return _framing.is_framed()
+
+
+## Framed, the mouse moves the centre dot, not the head: its travel is taken
+## here before the crew member would turn by it.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _framing.is_framed() \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_framing.move_dot((event as InputEventMouseMotion).relative)
+		get_viewport().set_input_as_handled()
 
 
 ## A click from the Arm on the Column (#179, ArmRiding): on a feature in it, locks on to
@@ -534,6 +574,7 @@ func _physics_process(delta: float) -> void:
 		_crew.hold(_arm.held_eye(), look, settle)
 	else:
 		_crew.step(felt, delta)
+	_framing.step(delta)
 	# The Head's shudder, the grip waves slipping on the wall, and heat
 	# wearing the hull are felt. Once the dive is over only its end lurch is,
 	# settling to still before the outcome shows. The sparks and groans
@@ -552,8 +593,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_navigation.hover(_dot.show(), _crew.view())
-	_dot.repeat_held(delta, Input.get_mouse_button_mask() != 0)
+	_navigation.hover(_dot.show(), _dot.pointer())
+	_dot.repeat_held(delta, (Input.get_mouse_button_mask() & MOUSE_BUTTON_MASK_LEFT) != 0)
 
 
 ## What lies under the centre dot (CentreDot.under()): {} for no Station
@@ -694,6 +735,10 @@ func _build_dot() -> void:
 	_dot.at = _at
 	_dot.run_key = run_key
 	_dot.riding = _riding
+	_dot.framing = _framing
+	_framing.crew = _crew
+	_framing.arm = _arm
+	_framing.at = _at
 	_dot.repeating = REPEATING
 	_dot.build($Overlay)
 

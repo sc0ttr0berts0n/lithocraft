@@ -76,7 +76,9 @@ func test_the_lights_fill_from_the_outside_toward_the_middle() -> void:
 func test_the_lights_take_over_from_the_track_only_for_the_last_seconds() -> void:
 	assert_bool(ShiftLights.takes_over(ShiftLights.reading(60.0, FRESH))).is_false()
 	assert_bool(ShiftLights.takes_over(ShiftLights.reading(30.0, FRESH))).is_false()
-	assert_bool(ShiftLights.takes_over(ShiftLights.reading(5.0, FRESH))).is_true()
+	# On a fresh Head about the last 5 s (#241: 10 was not dramatic enough).
+	assert_bool(ShiftLights.takes_over(ShiftLights.reading(7.0, FRESH))).is_false()
+	assert_bool(ShiftLights.takes_over(ShiftLights.reading(4.0, FRESH))).is_true()
 	assert_bool(ShiftLights.takes_over(ShiftLights.reading(INF, FRESH, true, 10.0))).is_true()
 	# A worn Head's take over later.
 	var first_fresh := 0.0

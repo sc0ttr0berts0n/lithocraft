@@ -2,7 +2,8 @@
 ## Habitat: the one mark drawn over the crew's view, brighter over a reading;
 ## what lies under it; a click that captures the mouse, presses the control
 ## under the dot at the crew's Station, or else locks on to a feature in the
-## Column from the Arm (ArmRiding).
+## Column from the Arm (ArmRiding); a right click that frames the panel under
+## the dot or lets go (PanelFraming, #239), the dot then moving across it.
 class_name CentreDot
 extends RefCounted
 
@@ -23,6 +24,8 @@ var at: Callable
 var run_key: Callable
 ## Where a click that presses no control locks on.
 var riding: ArmRiding
+## The panel a right click frames, where the dot then lies.
+var framing: PanelFraming
 ## The actions whose control, held down under the dot, repeats as its held
 ## key does (Habitat.REPEATING, #194); none unless given.
 var repeating: Array[StringName] = []
@@ -36,11 +39,7 @@ var _repeat := HoldRepeat.new()
 ## mouse is captured, on `overlay`.
 func build(overlay: Node) -> void:
 	_dot = Panel.new()
-	_dot.set_anchors_preset(Control.PRESET_CENTER)
-	_dot.offset_left = -DOT_PX / 2.0
-	_dot.offset_top = -DOT_PX / 2.0
-	_dot.offset_right = DOT_PX / 2.0
-	_dot.offset_bottom = DOT_PX / 2.0
+	_dot.size = Vector2(DOT_PX, DOT_PX)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var round := StyleBoxFlat.new()
 	round.bg_color = Color.WHITE
@@ -52,9 +51,12 @@ func build(overlay: Node) -> void:
 
 
 ## Each frame: the dot shows while the mouse is captured, brighter over a
-## reading; returns what lies under it then (under()), {} while hidden.
+## reading, in the middle of the window or, framed, where it lies on the
+## panel; returns what lies under it then (under()), {} while hidden.
 func show() -> Dictionary:
 	_dot.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var middle := _dot.get_viewport_rect().size / 2.0
+	_dot.position = (framing.dot_on_screen() if _framed() else middle) - _dot.size / 2.0
 	var under_now := under() if _dot.visible else {}
 	if _dot.visible:
 		_dot.self_modulate = DOT_ON_READING if under_now.get("reading", -1) >= 0 else DOT_OFF_READING
@@ -70,7 +72,7 @@ func under() -> Dictionary:
 	var faces: Array[Pointing.Face] = []
 	for station in stations:
 		faces.append(station.face())
-	var view := crew.view()
+	var view := pointer()
 	var found := Pointing.under(view.origin, -view.basis.z, faces, column_radius)
 	if found.is_empty():
 		return {}
@@ -119,7 +121,7 @@ func _button_under() -> PanelButton:
 	if under_now.is_empty() or not at.call(under_now.station):
 		return null
 	var station: GimballedStation = under_now.station
-	var view := crew.view()
+	var view := pointer()
 	return station.button_at(Pointing.on_face(view.origin, -view.basis.z, station.face()))
 
 
@@ -132,14 +134,55 @@ func _press(command: Dictionary) -> void:
 	run_key.call(command.action, command.index)
 
 
+## Where the eyes look from and toward the centre dot (Habitat frame), the
+## dot along its -Z: the crew's own view, or, framed, toward the dot on the
+## panel (PanelFraming.pointer()).
+func pointer() -> Transform3D:
+	return framing.pointer() if _framed() else crew.view()
+
+
+## A right click once the mouse looks (#239): frames the panel under the
+## centre dot at the Station the crew is at, or, framed, lets go. Returns
+## whether a panel is framed after it.
+func toggle_framing() -> bool:
+	if _framed():
+		framing.let_go()
+		return false
+	var under_now := under()
+	if under_now.is_empty() or not at.call(under_now.station):
+		return false
+	var station: GimballedStation = under_now.station
+	var view := crew.view()
+	return framing.frame(station, Pointing.on_face(view.origin, -view.basis.z, station.face()))
+
+
+func _framed() -> bool:
+	return framing != null and framing.is_framed()
+
+
 ## Click: the first captures the mouse to look; once it looks, a click on a
 ## control of the Station the crew is at presses it (press()), and one from
 ## the Arm on a feature in the Column locks on to it
-## (ArmRiding.lock_on_under_dot()).
+## (ArmRiding.lock_on_under_dot()); framed, only a control.
 func _key_click(_index: int) -> void:
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if _capture():
 		return
-	if not press():
+	if not press() and not _framed():
 		riding.lock_on_under_dot()
+
+
+## Right click: frames the panel under the dot or lets go
+## (toggle_framing()). It leaves the mouse as it is, so a tool can frame
+## (`--key "<s> frame"`) without taking the mouse; framing sends the
+## simulation nothing, so it needs no capturing click first.
+func _key_frame(_index: int) -> void:
+	toggle_framing()
+
+
+## Captures the mouse if it is not yet, and says whether it did.
+func _capture() -> bool:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		return false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	return true
 

@@ -417,7 +417,7 @@ func _cross(after_crossing := Callable(), prepared := false, seconds := 60.0) ->
 	var sim := _one_boundary()
 	if prepared:
 		DiveTestKit.run_until(sim, &"boundary_approaching")
-		DiveTestKit.tune(sim, STANDBY, Vector2(sim.wobble_ahead_frequency(), sim.wobble_ahead_amplitude()))
+		DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_in(DiveTestKit.hard()))
 	DiveTestKit.run_until(sim, &"boundary_crossed")
 	if after_crossing.is_valid():
 		after_crossing.call(sim)

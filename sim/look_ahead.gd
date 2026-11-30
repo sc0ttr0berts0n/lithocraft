@@ -73,6 +73,8 @@ class Sighting:
 	## Metres the Head has run past where the scan put it with no crossing
 	## felt: it is overdue by this much.
 	var overdue := 0.0
+	## How far either way of `metres` it may truly lie, before any overdue.
+	var doubt := INF
 
 	func seen() -> bool:
 		return not is_inf(metres)
@@ -87,23 +89,43 @@ class Sighting:
 ## there, where the vessel will cross it, and of the one along `direction`
 ## without it. Does nothing while a crossing felt is being settled into
 ## (holding()).
+## `heard` is what listening hears along `direction` (Listening.Heard), taken
+## beside the patches: a Boundary it hears nearer than any the scan shows is
+## the one ahead, as sure as listening is; one it hears where the scan shows
+## one makes that surer (_together()). Its confidence is never the layout's,
+## only what the Head's echo tells.
 func look(patches: Array[BoundaryPatch], origin: Vector3, direction: Vector3, distance: float,
-		beyond: Vector2, beyond_seed: int, crossing := Vector3(NAN, NAN, NAN)) -> void:
+		beyond: Vector2, beyond_seed: int, crossing := Vector3(NAN, NAN, NAN),
+		heard: Listening.Heard = null) -> void:
 	if _holding:
 		return
 	var from := spent_ahead(distance)
+	if heard != null and (not heard.hears() or heard.metres < from):
+		heard = null  # Nothing heard, or the Boundary just crossed.
 	var found := BoundaryFit.ahead(patches, origin, direction, from)
+	var listened := 0.0
+	if heard != null and (is_inf(found.x)
+			or heard.metres + heard.doubt < found.x - doubt_metres(found.x, found.y)):
+		# Listening hears a Boundary nearer than any the scan shows.
+		found = Vector3(heard.metres, 0.0, NAN)
+		listened = heard.confidence
+	elif heard != null and absf(heard.metres - found.x) <= heard.doubt + doubt_metres(found.x, found.y):
+		listened = heard.confidence
 	if not is_inf(found.x):
 		_sighting.metres = found.x
-		_sighting.confidence = found.y
+		_sighting.confidence = _together(found.y, listened)
 		_sighting.contrast = found.z
 		_sighting.overdue = 0.0
+		_sighting.doubt = doubt_metres(found.x, _sighting.confidence)
+		if listened > 0.0:
+			_sighting.doubt = minf(_sighting.doubt, heard.doubt)
 		_sighting_at = distance + found.x
 	elif _sighting.seen() and _sighting_at - distance <= _REACHED_M \
 			and distance - _sighting_at <= _SCAN_OUT_M:
 		# The Head has come to where the scan put it and nothing was felt.
 		_sighting.metres = 0.0
 		_sighting.overdue = maxf(0.0, distance - _sighting_at)
+		_sighting.doubt = minf(_sighting.doubt, doubt_metres(0.0, _sighting.confidence))
 	else:
 		_sighting = Sighting.new()
 		_sighting_at = INF
@@ -111,8 +133,14 @@ func look(patches: Array[BoundaryPatch], origin: Vector3, direction: Vector3, di
 	if not is_nan(crossing.x) and not crossing.is_equal_approx(origin):
 		var there := BoundaryFit.ahead(patches, origin, (crossing - origin).normalized(), from)
 		if not is_inf(there.x):
-			sure = there.y
+			sure = _together(there.y, listened)
 	_guess = WobbleGuess.of(beyond, sure, beyond_seed)
+
+
+## How sure two independent hearings of one Boundary make it together, each
+## 0 to 1: surer than either, never sure.
+static func _together(one: float, other: float) -> float:
+	return 1.0 - (1.0 - clampf(one, 0.0, 1.0)) * (1.0 - clampf(other, 0.0, 1.0))
 
 
 ## Metres ahead of the Head, `distance` metres along its path, within which
@@ -406,7 +434,7 @@ func countdown(speed: float) -> float:
 func countdown_doubt(speed: float) -> float:
 	if is_inf(countdown(speed)):
 		return INF
-	return (doubt_metres(_sighting.metres, _sighting.confidence) + _sighting.overdue) / speed
+	return (_sighting.doubt + _sighting.overdue) / speed
 
 
 ## The seconds beyond which the countdown says no more than "beyond this".

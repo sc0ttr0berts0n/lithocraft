@@ -13,7 +13,8 @@ Where the path turns off the patches, the Boundary ahead is carried as its neare
 The crossing is worked out again only when the scan, the Drive's setting or a 5 m stretch changes it; the countdown and `rock_ahead()` stay dead ahead.
 
 **The Sweep.**
-`Sweep` (`sim/sweep.gd`, owned as `_sweep`) winds one narrow beam about the heading it began on, from the Beam's half-angle (`sweep_from_angle()`) out to 90 degrees, its angle rising evenly over `_TURNS` turns of equal time: rays per solid angle go as 1 / sine, none behind.
+`Sweep` (`sim/sweep.gd`, owned as `_sweep`) winds one narrow beam about the heading it began on, from the Beam's half-angle (`sweep_from_angle()`) out to 90 degrees, spaced for equal area (#242): ray i sits where the cosine of its off-axis angle has fallen evenly, (i + 1/2) / `rays()` of the way, turned the golden angle from the last, so rays per solid angle are even, none behind.
+`Sweep.spiral_at()` is the one source for `direction()` and the view; `reached_angle()` follows the same curve and so rises quickly at first.
 Each ray listens 2 x range / `_LISTEN_SPEED_M_S` (`sweep_duration()` is its rays times that, so a longer range takes longer), out to the range or `Echoes.reach(Sweep.gain())`, whichever is nearer; a step casts only the rays now due (`Sweep.due()`).
 The smear is a picture drawn as if the scanner stood still: each ray leaves the Head as it is now (`Sweep.direction(index, heading())`) and is placed as if from where and how the Sweep began (`Sweep.where_placed()`).
 Its points wait in `_sweep_heard` and go in a batch every `_HAND_IN_S` (`_hand_in_sweep()`: one `_take_in()`, then the look-ahead), so the fit and the views never change every step.
