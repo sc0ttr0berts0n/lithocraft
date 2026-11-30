@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 
 const BEARINGS: Array[float] = [0.0, 60.0, 90.0, 200.0, 315.0]
 const PITCHES: Array[float] = [90.0, 60.0, 30.0, 0.0, -45.0]
+const _Habitat := preload("res://view/habitat.gd")
 
 
 ## The way the Head points at this compass heading and pitch (+90 straight
@@ -316,7 +317,7 @@ func test_the_display_reads_the_scan_and_never_the_layout_or_a_clock() -> void:
 
 ## The size of Navigation's scan display in the game.
 static func _game_display_px() -> Vector2i:
-	return (load("res://view/habitat.gd") as GDScript).call(&"_navigation_display_px")
+	return _Habitat._navigation_display_px()
 
 
 ## A quiet vessel straight down with a Boundary this many metres below the
@@ -379,6 +380,23 @@ func test_while_the_beam_pulses_by_itself_the_display_counts_down_to_its_next_pu
 
 	sim.set_beam_pulsing(false)
 	assert_str(display.beam_label()).not_contains("PULSE IN")
+
+
+func test_navigation_s_beam_line_counts_down_to_the_next_pulse_as_the_strip_does() -> void:
+	# #201, the developer's ruling: the status line shows the strip's countdown.
+	var sim := DiveSimulation.new(_banded())
+	sim.set_power(1.0)
+	assert_str(_Habitat._beam_line(sim)).not_contains("next pulse")
+
+	sim.set_beam_pulsing(true)
+	var first := _Habitat._beam_line(sim)
+	assert_str(first).contains("next pulse in %d m" % ceili(sim.beam_next_pulse_in()))
+	var before := sim.pulses_sent()
+	var half := sim.beam_next_pulse_in() / 2.0
+	while sim.pulses_sent() == before and sim.beam_next_pulse_in() > half:
+		sim.advance(0.1)
+	assert_str(_Habitat._beam_line(sim)).contains("next pulse in %d m" % ceili(sim.beam_next_pulse_in()))
+	assert_str(_Habitat._beam_line(sim)).is_not_equal(first)
 
 
 func test_the_display_names_the_sweep_s_range_and_how_far_a_running_one_has_got() -> void:
@@ -773,3 +791,55 @@ func test_the_scan_s_words_keep_off_its_marks_and_only_a_must_goes_over_them() -
 	assert_bool(labels.place("LESSER", [Vector2(10.0, 25.0)], Color.WHITE)).is_false()
 	assert_bool(labels.place("TITLE", [Vector2(10.0, 25.0)], Color.WHITE, 0, true)).is_true()
 	assert_array(labels.over_scan()).is_equal([false, true])
+
+
+## Places from the Head on a world-up pane this big, as the display lays it.
+func _world_up(area: Vector2, bearing: float) -> Callable:
+	var vessel := area * ScanDisplay.WORLD_VESSEL_AT
+	var scale := minf(area.x / ScanDisplay.WORLD_SPAN_M,
+			area.y * (1.0 - ScanDisplay.WORLD_VESSEL_AT.y) / ScanDisplay.WORLD_BELOW_M)
+	return func(offset: Vector3) -> Vector2: return vessel + ScanDisplay.world_up_place(offset, bearing) * scale
+
+
+func test_on_world_up_the_surface_ring_is_drawn_whole_or_not_at_all() -> void:
+	# #201: the ring was cut by the pane's top edge as the Head went deeper.
+	var area := Vector2(300.0, 130.0)
+	var whole := Rect2(Vector2.ZERO, area)
+	var shown := 0
+	var hidden := 0
+	for bearing in BEARINGS:
+		var place := _world_up(area, bearing)
+		for depth: float in [0.0, 20.0, 60.0, 120.0, 250.0, 600.0]:
+			var ring := ScanDisplay.surface_ring(place, Vector3(0.0, -depth, 0.0), area)
+			for at in ring:
+				assert_bool(whole.grow(0.01).has_point(at)) \
+						.override_failure_message("the ring is cut at %s m, bearing %s" % [depth, bearing]).is_true()
+			if ring.is_empty():
+				hidden += 1
+			else:
+				shown += 1
+		# Shallow it shows; deep it does not.
+		assert_bool(ScanDisplay.surface_ring(place, Vector3.ZERO, area).is_empty()).is_false()
+		assert_bool(ScanDisplay.surface_ring(place, Vector3(0.0, -600.0, 0.0), area).is_empty()).is_true()
+	assert_int(shown).is_greater(0)
+	assert_int(hidden).is_greater(0)
+
+
+func test_on_world_up_mid_turn_north_keeps_off_the_point_cloud() -> void:
+	# #201, the looker's tile "world-up 3D, mid-turn" (navigation.txt): N sat
+	# on the cloud, though only a title may, and only where nowhere is clear.
+	var habitat := DiveTestKit.staged_shot(self, ["--look", "Navigation", "--time", "85", "--out", "unused.png",
+			"--do", "0 debug_next_scan_view", "--do", "0 debug_next_scan_view", "--do", "0 set_power 1",
+			"--do", "0 set_steering_effort 1", "--do", "0 set_autopilot thermal true", "--do", "60 set_course 90 0",
+			"--do", "75 pulse", "--do", "80 pulse", "--do", "84 pulse"])
+	var displays := habitat.find_children("*", "ScanDisplay", true, false)
+	assert_int(displays.size()).is_equal(1)
+	var display: ScanDisplay = displays[0]
+	assert_str(String(display.sim.scan_view())).is_equal(String(DiveSimulation.SCAN_VIEW_WORLD_UP))
+	display._process(0.0)
+	var laid := display.label_boxes()
+	assert_int(laid.scan.size()).is_greater(0)
+
+	var texts: Array = laid.labels.map(func(word: Array) -> String: return word[0])
+	assert_array(texts).contains(["N"])
+	assert_array(Array(laid.over_scan)).not_contains(["N"])

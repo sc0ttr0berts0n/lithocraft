@@ -20,7 +20,10 @@ extends Control
 ## How far behind the Tail the trend is drawn, in metres: the porosity the
 ## tunnel was made in, for the trend's sake.
 const BEHIND_TAIL_M := 30.0
-const HEADER_PX := 110.0
+## The lines over the trend (header_lines()): each one's baseline and largest
+## size at zoom 1. The graph starts under the last one's foot (graph_rect()),
+## so no line lies on the graph or its words (#201).
+const HEADER_ROWS := [[18.0, 14], [36.0, 12], [52.0, 12], [68.0, 12], [84.0, 12], [100.0, 12]]
 ## Porosity at the top of the graph.
 const GRAPH_TOP_POROSITY := 0.5
 ## The graph's axes are labelled (#173, the play test's finding 16): porosity
@@ -29,6 +32,9 @@ const GRAPH_TOP_POROSITY := 0.5
 ## Their size at zoom 1, and the room between a label and the graph.
 const AXIS_FONT := 10
 const AXIS_GAP_PX := 3.0
+## The least height of the trend's graph at zoom 1: a shorter panel is drawn
+## at a smaller zoom (drawn_zoom()).
+const GRAPH_LEAST_PX := 50.0
 
 const PRIORITY_NAMES := {
 	DiveSimulation.UPLOAD_OLDEST_FIRST: "oldest first",
@@ -82,26 +88,27 @@ func _draw() -> void:
 ## the Tail meets dense rock. Each is drawn whole, its size shrunk from its
 ## own until it fits its width (fitting_points()), never cut off.
 func header_lines() -> Array[Dictionary]:
-	var z := zoom
+	var z := drawn_zoom()
 	var font := get_theme_default_font()
 	var width := maxf(size.x - 16.0 * z, 1.0)
 	var sealed := sim.tunnel_sealed()
 	var transmission := transmission_line()
 	var trend := _trend_line()
 	var rows := [
-		["TUNNEL %s" % ("SEALED" if sealed else "OPEN"), 18.0, 14,
+		["TUNNEL %s" % ("SEALED" if sealed else "OPEN"),
 				StationTheme.CAUTION_COLOUR if sealed else StationTheme.ENGAGED_COLOUR],
-		[link_line(), 36.0, 12, StationTheme.NOW_COLOUR],
-		[transmission[0], 52.0, 12, transmission[1]],
-		[_upload_line(), 68.0, 12, StationTheme.NOW_COLOUR],
-		[_priority_line(), 84.0, 12, StationTheme.SELECTED_COLOUR],
-		[trend[0], 100.0, 12, trend[1]],
+		[link_line(), StationTheme.NOW_COLOUR],
+		[transmission[0], transmission[1]],
+		[_upload_line(), StationTheme.NOW_COLOUR],
+		[_priority_line(), StationTheme.SELECTED_COLOUR],
+		[trend[0], trend[1]],
 	]
 	var lines: Array[Dictionary] = []
-	for row: Array in rows:
-		lines.append({text = row[0], at = Vector2(8.0, row[1]) * z,
-				points = fitting_points(font, row[0], width, roundi(row[2] * z)),
-				colour = row[3], width = width})
+	for i in rows.size():
+		var row: Array = rows[i]
+		lines.append({text = row[0], at = Vector2(8.0, HEADER_ROWS[i][0]) * z,
+				points = fitting_points(font, row[0], width, roundi(HEADER_ROWS[i][1] * z)),
+				colour = row[1], width = width})
 	return lines
 
 
@@ -116,15 +123,31 @@ static func fitting_points(font: Font, text: String, width: float, points: int) 
 	return fitted
 
 
-## The trend's graph in the panel's pixels: under the header, with room at its
-## left for the porosity's scale and at its foot for the distance's.
+## The zoom the panel is drawn at: `zoom`, less where the panel is too short
+## for the lines over the trend, a graph GRAPH_LEAST_PX high and the words
+## under it at that size, so a short panel (Comms' under many status lines)
+## shrinks them all together rather than lay them over each other (#201).
+func drawn_zoom() -> float:
+	if size.y <= 0.0:
+		return zoom
+	var font := get_theme_default_font()
+	var last: Array = HEADER_ROWS.back()
+	var least: float = last[0] + font.get_descent(last[1]) + 2.0 * AXIS_GAP_PX + GRAPH_LEAST_PX \
+			+ 8.0 + font.get_height(AXIS_FONT) + AXIS_GAP_PX
+	return minf(zoom, size.y / least)
+
+
+## The trend's graph in the panel's pixels: under the header's last line at its
+## largest (and its descent), with room at its left for the porosity's scale
+## and at its foot for the distance's.
 func graph_rect() -> Rect2:
-	var z := zoom
+	var z := drawn_zoom()
 	var font := get_theme_default_font()
 	var points := roundi(AXIS_FONT * z)
 	var left := 8.0 * z + font.get_height(points) + AXIS_GAP_PX * z \
 			+ font.get_string_size(_top_words(), HORIZONTAL_ALIGNMENT_LEFT, -1, points).x + AXIS_GAP_PX * z
-	var top := HEADER_PX * z
+	var last: Array = HEADER_ROWS.back()
+	var top: float = last[0] * z + font.get_descent(roundi(last[1] * z)) + 2.0 * AXIS_GAP_PX * z
 	var foot := size.y - 8.0 * z - font.get_height(points) - AXIS_GAP_PX * z
 	return Rect2(left, top, maxf(size.x - 8.0 * z - left, 1.0), maxf(foot - top, 1.0))
 
@@ -135,7 +158,7 @@ func graph_rect() -> Rect2:
 ## Head at the Head and the Tail (each left out where it would crowd the
 ## others) and the graph's end, which names the axis.
 func axis_labels() -> Array:
-	var z := zoom
+	var z := drawn_zoom()
 	var font := get_theme_default_font()
 	var points := roundi(AXIS_FONT * z)
 	var high := font.get_height(points)
@@ -176,7 +199,7 @@ static func _top_words() -> String:
 
 
 func _draw_axes(font: Font) -> void:
-	var points := roundi(AXIS_FONT * zoom)
+	var points := roundi(AXIS_FONT * drawn_zoom())
 	var ascent := font.get_ascent(points)
 	for label: Dictionary in axis_labels():
 		var box: Rect2 = label.box
@@ -192,10 +215,12 @@ func _draw_axes(font: Font) -> void:
 				points, StationTheme.LEGEND_COLOUR)
 
 
-## Porosity of the Column against distance behind the Head: the Head at the
-## left, the Tail marked, older tunnel to the right. The seal line across it.
+## Porosity of the Column against distance behind the Head, in metres (never
+## time: DiveSimulation.column_at() reads the Column by distance, and the
+## axis's words say metres behind the Head): the Head at the left, the Tail
+## marked, older tunnel to the right. The seal line across it.
 func _draw_trend(graph: Rect2, font: Font) -> void:
-	var z := zoom
+	var z := drawn_zoom()
 	draw_rect(graph, StationTheme.faded(StationTheme.RULE_COLOUR, 0.35))
 	var length := sim.vessel_length()
 	var span := length + BEHIND_TAIL_M
@@ -233,7 +258,7 @@ func _draw_trend(graph: Rect2, font: Font) -> void:
 ## The tunnel behind the Tail as it was left (TunnelLook): a strip along the
 ## graph's foot, glass, rough or sealed, each stretch named where it fits.
 func _draw_walls(graph: Rect2, length: float, span: float, font: Font) -> void:
-	var z := zoom
+	var z := drawn_zoom()
 	var pieces := _tunnel.pieces(sim)
 	var y := graph.end.y - 5.0 * z
 	var x_at := func(behind: float) -> float: return graph.position.x + graph.size.x * behind / span
