@@ -78,10 +78,6 @@ const WINDOW_OUTER := 2.75
 const LETTERING_RADIUS := 3.05
 ## How quickly the look settles onto a Station's screen while carried, per second.
 const LOOK_SETTLE_RATE := 4.0
-## The centre dot's size in pixels, and how bright it is off a reading and on one.
-const DOT_PX := 6.0
-const DOT_OFF_READING := Color(1, 1, 1, 0.45)
-const DOT_ON_READING := Color(1, 1, 1, 0.95)
 ## The Column inside the Bore glass.
 const COLUMN_RADIUS := BORE_RADIUS - 0.08
 ## How far the Habitat's Head-side wall is behind the Head, in metres: the
@@ -99,7 +95,10 @@ const STATION_REACH := 2.0
 const REPEATING: Array[StringName] = [&"tune_frequency", &"tune_amplitude"]
 ## The parts of the room besides the Stations that handle keys of their own
 ## (`_key_<action>`), with the Habitat itself: what run_key() asks.
-const ROOM_KEY_HANDLERS: Array[Script] = [preload("res://view/arm_riding.gd")]
+const ROOM_KEY_HANDLERS: Array[Script] = [
+	preload("res://view/arm_riding.gd"),
+	preload("res://view/centre_dot.gd"),
+]
 ## How far the Head's shudder shakes the crew's view, metres per m/s^2.
 const SHUDDER_SHAKE_M := 0.004
 ## How far slipping grip waves shake the crew's view at full slip, metres.
@@ -163,8 +162,9 @@ var _notices := DiveNotices.new()
 var _hull_feel := HullFeel.new()
 ## The crew's shake last frame, metres: what the end-of-dive lurch starts from.
 var _shake_m := 0.0
-## The centre dot: marks what the crew is looking at while the mouse looks.
-var _dot: Panel
+## The centre dot: marks what the crew is looking at while the mouse looks,
+## and what a click does (CentreDot).
+var _dot := CentreDot.new()
 
 @onready var _dive_view: DiveView = %DiveView
 ## The F1 controls, built from the key map.
@@ -209,6 +209,7 @@ func _ready() -> void:
 	_build_riding()
 	_key_handlers.append(self)
 	_key_handlers.append(_riding)
+	_key_handlers.append(_dot)
 	_key_handlers.append_array(_views)
 	_place_ring()
 	# Under the notice, so a notice reads clear of it.
@@ -422,50 +423,6 @@ func _wheres() -> Array:
 	return wheres
 
 
-## Click: the first captures the mouse to look; once it looks, a click on a
-## control of the Station the crew is at presses it (press_under_dot()), and
-## one from the Arm on a feature in the Column locks on to it
-## (lock_on_under_dot()).
-func _key_click(_index: int) -> void:
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		return
-	if not press_under_dot():
-		lock_on_under_dot()
-
-
-## A click on a Station's panels (#184): presses the control under the centre
-## dot (PanelButton) on the Station the crew is at, as its key would, and
-## says whether one was pressed. One that would do nothing now (not enabled)
-## takes the click and does nothing. What a click does once the mouse looks;
-## for a tool or a test that clicks, as look_onto() points.
-func press_under_dot() -> bool:
-	var under := under_dot()
-	if under.is_empty() or not _at(under.station):
-		return false
-	var station: GimballedStation = under.station
-	var view := _crew.view()
-	var button := station.button_at(Pointing.on_face(view.origin, -view.basis.z, station.face()))
-	if button == null:
-		return false
-	if button.enabled:
-		_press(button.command)
-	return true
-
-
-## What a control's command does: a key's action, as that key would, or a
-## lane of the Shift dial picked outright.
-func _press(command: Dictionary) -> void:
-	if command.has("select_channel"):
-		_sim.select_channel(command.select_channel)
-		return
-	run_key(command.action, command.index)
-
-
-func _key_release_mouse(_index: int) -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
 func _key_time_faster(_index: int) -> void:
 	_sim.set_time_rate(_sim.time_rate() * TIME_RATE_STEP)
 
@@ -654,27 +611,22 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
-	_dot.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var under := under_dot() if _dot.visible else {}
-	if _dot.visible:
-		_dot.self_modulate = DOT_ON_READING if under.get("reading", -1) >= 0 else DOT_OFF_READING
-	_navigation.hover(under, _crew.view())
+	_navigation.hover(_dot.show(), _crew.view())
 
 
-## What lies under the centre dot: {} for no Station screen, else
-## {station = the GimballedStation, reading = the index of the reading on
-## it in its face().readings (GimballedStation.reading() says what it
-## shows), or -1 for the screen between readings}. The Column in the Bore
-## hides the screens across the ring.
+## What lies under the centre dot (CentreDot.under()): {} for no Station
+## screen, else {station = the GimballedStation, reading = the index of the
+## reading on it in its face().readings, or -1 between readings}.
 func under_dot() -> Dictionary:
-	var faces: Array[Pointing.Face] = []
-	for station in _in_use:
-		faces.append(station.face())
-	var view := _crew.view()
-	var under := Pointing.under(view.origin, -view.basis.z, faces, COLUMN_RADIUS)
-	if under.is_empty():
-		return {}
-	return {station = _in_use[under.face], reading = under.reading}
+	return _dot.under()
+
+
+## A click on a Station's panels (#184, CentreDot.press()): presses the
+## control under the centre dot at the Station the crew is at, as its key
+## would, and says whether one was pressed. What a click does once the mouse
+## looks; for a tool or a test that clicks, as look_onto() points.
+func press_under_dot() -> bool:
+	return _dot.press()
 
 
 ## Puts the ring of Stations, their struts and the Arm's rail where the
@@ -783,23 +735,16 @@ func _build_debug_menu() -> void:
 	$Overlay.add_child(_debug_menu)
 
 
-## The centre dot, a small round mark at the middle of the screen, hidden
-## until the mouse is captured.
+## The centre dot over the crew's view, and what a click on it does.
 func _build_dot() -> void:
-	_dot = Panel.new()
-	_dot.set_anchors_preset(Control.PRESET_CENTER)
-	_dot.offset_left = -DOT_PX / 2.0
-	_dot.offset_top = -DOT_PX / 2.0
-	_dot.offset_right = DOT_PX / 2.0
-	_dot.offset_bottom = DOT_PX / 2.0
-	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var round := StyleBoxFlat.new()
-	round.bg_color = Color.WHITE
-	round.set_corner_radius_all(ceili(DOT_PX / 2.0))
-	round.anti_aliasing = true
-	_dot.add_theme_stylebox_override(&"panel", round)
-	_dot.visible = false
-	$Overlay.add_child(_dot)
+	_dot.sim = _sim
+	_dot.crew = _crew
+	_dot.stations = _in_use
+	_dot.column_radius = COLUMN_RADIUS
+	_dot.at = _at
+	_dot.run_key = run_key
+	_dot.riding = _riding
+	_dot.build($Overlay)
 
 
 func _build_room() -> void:

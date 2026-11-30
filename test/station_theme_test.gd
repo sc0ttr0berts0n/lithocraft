@@ -21,6 +21,7 @@ const NOT_ON_A_SCREEN: Array[String] = [
 	"start_menu.gd", "outcome_screen.gd", "controls_panel.gd",
 	"debug_panel.gd", "dive_view.gd", "key_prompt.gd", "key_map.gd",
 	"dive_notices.gd",  # the centre notice, screen-space text over the crew's view
+	"centre_dot.gd",  # the centre dot over the crew's view
 ]
 
 
