@@ -172,8 +172,7 @@ func _started_on_autopilot() -> DiveSimulation:
 	sim.set_autopilot(DiveSimulation.STATION_REACTOR, true)
 	sim.set_autopilot(DiveSimulation.STATION_DRIVE, true)
 	sim.advance(0.1)
-	sim.plot_glide(LONG_M)
-	sim.exec_pending()  # Under the Drive's autopilot the plot waits for EXEC (#195).
+	sim.plot_glide(LONG_M)  # No EXEC: a Glide plot never pends (#240).
 	sim.take_events()
 	sim.start_glide()
 	sim.advance(0.02)
