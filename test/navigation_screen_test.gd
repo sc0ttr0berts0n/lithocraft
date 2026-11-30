@@ -174,18 +174,18 @@ func test_the_section_is_true_near_and_exaggerated_further_out() -> void:
 	assert_float(stretches[-1]).is_greater(stretches[0])
 
 
-func test_in_arc_the_vessel_sits_back_opposite_its_nose_and_rose_centres_it() -> void:
+func test_in_arc_the_vessel_sits_back_opposite_its_heading_and_rose_centres_it() -> void:
 	var habitat := await _seated()
 	var sim: DiveSimulation = habitat.simulation()
 	var view := _view(habitat)
 	var plan := view.scan_view.pane_rects()[0]
-	var nose := view.scan_view.pane_place(0, sim.heading() * 10.0) - view.scan_view.pane_place(0, Vector3.ZERO)
+	var ahead := view.scan_view.pane_place(0, sim.heading() * 10.0) - view.scan_view.pane_place(0, Vector3.ZERO)
 	var vessel := view.scan_view.pane_place(0, Vector3.ZERO)
 
 	assert_bool(view.arc).is_true()
 	assert_float(vessel.distance_to(plan.size * 0.5)).is_greater(plan.size.x * 0.1)
-	if nose.length() > 0.01:
-		assert_float((vessel - plan.size * 0.5).dot(nose)).is_less(0.0)
+	if ahead.length() > 0.01:
+		assert_float((vessel - plan.size * 0.5).dot(ahead)).is_less(0.0)
 
 	_press(habitat, &"navigation_tab")
 	_step(habitat)

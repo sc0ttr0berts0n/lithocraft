@@ -257,7 +257,7 @@ const PAIR_GAP_PX := 4.0
 const ZOOM_STEPS_M: Array[float] = [100.0, 250.0, 500.0, 2000.0, 10000.0]
 const EXAGGERATIONS: Array[float] = [1.0, 1.0, 2.0, 5.0, 10.0]
 ## Navigation's one scope (#246): in ARC the vessel sits back from the plan's
-## middle, opposite its nose, by this share of the plan's side, so most of
+## middle, opposite its heading, by this share of the plan's side, so most of
 ## the plan lies ahead; and on the section it sits this far in from the
 ## pane's edge, so the path runs through the middle. ROSE centres it on both.
 const ARC_BACK_SHARE := 0.36
@@ -2315,10 +2315,10 @@ func section_direction() -> Vector3:
 
 
 ## Where the vessel sits on the scope's plan in ARC: back from the middle,
-## opposite its nose (compass `bearing`), so most of the plan lies ahead.
+## opposite its heading (compass `bearing`), so most of the plan lies ahead.
 static func arc_plan_vessel(area: Vector2, bearing: float) -> Vector2:
-	var nose := plan_place(_onward(bearing))
-	return area * 0.5 - nose * area.x * ARC_BACK_SHARE
+	var ahead := plan_place(_onward(bearing))
+	return area * 0.5 - ahead * area.x * ARC_BACK_SHARE
 
 
 ## Where the vessel sits on the scope's section in ARC: in from the pane's

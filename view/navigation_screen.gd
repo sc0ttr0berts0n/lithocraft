@@ -1,6 +1,6 @@
 ## Navigation's one screen (#246, the pick in design 41): one 16:9 panel
 ## round one big scope, its controls docked round the scope's edges, as an
-## airliner's navigation display is the console. In its screen's frame:
+## airliner's navigation display is its instrument. In its screen's frame:
 ##
 ##   top     QUIET SHIP and GLIDE lamps; SPEED, DEPTH, NEXT BOUNDARY (metres
 ##           and time, "—" until listening or an echo has found it, amber
@@ -14,7 +14,7 @@
 ##   under the section  the HEADING and PITCH dials (CourseDial), COURSE TO
 ##           TARGET and EXEC (lit only while a Course is pending).
 ##   bottom  the zoom (- and +), ARC / ROSE, 3D VIEW; the Target picked
-##           (‹ ›), its range and how far it is off the nose.
+##           (‹ ›), its range and how far it lies off the heading.
 ##
 ## The scope's own clicks (the Beam's cone dragged, a Target picked, the 3D
 ## view orbited) and the dials' are NavigationStation's, through the places
@@ -229,8 +229,8 @@ func _init() -> void:
 		var button := PanelButton.for_arrow(each[1], each[2], each[3])
 		add_child(button)
 		_controls[each[0]] = button
-	for name: String in ["BEAM", "TRANSDUCER", "PROSPECT", "SHIP", "GLIDE PLOT", "REACH", "HEADING", "PITCH",
-			"TARGET", "RANGE", "OFF NOSE", "SPAN"]:
+	for name: String in ["BEAM", "TRANSDUCER", "PROSPECT", "GLIDE PLOT", "REACH", "HEADING", "PITCH",
+			"TARGET", "RANGE", "OFF HEADING", "SPAN"]:
 		var label := PanelButton.group_name(name)
 		add_child(label)
 		_words["legend " + name] = label
@@ -239,7 +239,7 @@ func _init() -> void:
 		add_child(legend)
 		_words["legend " + name] = legend
 		_own(name, StationTheme.PANEL_FONT_SIZE + 5)
-	for name: String in ["reach", "span", "target", "range", "off nose"]:
+	for name: String in ["reach", "span", "target", "range", "off heading"]:
 		_own(name, StationTheme.PANEL_FONT_SIZE)
 	for name: String in ["QUIET SHIP", "GLIDE"]:
 		_own("lamp " + name, StationTheme.PANEL_FONT_TAG)
@@ -329,10 +329,10 @@ func _write() -> void:
 	if target:
 		var off := target.centre - sim.head_position()
 		(_words["range"] as Label).text = metres_words(off.length())
-		(_words["off nose"] as Label).text = "%d°" % roundi(rad_to_deg(sim.heading().angle_to(off)))
+		(_words["off heading"] as Label).text = "%d°" % roundi(rad_to_deg(sim.heading().angle_to(off)))
 	else:
 		(_words["range"] as Label).text = NONE
-		(_words["off nose"] as Label).text = NONE
+		(_words["off heading"] as Label).text = NONE
 	var on_scope := not three_d
 	_on_plan.visible = true
 	_on_section.visible = on_scope
@@ -430,8 +430,7 @@ func _place_left(y: float) -> void:
 	y += 18.0
 	y = _legend("PROSPECT", y)
 	y = _full(&"sweep", y, wide)
-	y = _legend("SHIP", y + 6.0)
-	y = _full(&"quiet_ship", y, wide)
+	y = _full(&"quiet_ship", y + 6.0, wide)
 	y = _legend("GLIDE PLOT", y + 6.0)
 	var small := 30.0
 	_controls[&"shorter"].position = Vector2(0.0, y)
@@ -488,7 +487,7 @@ func _place_dials(at: Vector2) -> void:
 
 
 ## The bottom row: under the plan the zoom, ARC / ROSE and 3D VIEW; under
-## the section the Target, its range and how far it is off the nose.
+## the section the Target, its range and how far it lies off the heading.
 func _place_bottom(y: float, plan: Rect2, section: Rect2) -> void:
 	var x := plan.position.x
 	for name: StringName in [&"zoom_out"]:
@@ -499,7 +498,7 @@ func _place_bottom(y: float, plan: Rect2, section: Rect2) -> void:
 	for name: StringName in [&"zoom_in", &"arc", &"three_d"]:
 		x = _in_row(name, x, y) + (12.0 if name == &"zoom_in" else 0.0)
 	x = section.end.x - 220.0
-	for name: String in ["RANGE", "OFF NOSE"]:
+	for name: String in ["RANGE", "OFF HEADING"]:
 		(_words["legend " + name] as Label).position = Vector2(x, y)
 		(_words[name.to_lower()] as Label).position = Vector2(x, y + 14.0)
 		x += 110.0
