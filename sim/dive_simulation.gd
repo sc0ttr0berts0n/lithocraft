@@ -13,7 +13,7 @@
 ## calls and the time rate (StationCalls), the tunnel and the link's rate
 ## (Tunnel), the survey (Survey), the survey aboard, its sending and its
 ## payment (SurveyLink), power between the Stations (PowerBudget), what the
-## Drive steers for (DriveSteering) and the debug commands' rules
+## Drive steers for (DriveSteering), the vessel's roll (VesselRoll) and the debug commands' rules
 ## (DebugCommands) are its own subsystems, reached only through this
 ## interface; see docs/conventions/simulation-interface.md, "Subsystems".
 ## This class is the one interface and the conductor of the step; a body of
@@ -219,6 +219,9 @@ var _drive := DriveSteering.new()
 ## The last compass heading the vessel had while not pointing straight up or
 ## down, where heading has no meaning. Degrees, 0 along -Z, 90 along +X.
 var _bearing := 0.0
+## The vessel's roll about its Bore, held upright to gravity by default
+## (sim/vessel_roll.gd).
+var _roll := VesselRoll.new()
 ## How hard the Head is steering: 0 even heating, 1 the tightest arc.
 var _steering := 0.0
 ## The path so far as (distance along it, world place) points, for the Column.
@@ -452,6 +455,39 @@ func end_override() -> void:
 		return
 	_disengage_on_command(STATION_DRIVE)
 	_drive.end_override()
+
+
+## Drive: rolls the vessel about its Bore one roll_nudge_degrees(), to the
+## right (clockwise seen from behind, looking the way the Head points) for a
+## positive `direction`, to the left for a negative one; only the sign
+## counts. The first leaves the default, held upright to gravity, as a nudge
+## leaves the Course: the vessel then holds its roll off upright, in any
+## attitude, until hold_upright() (or engaging the Drive's autopilot) puts the
+## default back. While the Drive steers straight up or down outside a Glide,
+## where upright is the top facing the Lean (roll()), a roll turns the Lean
+## instead, the way the vessel's top turns (straight down a roll to the right
+## turns it right; straight up, left), and the vessel rolls with it; what the
+## Drive steers for is untouched. It rolls at a limited rate, in the Crawl and
+## the Glide alike, never changing the way the Head points. Ignored while
+## nobody is at the Drive.
+func nudge_roll(direction: float) -> void:
+	if _off_the_crew() or not attended(STATION_DRIVE) or is_zero_approx(direction):
+		return
+	_disengage_on_command(STATION_DRIVE)
+	var degrees := signf(direction) * VesselRoll.nudge_degrees()
+	if not _glide.active() and _drive.steers_straight_up_or_down():
+		_drive.nudge(degrees * signf(_drive.steered_pitch()), 0.0)
+		return
+	_roll.nudge(degrees)
+
+
+## Drive: puts the roll's default back: the vessel rolls upright to gravity
+## again, at its limited rate. Ignored while nobody is at the Drive.
+func hold_upright() -> void:
+	if _off_the_crew() or not attended(STATION_DRIVE):
+		return
+	_disengage_on_command(STATION_DRIVE)
+	_roll.hold_upright()
 
 
 ## Drive: starts the Glide Navigation plotted (plot_glide()), on the next
@@ -734,6 +770,7 @@ func set_autopilot(station: StringName, engaged: bool) -> void:
 	_autopilot[station] = true
 	if station == STATION_DRIVE:
 		_drive.end_override()
+		_roll.hold_upright()
 		_power = _AUTOPILOT_DRIVE_POWER
 
 
@@ -1311,10 +1348,14 @@ func _step(dt: float) -> void:
 		_plasma.tend_off_rock(dt, _heat.hull_heat_share(surroundings_temperature()))
 	_share_power()
 	var depth_before := depth()
+	var way_before := _direction
 	if _glide.active():
 		_glide_on(dt)
 	else:
 		_crawl(dt)
+	# The vessel's top turns with the Head, then rolls toward where it is held.
+	_roll.step(dt, way_before, _direction, _bearing,
+			VesselRoll.upright_roll(_direction, _bearing, _drive.lean()))
 	_link.set_paused(transmission_paused())
 	_link.send(link_rate() * dt)
 	# A hull that fails on the step the Head surfaces is death all the same
@@ -1696,9 +1737,12 @@ func steering() -> float:
 ## inside the vessel (turns are too wide for their own pull to be felt), plus
 ## the shudder of the Head's grinding along the Bore.
 func felt_acceleration() -> Vector3:
-	var th := deg_to_rad(pitch())
-	return (TOWARD_UNDERSIDE * cos(th) + TOWARD_HEAD * sin(th)) * _GRAVITY \
-			+ TOWARD_HEAD * shudder() * _plasma.shudder_phase()
+	# Gravity in the vessel's own axes: its right, its top and the way the Head
+	# points, so a roll swings the felt down round the Bore.
+	var gravity := Vector3.DOWN * _GRAVITY
+	var felt := Vector3(gravity.dot(vessel_right()), gravity.dot(vessel_top()), 0.0) \
+			+ TOWARD_HEAD * gravity.dot(_direction)
+	return felt + TOWARD_HEAD * shudder() * _plasma.shudder_phase()
 
 
 ## Where the ring of Stations and the Arm's rail are along the Habitat: 0 at
@@ -2356,11 +2400,9 @@ func beam_reach() -> float:
 
 
 ## Where the Beam is aimed off the vessel's axis, degrees (set_beam_aim()):
-## x toward the vessel's right, y toward its top, each within square across.
-## The vessel does not roll, so its top is its right (level, square to its
-## compass heading) turned square to the way the Head points: up travelling
-## level, onward along the compass heading diving. Zero, dead ahead, when a
-## dive starts.
+## x toward the vessel's right, y toward its top (vessel_right(),
+## vessel_top()), each within square across, so the aim rolls with the
+## vessel. Zero, dead ahead, when a dive starts.
 func beam_aim() -> Vector2:
 	return _beam.aim()
 
@@ -2370,20 +2412,45 @@ func beam_aim() -> Vector2:
 ## (beam_axis().dot(heading()) >= 0). The look-ahead never reads it: the
 ## Boundary countdown and STANDBY's guess look along heading().
 func beam_axis() -> Vector3:
-	return _beam.axis(_direction, _vessel_right(), _vessel_top())
+	return _beam.axis(_direction, vessel_right(), vessel_top())
 
 
-## The vessel's right in the world frame: level and square to its compass
-## heading (heading_degrees(), the last one it had while straight up or down).
-func _vessel_right() -> Vector3:
-	var bearing := deg_to_rad(_bearing)
-	return Vector3(cos(bearing), 0.0, sin(bearing))
+## The vessel's roll about its Bore, degrees -180..180, + to the right
+## (clockwise seen from behind, looking the way the Head points), from the
+## reference: its right level and square to its compass heading
+## (heading_degrees(), the last one straight up or down), its top that right
+## turned square to the way the Head points. Held upright to gravity by
+## default, which off vertical is 0; straight up or down, where gravity names
+## no top, upright is the top facing the Lean (straight up, the underside
+## does), so a pitch nudge toward the Lean pulls the Head the way the top
+## faces. It rolls toward where it is held at a limited rate. Constant work.
+func roll() -> float:
+	return _roll.roll(_direction, _bearing)
 
 
-## The vessel's top in the world frame: its right turned square to the way the
-## Head points.
-func _vessel_top() -> Vector3:
-	return _vessel_right().cross(_direction).normalized()
+## Whether the vessel's roll is held upright to gravity, the default
+## (nudge_roll() leaves it, hold_upright() puts it back).
+func held_upright() -> bool:
+	return _roll.held_upright()
+
+
+## How far one roll nudge rolls the vessel, degrees; see nudge_roll().
+func roll_nudge_degrees() -> float:
+	return VesselRoll.nudge_degrees()
+
+
+## The vessel's top in the world frame, unit length, square to heading():
+## the reference top (roll()) rolled by roll(). Up travelling level and
+## upright; onward along the compass heading diving straight down upright on
+## that heading.
+func vessel_top() -> Vector3:
+	return _roll.top(_direction, _bearing)
+
+
+## The vessel's right in the world frame, unit length: square to its top and
+## heading(). Level while upright off vertical.
+func vessel_right() -> Vector3:
+	return _roll.right(_direction, _bearing)
 
 
 ## Whether the Beam's switch is on: it pulses by itself as the vessel covers

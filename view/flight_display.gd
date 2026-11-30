@@ -157,14 +157,14 @@ static func glide_line_figure(off_m: float, slack_m: float, contact: float) -> A
 
 
 class _Canvas extends Control:
-	## How far the Head's pitch or heading may move, degrees, before the
+	## How far the Head's pitch, heading or roll may move, degrees, before the
 	## ball's circles and labels are worked out again.
 	const BALL_SNAP := 0.05
 
 	var display: FlightDisplay
-	# The ball's picture (_ball_picture()) and the pitch, heading and radius
-	# it was worked out for.
-	var _ball_key := Vector3(INF, INF, INF)
+	# The ball's picture (_ball_picture()) and the pitch, heading, roll and
+	# radius it was worked out for.
+	var _ball_key := Vector4(INF, INF, INF, INF)
 	var _surface := PackedVector2Array()
 	## Each [polyline, colour, width].
 	var _lines: Array[Array] = []
@@ -190,7 +190,7 @@ class _Canvas extends Control:
 
 	## The attitude ball, its four corner figures and its foot.
 	func _attitude(sim: DiveSimulation, box: Rect2) -> void:
-		var ball := AttitudeBall.new(sim.pitch(), sim.heading_degrees())
+		var ball := AttitudeBall.new(sim.pitch(), sim.heading_degrees(), sim.roll())
 		var centre := FlightDisplay.ball_centre(box)
 		var radius := FlightDisplay.ball_radius(box)
 		_ball(ball, centre, radius)
@@ -226,10 +226,11 @@ class _Canvas extends Control:
 	## Head's own meridian), headings every BALL_MERIDIAN (labelled in a ring
 	## BALL_RING above the middle), and its rim.
 	func _ball(ball: AttitudeBall, centre: Vector2, radius: float) -> void:
-		var key := Vector3(snappedf(ball.pitch, BALL_SNAP), snappedf(ball.heading, BALL_SNAP), radius)
+		var key := Vector4(snappedf(ball.pitch, BALL_SNAP), snappedf(ball.heading, BALL_SNAP),
+				snappedf(ball.roll, BALL_SNAP), radius)
 		if key != _ball_key:
 			_ball_key = key
-			_ball_picture(AttitudeBall.new(key.x, key.y), centre, radius)
+			_ball_picture(AttitudeBall.new(key.x, key.y, key.z), centre, radius)
 		draw_circle(centre, radius, StationTheme.ROCKWARD_COLOUR)
 		if _surface.size() >= 3:
 			draw_colored_polygon(_surface, StationTheme.SURFACEWARD_COLOUR)

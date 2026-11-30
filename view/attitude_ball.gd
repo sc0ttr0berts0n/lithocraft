@@ -9,6 +9,10 @@
 ## every pitch, straight up and down included, so the ball has no dead spot:
 ## straight down, the rock's pole is the middle and the Head's heading points
 ## up from it; tilted toward a heading, the pole slides down that meridian.
+## The face then turns with the vessel's roll (DiveSimulation.roll(), #204),
+## as a real attitude ball does: the vessel's top is always up the screen, so
+## rolled to the right the world turns the other way, its horizon rising on
+## the right.
 ##
 ## Plain data, no drawing: places on the unit disc, x to the right and y down
 ## the screen (the orthographic picture of the half of the ball that faces the
@@ -16,9 +20,11 @@
 class_name AttitudeBall
 extends RefCounted
 
-## The Head's pitch and heading, degrees (the simulation's: + diving).
+## The Head's pitch and heading, degrees (the simulation's: + diving), and
+## the vessel's roll, degrees (+ right).
 var pitch: float
 var heading: float
+var roll: float
 
 # Directions round each circle drawn (parallel(), meridian()), in the
 # world's frame, worked out once for every ball.
@@ -31,16 +37,21 @@ var _right := Vector3.ZERO
 var _up := Vector3.ZERO
 
 
-func _init(p_pitch: float, p_heading: float) -> void:
+func _init(p_pitch: float, p_heading: float, p_roll := 0.0) -> void:
 	pitch = p_pitch
 	heading = p_heading
+	roll = p_roll
 	var p := deg_to_rad(pitch)
 	var h := deg_to_rad(heading)
+	var r := deg_to_rad(roll)
 	var ahead := Vector3(cos(h), sin(h), 0.0)
 	var down := Vector3(0.0, 0.0, 1.0)
 	_toward = cos(p) * ahead + sin(p) * down
-	_right = Vector3(-sin(h), cos(h), 0.0)
-	_up = sin(p) * ahead - cos(p) * down
+	var level_right := Vector3(-sin(h), cos(h), 0.0)
+	var level_up := sin(p) * ahead - cos(p) * down
+	# Rolled to the right, the vessel's top turns toward its right.
+	_right = level_right * cos(r) - level_up * sin(r)
+	_up = level_up * cos(r) + level_right * sin(r)
 
 
 ## A direction at a compass heading and pitch, degrees, as a unit vector in
@@ -78,6 +89,7 @@ func place(at_heading: float, at_pitch: float) -> Vector2:
 ## down): the horizon's half ellipse through the rim's left and right, then
 ## the rim over the top. Empty when the surface shows only as a sliver
 ## (straight down), and the whole rim when the rock does (straight up).
+## Turned with the roll, as every other place on the face is.
 func surfaceward(samples: int = 48) -> PackedVector2Array:
 	var rise := sin(deg_to_rad(pitch))
 	var outline := PackedVector2Array()
@@ -88,13 +100,20 @@ func surfaceward(samples: int = 48) -> PackedVector2Array:
 			var t := TAU * i / (samples * 2)
 			outline.append(Vector2(cos(t), sin(t)))
 		return outline
+	var r := deg_to_rad(roll)
 	for i in samples + 1:
 		var x := -1.0 + 2.0 * i / samples
-		outline.append(Vector2(x, -rise * sqrt(maxf(0.0, 1.0 - x * x))))
+		outline.append(_rolled(Vector2(x, -rise * sqrt(maxf(0.0, 1.0 - x * x))), r))
 	for i in range(1, samples):
 		var t := PI * i / samples
-		outline.append(Vector2(cos(t), -sin(t)))
+		outline.append(_rolled(Vector2(cos(t), -sin(t)), r))
 	return outline
+
+
+## A place on the unrolled disc (x right, y down) as the face rolled `r`
+## radians to the right shows it: turned the other way on the screen.
+static func _rolled(at: Vector2, r: float) -> Vector2:
+	return Vector2(at.x * cos(r) + at.y * sin(r), at.y * cos(r) - at.x * sin(r))
 
 
 ## The visible runs of the circle of a pitch (a parallel), each a polyline on

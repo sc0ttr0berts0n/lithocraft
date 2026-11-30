@@ -126,6 +126,22 @@ func test_on_the_forward_scope_down_swings_from_ahead_to_one_side_as_the_vessel_
 	assert_float(ScanDisplay.scope_place(_heading(0.0, 0.0) * 100.0, _heading(0.0, 90.0), 0.0).x).is_greater(0.0)
 
 
+func test_the_forward_scope_rolls_with_the_vessel() -> void:
+	# Upright, the vessel's own top is the scope's plane; rolled a quarter
+	# turn right, its plane is the one through its right, so a place out to
+	# the vessel's right lies across the screen and one above it does not.
+	var ahead := _heading(30.0, 0.0)
+	var upright_top := _right(30.0).cross(ahead).normalized()
+	var rolled_top := _right(30.0)
+	var aside := ahead * 50.0 + _right(30.0) * 40.0
+
+	assert_vector(ScanDisplay.scope_place(aside, ahead, 30.0, upright_top)).is_equal_approx(
+			ScanDisplay.scope_place(aside, ahead, 30.0), Vector2.ONE * 0.001)
+	assert_float(ScanDisplay.scope_place(aside, ahead, 30.0).x).is_equal_approx(0.0, 0.001)
+	assert_float(ScanDisplay.scope_place(aside, ahead, 30.0, rolled_top).x).is_equal_approx(40.0, 0.001)
+	assert_float(ScanDisplay.scope_place(Vector3.UP * 40.0, ahead, 30.0, rolled_top).x).is_equal_approx(0.0, 0.001)
+
+
 func test_on_the_forward_scope_a_dive_s_returns_lie_ahead_of_the_vessel() -> void:
 	for sim: DiveSimulation in [_diving(), _mid_turn()]:
 		var returns := _pulse(sim)
