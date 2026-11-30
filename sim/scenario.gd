@@ -510,8 +510,9 @@ static func first_dive() -> Scenario:
 	# Checklist always has the climb's next step to show.
 	var turn := Phase.new("Turn and climb", climbing())
 	turn.steps = [
-		Step.new(&"plot_climb", "Plot the Course: climb. The Lithocraft goes forward only, so the way home is a turn",
-				DiveSimulation.STATION_NAVIGATION, &"plot_pitch", course_is_a_climb()),
+		Step.new(&"plot_climb", ("Plot the Course: climb, and EXEC it at the Drive if its autopilot holds (it keeps the old Course until then). "
+				+ "The Lithocraft goes forward only, so the way home is a turn"),
+				DiveSimulation.STATION_NAVIGATION, &"plot_pitch", course_is_a_climb()).and_also(&"exec_drive"),
 		Step.new(&"climbing", ("Turn for home: the Drive follows the Course round, and deepens through the turn; "
 				+ "it ticks as the Lithocraft rises"),
 				DiveSimulation.STATION_DRIVE, &"", climbing()),
@@ -531,14 +532,14 @@ static func first_dive() -> Scenario:
 				&"quiet_ship", halted_at_quiet_ship()),
 		Step.new(&"pulse_way_home", "Pulse until Navigation shows the Glide home up through the %s" % middle.name,
 				DiveSimulation.STATION_NAVIGATION, &"pulse", pulsed_showing_glide_above(bottom.name)),
-		Step.new(&"plot_glide", "Plot the Glide: all the scan shows", DiveSimulation.STATION_NAVIGATION,
-				&"plot_glide_all", glide_plotted()),
+		Step.new(&"plot_glide", "Plot the Glide: all the scan shows, and EXEC it if the Drive's autopilot holds",
+				DiveSimulation.STATION_NAVIGATION, &"plot_glide_all", glide_plotted()).and_also(&"exec_drive"),
 		Step.new(&"quiet_off_glide", "Quiet Ship off: a Glide cannot start at Quiet Ship", DiveSimulation.STATION_NAVIGATION,
 				&"quiet_ship", when(func(sim: DiveSimulation) -> bool: return not sim.quiet_ship())),
 		Step.new(&"start_glide", "Start the Glide", DiveSimulation.STATION_DRIVE, &"glide", gliding()),
 		Step.new(&"hold_glide", ("Hold the Glide on its line to its end: the Drive's autopilot holds it loosely; "
-				+ "nudge toward the ball's diamond to hold it closer, which takes it off the autopilot"),
-				DiveSimulation.STATION_DRIVE, &"nudge_pitch", on_event(&"glide_ended")).and_also(&"nudge_heading"),
+				+ "in the Cockpit, nudge toward the ball's diamond to hold it closer, which takes it off the autopilot"),
+				DiveSimulation.STATION_DRIVE, &"cockpit_pitch", on_event(&"glide_ended")).and_also(&"cockpit_yaw"),
 	]
 
 	# Out of the Glide, halted with the Head at idle in whatever rock it
@@ -650,8 +651,9 @@ static func glide_drill() -> Scenario:
 		Step.new(&"quiet_off", "Quiet Ship off: a Glide cannot start at Quiet Ship", DiveSimulation.STATION_NAVIGATION,
 				&"quiet_ship", when(func(sim: DiveSimulation) -> bool: return not sim.quiet_ship())),
 		Step.new(&"start_glide", "Start the Glide", DiveSimulation.STATION_DRIVE, &"glide", gliding()),
-		Step.new(&"hold_glide", "Hold the Glide on its line to its end: engage the Drive's autopilot, which holds it loosely, or nudge toward the ball's diamond",
-				DiveSimulation.STATION_DRIVE, &"autopilot_drive", on_event(&"glide_ended")).and_also(&"nudge_pitch"),
+		Step.new(&"hold_glide", ("Hold the Glide on its line to its end: engage the Drive's autopilot, which holds it loosely, "
+				+ "or in the Cockpit nudge toward the ball's diamond"),
+				DiveSimulation.STATION_DRIVE, &"autopilot_drive", on_event(&"glide_ended")).and_also(&"cockpit_pitch"),
 	]
 	var idle := Phase.new("Out of the Glide", on_event(&"glide_ended"))
 	idle.steps = _out_of_the_glide(below.name)
@@ -828,8 +830,8 @@ static func stranded_in_the_granite() -> Scenario:
 	relit.steps = [
 		Step.new(&"thermal_autopilot", "Engage Thermal's autopilot", DiveSimulation.STATION_THERMAL,
 				&"autopilot_thermal", _autopilot_on(DiveSimulation.STATION_THERMAL)),
-		Step.new(&"plot_climb", "Plot the Course: climb", DiveSimulation.STATION_NAVIGATION,
-				&"plot_pitch", course_plotted(false)),
+		Step.new(&"plot_climb", "Plot the Course: climb, and EXEC it if the Drive's autopilot holds",
+				DiveSimulation.STATION_NAVIGATION, &"plot_pitch", course_plotted(false)).and_also(&"exec_drive"),
 		Step.new(&"drive_autopilot", "Engage the Drive's autopilot: it follows the Course up",
 				DiveSimulation.STATION_DRIVE, &"autopilot_drive", _autopilot_on(DiveSimulation.STATION_DRIVE)),
 	]

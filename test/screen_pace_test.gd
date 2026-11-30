@@ -56,6 +56,7 @@ const PACED_AT := {
 	"ThermalGauge": DiveSimulation.STATION_THERMAL,
 	"PlasmaDisplay": DiveSimulation.STATION_REACTOR,
 	"FlightDisplay": DiveSimulation.STATION_DRIVE,
+	"DriveGlance": DiveSimulation.STATION_DRIVE,
 }
 
 

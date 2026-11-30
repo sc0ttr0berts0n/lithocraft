@@ -106,6 +106,7 @@ func test_the_lithocraft_is_straight_on_its_course_only_once_it_has_come_round()
 	assert_bool(Scenario.straight_on_course().call(sim, [])).is_true()
 	# A Course plotted a step off: not straight on it until the turn is done.
 	sim.set_course(0.0, 90.0 - 15.0)
+	sim.exec_pending()  # Under the Drive's autopilot the Course waits for EXEC (#195).
 	sim.advance(0.1)
 	assert_bool(sim.straight_on_course()).is_false()
 	assert_bool(DiveTestKit.fly_until(sim, func(s: DiveSimulation) -> bool: return s.straight_on_course(), 20000.0)).is_true()

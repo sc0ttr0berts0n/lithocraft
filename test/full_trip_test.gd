@@ -180,6 +180,7 @@ func test_left_to_every_autopilot_a_whole_first_dive_still_comes_home() -> void:
 	# The crew only plots the Course: down, then up past the turn.
 	assert_bool(DiveTestKit.fly_until(sim, func(s: DiveSimulation) -> bool: return s.depth() >= TURN_AT_M or s.dead() or s.plasma_lost(), GIVE_UP_S)).is_true()
 	sim.set_course(sim.course_heading(), -90.0)
+	sim.exec_pending()  # Under the Drive's autopilot the Course waits for EXEC (#195).
 	assert_bool(DiveTestKit.fly_until(sim, func(s: DiveSimulation) -> bool: return s.surfaced() or s.dead() or s.plasma_lost(), GIVE_UP_S)).is_true()
 
 	assert_bool(sim.surfaced()).is_true()

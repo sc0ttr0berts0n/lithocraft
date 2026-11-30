@@ -33,8 +33,8 @@ const MOUSE := -1
 ##   reads `KeyMap.held(action)` each frame. A key that acts on its press and
 ##   also while held (K, self-destruct) is a press binding whose handler
 ##   starts the hold, and reads `KeyMap.held(action)` for the release.
-## A key may be bound in several places (Z / X and J / L plot the Course at
-## Navigation and nudge off it at the Drive); a press runs the first binding, in this order, that applies
+## A key may be bound in several places (B widens the Beam at Navigation
+## and stops the link at Comms); a press runs the first binding, in this order, that applies
 ## where the crew stands.
 const BINDINGS: Array[Dictionary] = [
 	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse; then press a control at your Station, or lock on to / let go of a feature", action = &"click"},
@@ -81,10 +81,10 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_F], does = "into the Cockpit", action = &"enter_cockpit"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_T, KEY_G], does = "throttle +/-10%", action = &"power_step"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_Y, KEY_H], does = "steering effort +/-10%", action = &"effort_step"},
-	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_Z, KEY_X], does = "nudge off the Course (a Glide: finely): up / down", action = &"nudge_pitch"},
-	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_J, KEY_L], does = "nudge off the Course (a Glide: finely): left / right", action = &"nudge_heading"},
+	# The Drive's panel is the glance (#195): no Nudge is worked from it; the
+	# Cockpit's W/S, A/D and Q/E nudge.
+	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_X], does = "EXEC: make the autopilot's pending Course and Glide plot live", action = &"exec_drive"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_O], does = "back to the Course", action = &"end_override"},
-	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_N, KEY_M], does = "roll left / right (straight up or down: the lean too)", action = &"roll"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_B], does = "roll back upright", action = &"hold_upright"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_V], does = "Glide: start the plotted one / drop out", action = &"glide"},
 	{where = DiveSimulation.STATION_BORE, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_bore"},

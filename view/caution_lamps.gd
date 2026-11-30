@@ -25,6 +25,9 @@ const SLIPPING := "SLIPPING"
 const HULL_HOT := "HULL HOT"
 const LOW_POWER := "LOW POWER"
 const TUNNEL_SEALING := "TUNNEL SEALING"
+## The Drive's (#195): lit while the autopilot's pending set waits for EXEC,
+## as a flight management computer's EXEC key lights.
+const EXEC := "EXEC"
 
 
 ## The lamps of a Station (the simulation's name for it), left to right: each
@@ -38,7 +41,8 @@ static func of(sim: DiveSimulation, station: StringName) -> Array[Dictionary]:
 					_lamp(HOT, DiveSimulation.CAUSE_HOT in causes),
 					_lamp(OUT_OF_BAND, DiveSimulation.CAUSE_OUT_OF_BAND in causes)]
 		DiveSimulation.STATION_DRIVE:
-			return [_lamp(SLIPPING, sim.slip() > 0.0), _low_power(sim, sim.drive_supplied())]
+			return [_lamp(SLIPPING, sim.slip() > 0.0), _lamp(EXEC, sim.has_pending()),
+					_low_power(sim, sim.drive_supplied())]
 		DiveSimulation.STATION_THERMAL:
 			return [_lamp(HULL_HOT, sim.heat_warning()), _low_power(sim, sim.thermal_supplied())]
 		DiveSimulation.STATION_NAVIGATION:
