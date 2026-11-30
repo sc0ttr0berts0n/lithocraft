@@ -1,28 +1,43 @@
-# The Drive's screen (FlightDisplay) and its attitude ball (#119): following the Course and off it, as ticket #65 named, the lean straight down (#91), and a climb.
+# The Drive's pair of panels (#195): DriveGlance on the left (speed, the nav compass, depth, steering effort, the Glide;
+# AUTOPILOT, EXEC, BACK TO THE COURSE, INTO THE COCKPIT; the pending set's caption), DriveDetail on the right
+# (a strip's close-up, its controls and the three status lines). Then the flight display (FlightDisplay) and its
+# attitude ball (#119), now the Cockpit's: following the Course and off it (#65), the lean straight down (#91), a climb.
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/drive.txt
-# Navigation's screen in the same two states is in navigation.txt: the Course and the deviation must match.
-# Debug commands: debug_skip, only for the climb, which is otherwise minutes of turning away.
+# Flat beside the prototype (#218): tools/screenshot/flat.sh --look Drive --time 30 --do "0 set_power 0.6" --do "0 set_course 40 60" --do "1 set_autopilot drive true" --do "20 set_course 100 30"
+# Navigation's screen in the same states is in navigation.txt: the Course and the deviation must match.
+# Close-ups other than the default need a strip clicked (#222).
+# Debug commands: debug_skip, only for the climb and the roll, which are otherwise minutes of turning away.
+
+# The autopilot on at 1 s, a new Course dialled at 20 s: it pends, EXEC lit on the panel and as a Caution lamp,
+# the caption naming the pending Course; the compass dot still on the live Course.
+pending set, EXEC lit: --look Drive --time 30 --do "0 set_power 0.6" --do "0 set_course 40 60" --do "1 set_autopilot drive true" --do "20 set_course 100 30"
+
+# The same, the autopilot disengaged at 29 s: the set dropped, "PENDING SET DROPPED" in the caption, EXEC dark.
+pending set dropped: --look Drive --time 30 --do "0 set_power 0.6" --do "0 set_course 40 60" --do "1 set_autopilot drive true" --do "20 set_course 100 30" --do "29 set_autopilot drive false"
+
+# Course straight up plotted at 1 s while diving: the Course behind, its compass dot hollow.
+Course behind, hollow dot: --look Drive --time 3 --do "0 set_power 0.5" --do "1 set_course 0 -90"
 
 # Course 090, 60 deg down, plotted at the start; the Drive turns toward it: the Course's cross on the vessel's mark at the ball's middle, PITCH +60 and COURSE +60 in the top corners, FOLLOWS THE COURSE in green in the foot.
-following the Course: --look Drive --time 30 --do "0 set_power 0.5" --do "0 set_course 90 60"
+following the Course: --look cockpit --time 30 --do "0 set_power 0.5" --do "0 set_course 90 60"
 
 # Two nudges up at 20 s: the hollow mark 30 deg above the Course's cross on the Head's meridian, and the foot reads OFF COURSE over 30 deg up.
-off the Course, 30 deg up: --look Drive --time 30 --do "0 set_power 0.5" --do "0 set_course 90 60" --do "20 nudge_pitch -1" --do "20 nudge_pitch -1"
+off the Course, 30 deg up: --look cockpit --time 30 --do "0 set_power 0.5" --do "0 set_course 90 60" --do "20 nudge_pitch -1" --do "20 nudge_pitch -1"
 
 # A nudge down and two to the right: off in both, the hollow mark below and right of the cross, and the foot reads 15 deg down, 30 deg right whole.
-off the Course, down and right: --look Drive --time 30 --do "0 set_power 0.5" --do "0 set_course 90 60" --do "20 nudge_pitch 1" --do "20 nudge_heading 1" --do "20 nudge_heading 1"
+off the Course, down and right: --look cockpit --time 30 --do "0 set_power 0.5" --do "0 set_course 90 60" --do "20 nudge_pitch 1" --do "20 nudge_heading 1" --do "20 nudge_heading 1"
 
 # The lean (#91): straight down, two nudges right at 20 s turn only the lean: the rock's pole at the middle with the Course's cross on it, a hollow cyan arrow from it toward 030, LEAN 030 in the bottom left corner; still FOLLOWS THE COURSE.
-straight down, leant 030: --look Drive --time 30 --do "0 set_power 0.5" --do "20 nudge_heading 1" --do "20 nudge_heading 1"
+straight down, leant 030: --look cockpit --time 30 --do "0 set_power 0.5" --do "20 nudge_heading 1" --do "20 nudge_heading 1"
 
 # The same lean, then two nudges up at 10 s: the Drive tilts toward 030 (the heading reads 030 once it tilts), OFF COURSE over 30 deg up, the pole below the middle, no lean arrow.
-tilted toward the lean: --look Drive --time 30 --do "0 set_power 0.5" --do "10 nudge_heading 1" --do "10 nudge_heading 1" --do "10 nudge_pitch -1" --do "10 nudge_pitch -1"
+tilted toward the lean: --look cockpit --time 30 --do "0 set_power 0.5" --do "10 nudge_heading 1" --do "10 nudge_heading 1" --do "10 nudge_pitch -1" --do "10 nudge_pitch -1"
 
 # A climb as habitat.txt reaches one: from 800 m down (start_below), Course 000, 45 deg up, both autopilots that keep the Head alive on, then debug_skip through the turn: the ball mostly the surface's blue, the horizon below the middle, PITCH -45, FOLLOWS THE COURSE.
-in a climb: --look Drive --time 2402 --do "0 start_below 800" --do "0 set_power 0.6" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true" --do "0 set_course 0 -45" --do "1 debug_skip 2400"
+in a climb: --look cockpit --time 2402 --do "0 start_below 800" --do "0 set_power 0.6" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true" --do "0 set_course 0 -45" --do "1 debug_skip 2400"
 
 # The Glide (#123), on the First dive from the surface, which starts surveyed. A Glide of 300 m plotted at
-# Navigation at 1 s: the third status line reads "Glide 300 m plotted  [V] glide" in cyan; power as ever.
+# Navigation at 1 s, on the Drive's pair: the right panel's third status line reads "Glide 300 m plotted  [V] glide" in cyan; power as ever.
 Glide plotted: --look Drive --time 3 --do "1 plot_glide 300"
 
 # The same, started at 1 s, 2 s in: the power box reads POWER ... GLIDE, "jet x" many times the full output
@@ -35,16 +50,16 @@ out at idle: --look Drive --time 8 --do "1 plot_glide 150" --do "1 start_glide"
 
 # Flown by hand (#126). A Glide of 300 m started at 1 s, 2.5 s in, nobody off the line yet: the line to hold, a hollow cyan
 # diamond with a tick either side, on the vessel's mark at the ball's middle; OFF LINE in the bottom right corner in green, under 1 m.
-gliding on its line: --look Drive --time 2.5 --do "1 plot_glide 300" --do "1 start_glide"
+gliding on its line: --look cockpit --time 2.5 --do "1 plot_glide 300" --do "1 start_glide"
 
 # The same Glide nudged four times right at 1.5 s and left: by 3.5 s it has run off its line to the right, the diamond
 # left of the middle, the way back; OFF LINE over 1 m in amber or red; the Drive calls off_glide_line.
-off its line: --look Drive --time 3.5 --do "1 plot_glide 600" --do "1 start_glide" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1"
+off its line: --look cockpit --time 3.5 --do "1 plot_glide 600" --do "1 start_glide" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1"
 
 # The same four nudges, then the Drive's autopilot engaged at 2 s: it lets the Glide ride a little past the sheath's slack
 # and nudges it back, so OFF LINE reads near 1 m, amber at worst, and the diamond lies near the middle.
-held by the autopilot: --look Drive --time 4.5 --do "1 plot_glide 600" --do "1 start_glide" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "2 set_autopilot drive true"
+held by the autopilot: --look cockpit --time 4.5 --do "1 plot_glide 600" --do "1 start_glide" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "2 set_autopilot drive true"
 
-# Rolled (#204, debug_skip to be under way level): following the Course level, two roll Nudges (N) to the
-# right: the ball turned 30 degrees, the second status line "rolled 30 deg right [B] back upright".
-rolled 30 deg right, level: --look Drive --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630
+# Rolled (#204, debug_skip to be under way level): following the Course level, two roll Nudges (Q / E in the Cockpit) to the
+# right: the ball turned 30 degrees, the ball rolled on the Cockpit's flight display.
+rolled 30 deg right, level: --look cockpit --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630

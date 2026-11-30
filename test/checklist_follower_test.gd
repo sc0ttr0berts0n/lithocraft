@@ -47,7 +47,8 @@ static func _engage(sim: DiveSimulation, station: StringName) -> void:
 ## 1 or 3 at Navigation: the Course's pitch plotted outright, the heading left
 ## as it is.
 static func _plot_pitch(sim: DiveSimulation, pitch: float) -> void:
-	sim.set_course(sim.course_heading(), pitch)
+	sim.set_course(sim.dialled_heading(), pitch)
+	sim.exec_pending()  # EXEC at the Drive: under its autopilot the Course waits for it (#195).
 
 
 ## P at Navigation: one pulse.
@@ -178,6 +179,7 @@ static func _observe_target(sim: DiveSimulation) -> void:
 static func _plot_glide_all(sim: DiveSimulation) -> void:
 	if sim.glide_plotted() <= 0.0:
 		sim.plot_glide(NavigationStation.glide_plot_all(sim))
+		sim.exec_pending()  # EXEC at the Drive: under its autopilot the plot waits for it (#195).
 
 
 ## = at Navigation, a press each look: the Glide's plot one step longer.
@@ -279,7 +281,7 @@ static func _first_dive_table() -> Dictionary:
 		# autopilot its wander off the line only reports (#161), so at a raised
 		# rate the whole Glide would pass between two looks.
 		&"start_glide": {action = &"glide", follow = _start_glide, fast = false, look = GLIDE_LOOK_S},
-		&"hold_glide": {action = &"nudge_pitch", follow = _hold_the_line.bind({}), fast = false, look = GLIDE_LOOK_S},
+		&"hold_glide": {action = &"cockpit_pitch", follow = _hold_the_line.bind({}), fast = false, look = GLIDE_LOOK_S},
 		StringName("pulse_boundary_%s" % top): {action = &"pulse", follow = _pulse},
 		StringName("pretune_standby_%s" % top): {action = &"tune_frequency", follow = _pretune, fast = false},
 		StringName("shift_%s" % top): {action = &"shift", follow = _shift_in.bind(top)},

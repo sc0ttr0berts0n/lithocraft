@@ -1,15 +1,19 @@
-## The Drive Station's view logic (StationView): its primary flight display,
-## its status lines, its keys, and the Cockpit's (#180), the Drive's seat,
-## a place inside the Drive.
+## The Drive Station's view logic (StationView): its pair of panels (#195,
+## variant B, after Elite), its status lines, its keys and clicks, and the
+## Cockpit's (#180), the Drive's seat, a place inside the Drive, which shows
+## the primary flight display (FlightDisplay).
 class_name DriveStation
 extends StationView
 
 ## How much one press moves the Drive's power and steering effort.
 const POWER_STEP := 0.1
 const EFFORT_STEP := 0.1
+## How long, in dive seconds, the glance says what EXEC or the autopilot
+## letting go did to the pending set.
+const SAID_S := 3.0
 
 ## The Cockpit at the front window, which the Habitat places and the Arm
-## holds; the Drive shows its flight display there too.
+## holds; the flight display is shown there.
 var cockpit: Cockpit
 ## The Arm, which carries the crew into the Cockpit and out.
 var arm: Arm
@@ -18,31 +22,62 @@ var arm: Arm
 var power_setting := 0.0
 var effort_setting := 1.0
 
+## The left panel (the glance) and the right (the selected strip's
+## close-up).
+var _glance: DriveGlance
+var _detail: DriveDetail
+## What the pending set was at the last step, to say what became of it: the
+## autopilot, whether anything pended, and the live Course and Glide plot.
+var _was := {}
+## When EXEC last made the pending set live, and when the autopilot letting
+## go last dropped it, in dive seconds.
+var _executed_at := -INF
+var _dropped_at := -INF
 
-## The Drive's primary flight display on its screen, and the same picture in
-## the Cockpit. The Scenario set the Drive up (a drill may start under way):
-## the copies of its settings follow the simulation's.
+
+func paired() -> bool:
+	return true
+
+
+## The Drive's pair of panels (#195): on the left the Elite glance
+## (DriveGlance), on the right the selected strip's close-up (DriveDetail).
+## The primary flight display (FlightDisplay) is the Cockpit's. The Scenario
+## set the Drive up (a drill may start under way): the copies of its
+## settings follow the simulation's.
 func build(room: Node3D) -> void:
 	power_setting = sim.power()
 	effort_setting = sim.steering_effort()
+	_glance = DriveGlance.new()
+	_glance.sim = sim
+	_detail = DriveDetail.new()
+	_detail.sim = sim
+	_detail.glance = _glance
+	_glance.detail = _detail
+	station.screen().set_instrument(_glance)
+	station.right_panel().set_instrument(_detail)
 	var display := FlightDisplay.new()
 	display.sim = sim
 	room.add_child(display)
-	var flight := display.get_texture()
-	station.show_display(flight, FlightDisplay.instrument_shares())
 	room.add_child(cockpit)
-	cockpit.show_display(flight)
+	cockpit.show_display(display.get_texture())
 
 
-## The Drive Station's status lines, under its primary flight display
-## (FlightDisplay, which reads depth, speed, attitude, heading, the Course,
-## power, grip and steering itself): the Course as Navigation's screen writes
-## it (course_line()), then whether the Drive follows it or how far its
-## nudges have taken it off (CourseDeviation, the words Navigation's screen
-## uses too), or how the dive ended; following it rolled off upright, the
-## roll (roll_words()). The Drive's autopilot may have moved its
-## power, so the copy follows it.
-func show(_at: bool) -> void:
+## The glance, for tests and tools.
+func glance() -> DriveGlance:
+	return _glance
+
+
+## The Drive's status lines, under the close-up on its right panel
+## (DriveDetail.show_lines()): the Course as Navigation's screen writes it
+## (course_line()), then whether the Drive follows it or how far nudges in
+## the Cockpit have taken it off (CourseDeviation, the words Navigation's
+## screen uses too), or how the dive ended; following it rolled off upright,
+## the roll (roll_words()); then the Glide. Under the glance, one line: the
+## autopilot's pending set (pending_line()). The Drive's autopilot may have
+## moved its power, so the copy follows it.
+func show(at: bool) -> void:
+	# Its panels fold out while the crew is at it, as the Reactor's do.
+	station.set_open(at)
 	power_setting = sim.power()
 	station.set_supplied(sim.drive_supplied())
 	var line: Variant = ["Following the Course", StationTheme.ENGAGED]
@@ -56,7 +91,44 @@ func show(_at: bool) -> void:
 	elif not sim.held_upright():
 		line = ["Following the Course, %s  %s back upright" % [roll_words(sim.roll()),
 				KeyMap.label(&"hold_upright")], StationTheme.SELECTED]
-	station.show_lines([course_line(sim), line, _glide_drive_line(sim)])
+	if _detail:
+		_detail.show_lines([course_line(sim), line, _glide_drive_line(sim)])
+	_follow_pending()
+	station.show_lines([])
+	if _glance:
+		_glance.show_caption(pending_line(sim, sim.dive_time() - _executed_at, sim.dive_time() - _dropped_at))
+
+
+## The glance's line for the autopilot's pending set (#195): what waits for
+## EXEC; for SAID_S after, that EXEC made it live or that the autopilot
+## letting go dropped it; else whether Course changes wait for EXEC
+## (the autopilot holds) or act at once (hand-flying).
+static func pending_line(of: DiveSimulation, since_executed: float, since_dropped: float) -> Array:
+	var engaged := of.autopilot(DiveSimulation.STATION_DRIVE)
+	if engaged and of.has_pending():
+		return ["PENDING · %s · %s EXEC makes it live" % [DriveDetail.pending_text(of), KeyMap.label(&"exec_drive")],
+				StationTheme.CAUTION]
+	if engaged and since_executed < SAID_S:
+		return ["EXEC · LIVE", StationTheme.ENGAGED]
+	if not engaged and since_dropped < SAID_S:
+		return ["AUTOPILOT OFF · PENDING SET DROPPED · Course changes act at once", StationTheme.CAUTION]
+	if engaged:
+		return ["autopilot holds · Course and Glide plot wait for EXEC", StationTheme.LEGEND]
+	return ["hand-flying · Course changes act at once · no EXEC", StationTheme.LEGEND]
+
+
+## Notes what became of the pending set since the last step: made live by
+## EXEC (the live Course or plot changed as it went), or dropped as the
+## autopilot let go.
+func _follow_pending() -> void:
+	var now := {engaged = sim.autopilot(DiveSimulation.STATION_DRIVE), pending = sim.has_pending(),
+			live = Vector3(sim.course_heading(), sim.course_pitch(), sim.glide_plotted())}
+	if _was.get(&"pending", false) and not now.pending:
+		if _was.engaged and not now.engaged:
+			_dropped_at = sim.dive_time()
+		elif now.engaged and not (_was.live as Vector3).is_equal_approx(now.live):
+			_executed_at = sim.dive_time()
+	_was = now
 
 
 ## The vessel's roll in words: "rolled 30 deg right", or "upright" within
@@ -117,16 +189,6 @@ func _key_effort_step(index: int) -> void:
 	_set_effort(effort_setting - minus_plus(index) * EFFORT_STEP)
 
 
-## The Course keys override the Course, starting from what the Drive steers
-## toward now.
-func _key_nudge_pitch(index: int) -> void:
-	sim.nudge_pitch(minus_plus(index))
-
-
-func _key_nudge_heading(index: int) -> void:
-	sim.nudge_heading(minus_plus(index))
-
-
 ## Give up the override and steer toward the Course again.
 func _key_end_override(_index: int) -> void:
 	sim.end_override()
@@ -142,6 +204,18 @@ func _key_glide(_index: int) -> void:
 
 func _key_autopilot_drive(_index: int) -> void:
 	_switch_autopilot()
+
+
+## EXEC (#195): the autopilot's pending Course and Glide plot made live.
+func _key_exec_drive(_index: int) -> void:
+	sim.exec_pending()
+
+
+## A click on a strip of the glance: its close-up on the right panel
+## (DriveGlance.STRIPS, by index). No key; the panel's own command.
+func _key_drive_strip(index: int) -> void:
+	if _glance and index >= 0 and index < DriveGlance.STRIPS.size():
+		_glance.select(DriveGlance.STRIPS[index])
 
 
 ## The Arm carries the crew into the Cockpit (from the Drive, or catching
@@ -170,11 +244,6 @@ func _key_cockpit_yaw(index: int) -> void:
 ## attitude, in the Crawl and the Glide; straight up or down outside a Glide
 ## the roll turns the lean, and the vessel rolls with it.
 func _key_cockpit_roll(index: int) -> void:
-	sim.nudge_roll(minus_plus(index))
-
-
-## The Drive's own roll keys: left / right, as the Cockpit's Q / E.
-func _key_roll(index: int) -> void:
 	sim.nudge_roll(minus_plus(index))
 
 

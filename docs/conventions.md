@@ -43,12 +43,13 @@ The old "Extension points" and "Subsystems" sections are spread by topic; their 
 - [conventions/view.md](conventions/view.md): The view. Read before changing anything in `view/`: who owns the simulation, `_at`, what may be drawn over the crew's view, mouse look, pointing, Station places, the start menu, the end of a dive, hull feel and sound.
 - [conventions/cockpit.md](conventions/cockpit.md): The Cockpit. Read when touching the Drive's seat: where it sits and faces, how the Arm holds it, what being seated attends, and how roll works.
 - [conventions/station-screens.md](conventions/station-screens.md): The view's Station screens, the frame, the Theme and the colour language. Read when changing what every Station screen shares: `StationScreen`, `StationTheme`, Caution lamps, the key list, `GimballedStation`.
-- [conventions/screen-thermal.md](conventions/screen-thermal.md): The view's Station screens, each Station's screen: the Thermal's. Read when changing the Thermal screen or `ThermalGauge`.
+- [conventions/screen-thermal.md](conventions/screen-thermal.md): The view's Station screens, each Station's screen: the Thermal's. Read when changing Thermal's panels, `ThermalGauge`, `HeatFlow` or self-destruct's guard.
 - [conventions/screen-reactor.md](conventions/screen-reactor.md): The view's Station screens, each Station's screen: the Reactor's. Read when changing the Reactor screen or `PlasmaDisplay`.
-- [conventions/screen-drive.md](conventions/screen-drive.md): The view's Station screens, each Station's screen: the Drive's, and the deviation both the Drive and Navigation state. Read when changing the Drive screen, `FlightDisplay`, its attitude ball (`AttitudeBall`), `FlightTape` or `CourseDeviation`.
+- [conventions/screen-drive.md](conventions/screen-drive.md): The view's Station screens, each Station's screen: the Drive's, and the deviation both the Drive and Navigation state. Read when changing the Drive's panels, the pending set, the Cockpit's `FlightDisplay`, its attitude ball (`AttitudeBall`), `FlightTape` or `CourseDeviation`.
 - [conventions/screen-navigation.md](conventions/screen-navigation.md): The view's Station screens, each Station's screen: Navigation's. Read when changing Navigation's point cloud (`ScanDisplay`), moving map (`MovingMap`) or projected path display.
 - [conventions/observing-from-the-arm.md](conventions/observing-from-the-arm.md): Observing from the Arm (#179). Read when touching how the crew lock on to a feature, ride the Arm along the Column, or what counts as alongside it.
-- The Bore Station has no screen conventions yet; a new file, with its line here, goes beside the others when it has some.
+- [conventions/screen-comms.md](conventions/screen-comms.md): Comms' panels (#198). Read when changing `CommsStrips`, `CommsDetail`, the upload queue or how a row is dragged.
+- [conventions/screen-bore.md](conventions/screen-bore.md): The Bore Station's panels (#199). Read when changing `BorePanel`, `BoreDetail`, the marks, or where the pair is held while riding.
 - [conventions/key-map.md](conventions/key-map.md): Key map. Read before binding, moving or naming a key, adding a key prompt, or adding a debug menu key.
 
 ## Writing these files

@@ -1,4 +1,4 @@
-# The Thermal Station's instrument (ThermalGauge): the hull's temperature on
+# The hull close up on Thermal's right panel (ThermalGauge): the hull's temperature on
 # a scale against what the hull bears, which way it is going, and where the
 # heat is sent. Read from the simulation; relationships, never tuned values.
 extends GdUnitTestSuite
@@ -94,77 +94,36 @@ func test_a_faster_warming_hull_has_a_longer_trend_mark() -> void:
 	assert_float(hard.trend_place() - hard.needle()).is_greater(gentle.trend_place() - gentle.needle())
 
 
-func test_the_split_shows_where_the_heat_goes_against_the_crews_setting() -> void:
-	var out := _gauge(DiveTestKit.run(DiveTestKit.heating(0.5, 0.0), 5.0))
-	var some := _gauge(DiveTestKit.run(DiveTestKit.heating(0.5, 0.3), 5.0))
-	var most := _gauge(DiveTestKit.run(DiveTestKit.heating(0.5, 0.8), 5.0))
+func test_the_hull_reads_its_wear_as_a_warning_only_while_it_creeps() -> void:
+	var probe := DiveTestKit.heating(0.0)
+	var cool := _gauge(probe)
+	var creeping := _gauge(_heated_to(probe.hull_damage_temperature() + 1.0))
 
-	assert_float(out.column_share()).is_equal(0.0)
-	assert_float(some.column_share()).is_greater(0.0)
-	assert_float(most.column_share()).is_greater(some.column_share())
-	assert_float(most.column_share()).is_less(1.0)
-	assert_float(some.split_set()).is_equal_approx(0.3, 0.0001)
-	# The share drawn is the simulation's own heat, not the setting repeated.
-	assert_float(some.column_share()).is_equal_approx(
-			some.sim.heat_to_column() / some.sim.heat_produced(), 0.0001)
+	assert_that(cool.wear_meaning()).is_equal(StationTheme.NOW)
+	assert_that(creeping.wear_meaning()).is_equal(StationTheme.WARNING)
+	assert_str(creeping.integrity_words()).contains("INTEGRITY")
+	assert_str(cool.trend_words()).is_equal("STEADY")
+	assert_str(_gauge(DiveTestKit.run(DiveTestKit.heating(1.0), 30.0)).trend_words()).contains("RISING")
 
 
-func test_the_gauge_lies_whole_in_a_screens_body_cool_and_hot() -> void:
+func test_the_gauge_lies_whole_on_the_right_panel_cool_and_hot() -> void:
 	var probe := DiveTestKit.heating(0.0)
 	for sim: DiveSimulation in [probe, _heated_to(probe.hull_damage_temperature() + 1.0)]:
-		var screen: StationScreen = auto_free(StationScreen.new())
-		add_child(screen)
-		var gauge := ThermalGauge.new()
-		gauge.sim = sim
-		screen.set_instrument(gauge)
-		screen.show_lines(["one", "two", "three", "four"])
+		var panel: StationPanel = auto_free(StationPanel.new(GimballedStation.PAIR_RIGHT_PX))
+		add_child(panel)
+		var detail := ThermalDetail.new()
+		detail.sim = sim
+		panel.set_instrument(detail)
 		await get_tree().process_frame
+		detail.refresh()
 		await get_tree().process_frame
 
-		assert_bool(gauge.get_global_rect().is_equal_approx(screen.body_rect())).is_true()
-		# Every part of the gauge lies whole inside the body it was given.
+		var gauge := detail.gauge()
+		assert_bool(gauge.is_visible_in_tree()).is_true()
+		var whole := Rect2(Vector2.ZERO, detail.size)
+		# Every part of the gauge lies whole inside the panel's frame.
 		for part: Rect2 in gauge.parts():
-			assert_bool(Rect2(Vector2.ZERO, gauge.size).grow(0.5).encloses(part)).override_failure_message(
-					"%s lies off the gauge (%s)" % [part, gauge.size]).is_true()
-
-
-func test_the_thermal_station_shows_the_gauge_as_its_instrument() -> void:
-	var habitat := DiveTestKit.staged_habitat(self)
-	habitat._physics_process(1.0 / 60.0)
-	await DiveTestKit.laid_out(self)
-
-	var thermal := DiveTestKit.station(habitat, "Thermal")
-	var gauges := thermal.screen().root().find_children("*", "ThermalGauge", true, false)
-	assert_int(gauges.size()).is_equal(1)
-	assert_object((gauges[0] as ThermalGauge).sim).is_same(habitat.simulation())
-	# The hull's reading is the gauge's now: no status line repeats it, and
-	# integrity and creep keep their line.
-	var texts := "\n".join(thermal.screen().texts())
-	assert_str(texts).contains("Integrity")
-	assert_str(texts).contains("creep")
-	assert_str(texts).not_contains("[#")
-	assert_str(texts).not_contains("bears")
-
-
-func test_the_heads_bar_climbs_in_a_glide_and_falls_after() -> void:
-	var sim := DiveSimulation.new(MediumLayout.first_dive())
-	sim.set_autopilot(DiveSimulation.STATION_REACTOR, true)
-	sim.advance(0.1)
-	var gauge: ThermalGauge = auto_free(ThermalGauge.new())
-	gauge.sim = sim
-	var cool := gauge.head_fill()
-	sim.plot_glide(2000.0)
-	sim.start_glide()
-	DiveTestKit.run(sim, 4.0, 0.05)
-	var gliding := gauge.head_fill()
-	var words := gauge.head_words()
-	DiveTestKit.fly_glide(sim, true)
-	var after := gauge.head_fill()
-	DiveTestKit.run(sim, 30.0, 0.5)
-
-	assert_float(gliding).is_greater(cool)
-	assert_float(after).is_greater(gliding)
-	assert_float(gauge.head_fill()).is_less(after)
-	assert_str(words[0]).contains("CLIMBING")
-	assert_str(gauge.head_words()[0]).contains("COOLING")
-	assert_str(gauge.head_words()[1]).contains("GLIDE REACH")
+			assert_bool(whole.grow(0.5).encloses(Rect2(gauge.position + part.position, part.size))) \
+					.override_failure_message("%s lies off the panel (%s)" % [part, detail.size]).is_true()
+		assert_bool(whole.grow(0.5).encloses(Rect2(gauge.position + gauge.wear_bar().position,
+				gauge.wear_bar().size))).is_true()

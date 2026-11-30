@@ -14,7 +14,8 @@
 ## than the instruments; dim while not `enabled` (it would do nothing now; a
 ## click is ignored). One `in_group` is drawn inside a group's box
 ## (draw_group()), parted from the one before it by a rule. Unframed it draws
-## nothing, a place on the panel to click (a lane).
+## nothing, a place on the panel to click (a lane). One for an arrow key
+## (for_arrow(), #194) draws the arrow as its face, which is its key.
 ##
 ## It names itself as a reading (readings()), so the centre dot finds it and
 ## a click lands on it (GimballedStation.button_at()). Its colours are
@@ -31,6 +32,10 @@ const _KEY_PAD_PX := 3.0
 const HEIGHT_PX := 31.0
 ## How much a disabled control shows: the prototypes' 0.4.
 const _DISABLED := 0.4
+## An arrow's button: its width, and the arrow's length and head.
+const _ARROW_BOX_PX := 30.0
+const _ARROW_PX := 9.0
+const _ARROW_HEAD_PX := 3.5
 
 var command := {}
 var framed := true
@@ -42,6 +47,9 @@ var lit := false
 var lit_meaning := StationTheme.SELECTED
 ## Its name as a reading.
 var reading_name := &""
+## The arrow it draws as its face, pointing this way on the panel (y down),
+## its key an arrow key; Vector2.ZERO (the default) for words and a key.
+var arrow := Vector2.ZERO
 
 var _words := Label.new()
 var _key := Label.new()
@@ -60,6 +68,16 @@ static func for_key(words: String, action: StringName, index := 0, font_size := 
 	button.reading_name = StringName("%s_%d" % [action, index]) if keys.size() > 1 else action
 	button.set_words(words, KeyMap.label(action, index) if keys.size() > 1 else KeyMap.label(action))
 	button.set_font_size(font_size)
+	return button
+
+
+## A framed button whose face is an arrow pointing `direction` (on the panel,
+## y down), doing what key `index` of `action` does: for an arrow key, whose
+## arrow is its key, as the prototypes draw FREQ ← → and AMP ↓ ↑ (#194).
+static func for_arrow(direction: Vector2, action: StringName, index := 0) -> PanelButton:
+	var button := for_key("", action, index)
+	button.arrow = direction.normalized()
+	button._place()
 	return button
 
 
@@ -139,6 +157,8 @@ func set_state(is_enabled: bool, is_lit: bool, meaning := StationTheme.SELECTED)
 func _get_minimum_size() -> Vector2:
 	if not framed:
 		return Vector2.ZERO
+	if arrow != Vector2.ZERO:
+		return Vector2(_ARROW_BOX_PX, HEIGHT_PX)
 	var words_size := _words.get_minimum_size()
 	var key_size := _key.get_minimum_size()
 	return Vector2(2.0 * _PAD_PX + words_size.x + _KEY_GAP_PX + key_size.x + 2.0 * _KEY_PAD_PX,
@@ -162,9 +182,11 @@ func _notification(what: int) -> void:
 
 
 func _place() -> void:
-	_words.visible = framed
-	_key.visible = framed
-	if not framed:
+	_words.visible = framed and arrow == Vector2.ZERO
+	_key.visible = _words.visible
+	if not _words.visible:
+		update_minimum_size()
+		queue_redraw()
 		return
 	var words_size := _words.get_minimum_size()
 	var key_size := _key.get_minimum_size()
@@ -189,7 +211,21 @@ func _draw() -> void:
 				StationTheme.faded(StationTheme.SCREEN_COLOUR, 0.0), 0), Rect2(box.position + Vector2(0.0, 2.0), box.size))
 		draw_style_box(StationTheme.panel_box(StationTheme.BUTTON_COLOUR, edge), box)
 		draw_line(Vector2(4.0, 1.5), Vector2(size.x - 4.0, 1.5), StationTheme.BUTTON_TOP_COLOUR, 1.0)
+	if arrow != Vector2.ZERO:
+		_draw_arrow(StationTheme.colour(lit_meaning) if lit else StationTheme.NOW_COLOUR)
+		return
 	# The key in a key's box.
 	var key := Rect2(_key.position, _key.get_minimum_size()).grow_individual(_KEY_PAD_PX, -1.0, _KEY_PAD_PX, -1.0)
 	draw_style_box(StationTheme.panel_box(StationTheme.faded(StationTheme.BUTTON_COLOUR, 0.0),
 			StationTheme.RULE_COLOUR, 1, 2), key)
+
+
+## Its arrow, centred: a shaft and an open head, in the words' colour.
+func _draw_arrow(colour: Color) -> void:
+	var middle := size / 2.0
+	var tip := middle + arrow * _ARROW_PX / 2.0
+	var tail := middle - arrow * _ARROW_PX / 2.0
+	var across := Vector2(-arrow.y, arrow.x) * _ARROW_HEAD_PX
+	draw_line(tail, tip, colour, 1.5, true)
+	draw_polyline(PackedVector2Array([tip - arrow * _ARROW_HEAD_PX + across, tip,
+			tip - arrow * _ARROW_HEAD_PX - across]), colour, 1.5, true)

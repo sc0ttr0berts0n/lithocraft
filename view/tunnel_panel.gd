@@ -35,6 +35,8 @@ const AXIS_GAP_PX := 3.0
 ## The least height of the trend's graph at zoom 1: a shorter panel is drawn
 ## at a smaller zoom (drawn_zoom()).
 const GRAPH_LEAST_PX := 50.0
+## The room over the graph with no header lines (`header` off), at zoom 1.
+const _NO_HEADER_PX := 4.0
 
 const PRIORITY_NAMES := {
 	DiveSimulation.UPLOAD_OLDEST_FIRST: "oldest first",
@@ -51,6 +53,9 @@ var zoom := 1.0
 ## frame while the crew is there, every ScreenPace.UNWATCHED_S while not.
 ## Empty (the debug overlay): every frame.
 var watched_at := &""
+## Whether its lines over the trend are drawn (header_lines()): off on Comms'
+## LINK close-up (#198), whose readout says them, so the trend has the room.
+var header := true
 var _pace := ScreenPace.new()
 var _tunnel := TunnelLook.new()
 
@@ -76,8 +81,9 @@ func _draw() -> void:
 	if sim == null:
 		return
 	var font := get_theme_default_font()
-	for line: Dictionary in header_lines():
-		draw_string(font, line.at, line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, line.points, line.colour)
+	if header:
+		for line: Dictionary in header_lines():
+			draw_string(font, line.at, line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, line.points, line.colour)
 	_draw_trend(graph_rect(), font)
 	_draw_axes(font)
 
@@ -132,7 +138,8 @@ func drawn_zoom() -> float:
 		return zoom
 	var font := get_theme_default_font()
 	var last: Array = HEADER_ROWS.back()
-	var least: float = last[0] + font.get_descent(last[1]) + 2.0 * AXIS_GAP_PX + GRAPH_LEAST_PX \
+	var head: float = last[0] + font.get_descent(last[1]) if header else _NO_HEADER_PX
+	var least: float = head + 2.0 * AXIS_GAP_PX + GRAPH_LEAST_PX \
 			+ 8.0 + font.get_height(AXIS_FONT) + AXIS_GAP_PX
 	return minf(zoom, size.y / least)
 
@@ -147,7 +154,8 @@ func graph_rect() -> Rect2:
 	var left := 8.0 * z + font.get_height(points) + AXIS_GAP_PX * z \
 			+ font.get_string_size(_top_words(), HORIZONTAL_ALIGNMENT_LEFT, -1, points).x + AXIS_GAP_PX * z
 	var last: Array = HEADER_ROWS.back()
-	var top: float = last[0] * z + font.get_descent(roundi(last[1] * z)) + 2.0 * AXIS_GAP_PX * z
+	var head: float = last[0] * z + font.get_descent(roundi(last[1] * z)) if header else _NO_HEADER_PX * z
+	var top: float = head + 2.0 * AXIS_GAP_PX * z
 	var foot := size.y - 8.0 * z - font.get_height(points) - AXIS_GAP_PX * z
 	return Rect2(left, top, maxf(size.x - 8.0 * z - left, 1.0), maxf(foot - top, 1.0))
 
@@ -228,7 +236,7 @@ func _draw_trend(graph: Rect2, font: Font) -> void:
 	var to_y := func(porosity: float) -> float:
 		return graph.end.y - graph.size.y * clampf(porosity / GRAPH_TOP_POROSITY, 0.0, 1.0)
 
-	var samples := int(graph.size.x / 2.0)
+	var samples := maxi(1, int(graph.size.x / 2.0))
 	var previous := Vector2.ZERO
 	for i in samples + 1:
 		var behind := span * i / samples

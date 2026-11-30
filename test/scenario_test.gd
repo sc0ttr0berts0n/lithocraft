@@ -137,6 +137,8 @@ static func _public_commands() -> Array[StringName]:
 static func _state_every_intention(sim: DiveSimulation) -> Array[StringName]:
 	var arguments := _intention_arguments(sim)
 	var sent: Array[StringName] = []
+	# Hand-flying, so a Course is plotted, not left pending for EXEC (#195).
+	sim.set_autopilot(DiveSimulation.STATION_DRIVE, false)
 	for method in (DiveSimulation as Script).get_script_method_list():
 		var command := StringName(method.name)
 		if not command in _public_commands() or NOT_AN_INTENTION.has(command):

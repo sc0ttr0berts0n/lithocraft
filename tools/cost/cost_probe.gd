@@ -165,6 +165,9 @@ static func argued(sim: DiveSimulation) -> Dictionary:
 		"waves": [channel, PlasmaDisplay.SPAN_S, PlasmaDisplay._STEPS],
 		"power_priority": [&"fabricator"], "power_supplied_to": [&"fabricator"],
 		"power_switched_on": [&"fabricator"], "echo_clarity": [0.5],
+		# The Reactor's EMERGENCY STORE strip (#194): Thermal's draw, the most
+		# it works out.
+		"store_draw": [DiveSimulation.STATION_THERMAL],
 		# The scan display's colour under the centre dot (#175): a place a
 		# Boundary's depth ahead, and the rocks a middling density could be.
 		"density_at": [sim.head_position() + sim.heading() * 30.0], "candidate_rocks": [2.3, 0.05, 300.0],

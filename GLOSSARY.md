@@ -39,6 +39,7 @@ _Avoid_: Core, sample, plug
 **Core sample**:
 A length of the Column cut off at the Tail and kept in a chamber of the revolver round the Bore; always said in full, since a core alone is a planet's or the plasma's.
 _Avoid_: Slab, plug
+The Bore Station's CORE SAMPLE PLAN (not fitted yet) is said in full the same way.
 
 **Feedstock**:
 A store of a single element, sorted out of the Medium by the Head and used to make parts.
@@ -137,7 +138,7 @@ The heading and pitch Navigation plots for the Lithocraft to follow; the Drive s
 _Avoid_: Route, waypoint, path, heading (for the plotted target)
 
 **Nudge**:
-One small fixed step by which the Drive moves the pitch or heading it steers for off the Course; the only way the Drive leaves the Course.
+One small fixed step by which the Cockpit moves the pitch or heading the Drive steers for off the Course; the only way the Drive leaves the Course, and the Cockpit's alone since the Drive's pair (#195).
 In a Glide, a far smaller step of the way the Glide runs, held until nudged back, to keep it on its Line.
 _Avoid_: Override preset, trim, adjustment
 
@@ -150,12 +151,20 @@ The Cockpit's turns of the Lithocraft: W / S pitch, A / D yaw (in the world's pi
 _Avoid_: Elevator, rudder, aileron
 
 **Roll Nudge**:
-One small fixed step of the Lithocraft's roll about its Bore, the Drive's N / M or the Cockpit's Q / E; the first leaves Held upright, and the vessel then holds its roll in any attitude. Straight up or down outside a Glide it turns the Lean too, and the vessel rolls with it.
+One small fixed step of the Lithocraft's roll about its Bore, the Cockpit's Q / E; the first leaves Held upright, and the vessel then holds its roll in any attitude. Straight up or down outside a Glide it turns the Lean too, and the vessel rolls with it.
 _Avoid_: Twist
 
 **Held upright**:
 The roll's default: the vessel's top kept to gravity's up (straight up or down, facing the Lean), rolling there at a limited rate; the Drive's B, or engaging its autopilot, puts it back after a Roll Nudge.
 _Avoid_: Auto-level, self-righting
+
+**Pending set**:
+The Course and Glide plot dialled while the Drive's autopilot is engaged, held until EXEC makes them live; disengaging the autopilot drops it.
+_Avoid_: Draft
+
+**EXEC**:
+The Drive's control, and its Caution lamp lit while a pending set waits, that makes the pending set live, as a flight management computer's EXEC key does.
+_Avoid_: Activate
 
 **Deviation**:
 How far what the Drive steers for is off the Course, in pitch and in heading; nothing while the Drive follows the Course.
@@ -208,6 +217,7 @@ _Avoid_: Battery, backup, reserve
 **Transmission**:
 One survey record going up the link, paid for only once all of it is up; a pause (Quiet Ship's shed of Comms) holds it where it is, and a cut link (stopped, or the tunnel sealing) loses what was sent of it.
 _Avoid_: Packet, burst
+On Comms' panels a transmission is drawn as a ribbon of pieces; the order records go up in is the queue, the crew's order once they move one.
 
 **Relight**:
 Striking the Head's lost plasma again with a large pulse from the emergency store.
@@ -264,8 +274,9 @@ A place on the ring round the Habitat's wall where a crew member controls one of
 _Avoid_: Console, panel, terminal, seat
 
 **Pair of panels**:
-A Station's controls as two panels folding out from the Habitat ring while the crew is at it: readings and controls on the left, the selected detail on the right, each control clicked from the Arm or pressed by the key printed on it; the Reactor is the first.
-_Avoid_: Dashboard
+A Station's controls as two panels folding out from the Habitat ring while the crew is at it: readings and controls on the left, the selected detail on the right, each control clicked from the Arm or pressed by the key printed on it; every Station but Navigation is one since wave 7.
+A pair's left panel is mostly strips, each picked to show its close-up on the right; a guarded control's cover is raised, never lifted (the Arm's word).
+_Avoid_: Dashboard, console
 
 **Reactor**:
 The Station that controls the Head's plasma and the power it supplies.

@@ -1,11 +1,15 @@
-# The Thermal Station's screen
+# The Thermal Station's panels
 
 - `head_wear()` (the Head, from its Residual outside the Band) and `vessel_wear()` (the hull, from heat) are different things.
-  The Thermal screen's status lines show the hull as `hull_integrity()` and `hull_creep_rate()`, and once sealed in `stranding_clock()` beside `rescue_time()` ("if stranded" estimates under way, the race itself while stranded).
-- Thermal's instrument (`ThermalGauge`, `view/thermal_gauge.gd`, a Control in the body) is a gauge of the hull against what it bears, over the heat split drawn as one divided bar.
-  The gauge is a bar along a kelvin scale filled to `vessel_temperature()`; its amber range starts at `hull_warning_temperature()` and its red at `hull_damage_temperature()`, read from the simulation, never written in the view, and the bar and the number take the colour of the range the hull is in (`range_of()`).
-  The trend mark is an airliner's speed trend arrow: from the hull's place to where it will be `TREND_AHEAD_S` on at `hull_warming_rate()`, in the colour of the range its tip reaches, with a triangle up or down and RISING or FALLING beside the number (a bar and STEADY under `STEADY_K_PER_S`).
-  The split bar divides at the heat's own division (`heat_to_column()` over `heat_produced()`), out through the hull on the left; the crew's setting (`heat_split()`) is the cyan mark under it, so starved pumps show as the division standing short of the mark.
-  It keeps no state and no clock: what it shows is in its queries (`needle()`, `trend()`, `trend_place()`, `column_share()`, `parts()`), tested in `thermal_gauge_test.gd`, so the hull's numbers are no longer repeated as status lines.
-
-**The Head heat bar** (#172): `ThermalGauge` has a ninth part, the Head's heat (`head_heat`), CLIMBING in a Glide and COOLING after, with GLIDE REACH; `ThermalGauge.PLAIN_HEIGHT` is 250.
+- **Thermal is a pair** (#196): the left panel (`ThermalStrips`, `view/thermal_strips.gd`) is strips HULL, SPLIT, GLIDE HEAT (while the Head holds any Glide heat), STRANDING and EMERGENCY STORE, with self-destruct's guarded switch (`SelfDestructGuard`) under them; the right (`ThermalDetail`) is the selected strip's close-up and its controls.
+  Clicking a strip selects it, a keyless `PanelButton` command `{action = &"thermal_strip", index}` handled by `ThermalStation._key_thermal_strip()`; the selection is view state on `ThermalStation`.
+  `ThermalStrips` is the paced screen (`screen_pace_test.gd`) and refreshes `ThermalDetail`; the left panel has no status lines, Thermal's power line is at the right panel's foot, the integrity and creep line in the HULL close-up.
+- **HULL's close-up is `ThermalGauge`** (`view/thermal_gauge.gd`), restyled: a bar along a kelvin scale filled to `vessel_temperature()`; its amber range starts at `hull_warning_temperature()` and its red at `hull_damage_temperature()`, read from the simulation, never written in the view, and the bar and the number take the colour of the range the hull is in (`range_of()`).
+  The trend mark is an airliner's speed trend arrow: from the hull's place to where it will be `TREND_AHEAD_S` on at `hull_warming_rate()`, with RISING or FALLING beside the number (STEADY under `STEADY_K_PER_S`).
+  It keeps no state and no clock: what it shows is in its queries (`needle()`, `trend()`, `trend_place()`, `parts()`), tested in `thermal_gauge_test.gd`; the split's and the Head's are in `thermal_panels_test.gd`.
+- **SPLIT's close-up is `HeatFlow`** (`view/heat_flow.gd`): the Head at the top, the Column's branch down the centre as wide as the real division (`heat_to_column()` over `heat_produced()`), the hull's share either side, the survey value lost dripping off the Column's branch at `column_record_lost()`.
+  "SET n%" shows beside it when the setting (`heat_split()`) differs from the division (starved pumps), and the hull's settling temperature (`hull_settling_temperature()`, from `Heat.settling_temperature()`).
+- **The emergency store's draws** are one query, `DiveSimulation.store_draw(station)`, shared with the Reactor's panels: Thermal's holds self-destruct's dump, `DRAW_SELF_DESTRUCT` names the dump alone; `ThermalStrips.store_draws()` splits them for the close-up (shares of the total) and `store_lasts()` is how long the store lasts at them.
+- **A guarded control** (`SelfDestructGuard`): the cover is a later-in-tree button over the switch while closed (`self_destruct_cover`); a click on the switch holds while the mouse button is down, the hold reading `KeyMap.held(K) or ThermalStation.pressing.call()` (a Callable tests replace). K also raises the cover. "Raise the cover", never "lift" (an Arm word).
+- Units stay kelvin, the simulation's.
+- The slim bar on every pair is `StationTheme.draw_bar()` (wave 7, was `ThermalGauge.draw_bar()` and `PlasmaDisplay.draw_bar()`).

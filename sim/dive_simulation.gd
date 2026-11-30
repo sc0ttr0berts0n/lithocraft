@@ -49,6 +49,8 @@ const _PATH_SAMPLE_M := 0.5
 const UPLOAD_OLDEST_FIRST := SurveyLink.OLDEST_FIRST
 const UPLOAD_NEWEST_FIRST := SurveyLink.NEWEST_FIRST
 const UPLOAD_MOST_VALUABLE_FIRST := SurveyLink.MOST_VALUABLE_FIRST
+## The crew's own order, set by move_in_queue(): new records join its foot.
+const UPLOAD_CREW_ORDER := SurveyLink.CREW_ORDER
 
 ## The walls of the tunnel behind (tunnel_walls()): lined with glass by the
 ## Crawl in porous rock, left lumpy and rough by a Glide in porous rock, or
@@ -103,6 +105,8 @@ const STATION_BORE := &"bore"
 ## The link to the surface (#191): the transmission, which record goes first,
 ## the link stopped or started, its mode and surface control's messages.
 const STATION_COMMS := &"comms"
+## Not a Station: self-destruct's dump into the hull, as store_draw() names it.
+const DRAW_SELF_DESTRUCT := &"self_destruct"
 const STATIONS: Array[StringName] = [STATION_REACTOR, STATION_DRIVE, STATION_THERMAL,
 		STATION_NAVIGATION, STATION_BORE, STATION_COMMS]
 ## Share of the heat split Thermal's autopilot moves into the Column per
@@ -217,6 +221,9 @@ var _direction := Vector3.DOWN
 ## What the Drive steers for: the Course Navigation plots, the Drive's
 ## override, the lean and the steering effort (sim/drive_steering.gd).
 var _drive := DriveSteering.new()
+## What waits for EXEC while the Drive's autopilot holds: a Course and a
+## Glide plot (sim/pending_set.gd, #195).
+var _pending := PendingSet.new()
 ## The last compass heading the vessel had while not pointing straight up or
 ## down, where heading has no meaning. Degrees, 0 along -Z, 90 along +X.
 var _bearing := 0.0
@@ -377,10 +384,10 @@ func _init(layout: MediumLayout) -> void:
 # --- Commands -------------------------------------------------------------
 
 ## Drive Station: the share of available power sent to advancing, 0 to 1.
+## A lever (#195): it acts at once and leaves the Drive's autopilot engaged.
 func set_power(power: float) -> void:
 	if _off_the_crew():
 		return
-	_disengage_on_command(STATION_DRIVE)
 	_power = clampf(power, 0.0, 1.0)
 
 
@@ -391,23 +398,43 @@ func set_power(power: float) -> void:
 ## and only while it moves. Heading has no effect while the pitch is straight
 ## up or down. A Glide plotted along the old Course is given up; a Glide
 ## running holds its own line, and the vessel turns only once it has ended.
+## While the Drive's autopilot holds (#195) the Course does not change: the
+## new one pends (has_pending_course()) until exec_pending() makes it live,
+## or is dropped if the autopilot lets go; one set back onto the live Course
+## leaves none pending. Raises &"course_plotted", or &"course_pending".
 func set_course(heading_degrees: float, pitch_degrees: float) -> void:
 	if _off_the_crew():
 		return
 	_disengage_on_command(STATION_NAVIGATION)
+	if autopilot(STATION_DRIVE):
+		_pend_course(heading_degrees, pitch_degrees)
+		return
+	_plot_course(heading_degrees, pitch_degrees)
+
+
+func _plot_course(heading_degrees: float, pitch_degrees: float) -> void:
 	_drive.plot(heading_degrees, pitch_degrees)
 	_glide.plot(0.0, 0.0)  # A Glide plotted along the old Course is given up.
 	_events.append({type = &"course_plotted", heading = course_heading(), pitch = course_pitch()})
 
 
+func _pend_course(heading_degrees: float, pitch_degrees: float) -> void:
+	_pending.pend_course(heading_degrees, pitch_degrees)
+	if is_zero_approx(wrapf(_pending.heading() - course_heading(), -180.0, 180.0)) \
+			and is_equal_approx(_pending.pitch(), course_pitch()):
+		_pending.drop_course()
+	_events.append({type = &"course_pending", heading = dialled_heading(), pitch = dialled_pitch(),
+			pending = has_pending_course()})
+
+
 ## Drive: how hard to steer toward the Course, 0 (not at all) to 1 (the
 ## tightest arc). Steering harder turns sooner but spends more power, and so
 ## makes more heat. The Drive's autopilot never steers harder than a gentle
-## share of full, whatever this is.
+## share of full, whatever this is. A lever (#195): it acts at once and
+## leaves the Drive's autopilot engaged.
 func set_steering_effort(effort: float) -> void:
 	if _off_the_crew():
 		return
-	_disengage_on_command(STATION_DRIVE)
 	_drive.set_effort(effort)
 
 
@@ -450,11 +477,11 @@ func _nudge(heading_degrees: float, pitch_degrees: float) -> void:
 	_drive.nudge(heading_degrees, pitch_degrees)
 
 
-## Drive: gives up an override and steers toward the Course again.
+## Drive: gives up an override and steers toward the Course again: what
+## the Drive's autopilot does, so it leaves the autopilot as it is (#195).
 func end_override() -> void:
 	if _off_the_crew():
 		return
-	_disengage_on_command(STATION_DRIVE)
 	_drive.end_override()
 
 
@@ -576,6 +603,16 @@ func set_upload_priority(priority: StringName) -> void:
 	if SurveyLink.is_priority(priority):
 		_disengage_on_command(STATION_COMMS)
 		_link.set_priority(priority)
+
+
+## Comms: moves the record at place `from` in upload_queue() to place `to`
+## (#198, dragged in Comms' QUEUE), so the queue becomes the crew's order
+## (UPLOAD_CREW_ORDER). A transmission set aside keeps what it has sent, as
+## a priority change does. Nothing with nothing aboard, or a record put
+## back where it was.
+func move_in_queue(from: int, to: int) -> void:
+	_disengage_on_command(STATION_COMMS)
+	_link.move(from, to)
 
 
 ## Comms: whether the link sends the survey aboard up to the surface.
@@ -731,13 +768,42 @@ func set_quiet_ship(on: bool) -> void:
 ## is, held to glide_reach(), the most the Head's heat allows along it (0
 ## clears the plot). The Drive starts it (start_glide()); plotting a new Course gives
 ## it up. Ignored while a Glide runs. A setting: it disengages Navigation's
-## autopilot. Raises &"glide_plotted".
+## autopilot. While the Drive's autopilot holds (#195) it pends, held to the
+## reach along the dialled Course (dialled_heading(), dialled_pitch()), until
+## exec_pending(); one equal to the live plot leaves none pending. Raises
+## &"glide_plotted", or &"glide_pending".
 func plot_glide(metres: float) -> void:
 	if _off_the_crew() or _glide.active():
 		return
 	_disengage_on_command(STATION_NAVIGATION)
+	if autopilot(STATION_DRIVE):
+		var reach := _glide_reach_along(DriveSteering.direction_of(dialled_heading(), dialled_pitch()))
+		_pending.pend_glide(clampf(metres, 0.0, maxf(reach, 0.0)))
+		if is_equal_approx(_pending.glide(), _glide.plotted()):
+			_pending.drop_glide()
+		_events.append({type = &"glide_pending", length = dialled_glide(), pending = has_pending_glide()})
+		return
 	_glide.plot(metres, glide_reach())
 	_events.append({type = &"glide_plotted", length = _glide.plotted()})
+
+
+## EXEC (#195): makes the pending set live, the Course first (as set_course()
+## would hand-flying, giving up a Glide plotted along the old one) and then
+## the Glide plot along it, held to the reach then (ignored while a Glide
+## runs). The Drive's or Navigation's command, which leaves every autopilot
+## as it is. Nothing pending, it does nothing. Raises &"course_plotted" and
+## &"glide_plotted" for what it makes live, then &"pending_executed".
+func exec_pending() -> void:
+	if _off_the_crew() or not has_pending():
+		return
+	var made_live := _pending
+	_pending = PendingSet.new()
+	if made_live.has_course():
+		_plot_course(made_live.heading(), made_live.pitch())
+	if made_live.has_glide() and not _glide.active():
+		_glide.plot(made_live.glide(), glide_reach())
+		_events.append({type = &"glide_plotted", length = _glide.plotted()})
+	_events.append({type = &"pending_executed"})
 
 
 ## Whether a crew member is at this Station (one of STATIONS) to work it.
@@ -754,12 +820,16 @@ func set_attended(station: StringName, attended: bool) -> void:
 ## Reactor tunes ACTIVE's Counter-wave toward the Wobble, slowly; Thermal
 ## slowly sends heat into the Column while the hull warns; the Drive follows
 ## the Course (ending any override) at slow, safe power, steering gently, and
-## backs its power off to the grip limit while it slips. Navigation's, the
-## Bore Station's and Comms' have no rule yet. Off, a Station holds its setting and does
+## backs its power off to the grip limit while it slips; while it holds, the
+## Course and the Glide plot pend until EXEC (exec_pending(), #195).
+## Navigation's, the Bore Station's and Comms' have no rule yet. Off, a Station holds its setting and does
 ## nothing more; its calls still come. Any crew command at a Station that
 ## changes its setting or acts (a Shift, a relight) disengages its autopilot;
-## taking a reading (a pulse, observing a feature) does not. Every autopilot starts off each dive.
-## Disengaging raises &"autopilot_off".
+## taking a reading (a pulse, observing a feature) does not, nor do the
+## Drive's levers (throttle, steering effort) and its way back to the Course.
+## Every autopilot starts off each dive.
+## Disengaging raises &"autopilot_off"; the Drive's drops its pending set
+## (&"pending_dropped").
 func set_autopilot(station: StringName, engaged: bool) -> void:
 	if not station in STATIONS or (not station in [STATION_BORE, STATION_COMMS] and _off_the_crew()):
 		return
@@ -786,6 +856,9 @@ func _disengage(station: StringName, cause: StringName) -> void:
 		return
 	_autopilot.erase(station)
 	_events.append({type = &"autopilot_off", station = station, cause = cause})
+	if station == STATION_DRIVE and has_pending():
+		_pending = PendingSet.new()
+		_events.append({type = &"pending_dropped", cause = cause})
 
 
 ## How many times normal to run the simulation: advance(dt) then runs
@@ -1652,6 +1725,53 @@ func course_pitch() -> float:
 ## drawing it among the points.
 func course_direction() -> Vector3:
 	return _drive.course_direction()
+
+
+## Whether anything waits for EXEC (exec_pending(), #195): a Course or a
+## Glide plot set while the Drive's autopilot holds. The EXEC lamp.
+func has_pending() -> bool:
+	return not _pending.is_empty()
+
+
+func has_pending_course() -> bool:
+	return _pending.has_course()
+
+
+## The pending Course's heading and pitch, degrees, as course_heading() and
+## course_pitch(); meaningful only while has_pending_course().
+func pending_course_heading() -> float:
+	return _pending.heading()
+
+
+func pending_course_pitch() -> float:
+	return _pending.pitch()
+
+
+func has_pending_glide() -> bool:
+	return _pending.has_glide()
+
+
+## The pending Glide plot, metres, held to the reach along the dialled
+## Course; meaningful only while has_pending_glide().
+func pending_glide() -> float:
+	return _pending.glide()
+
+
+## What the Course's dials show: the pending Course while there is one, else
+## the live Course. A dial's step is from here (set_course(dialled_heading()
+## + step, dialled_pitch())), so steps add up while they pend.
+func dialled_heading() -> float:
+	return _pending.heading() if _pending.has_course() else course_heading()
+
+
+func dialled_pitch() -> float:
+	return _pending.pitch() if _pending.has_course() else course_pitch()
+
+
+## The Glide plot as set: the pending one while there is one, else the live
+## glide_plotted().
+func dialled_glide() -> float:
+	return _pending.glide() if _pending.has_glide() else glide_plotted()
 
 
 ## True while the Drive steers toward its own override, not the Course.
@@ -3020,7 +3140,15 @@ func survey_value() -> float:
 ##   &"autopilot_off" {station, cause}: that Station's autopilot disengaged;
 ##       `cause` AUTOPILOT_OFF_BY_COMMAND (a crew command changed its
 ##       setting) or AUTOPILOT_OFF_BY_SWITCH (the crew switched it off).
-##   &"course_plotted" {heading, pitch}: Navigation plotted the Course.
+##   &"course_plotted" {heading, pitch}: Navigation plotted the Course (or
+##       EXEC made a pending one live).
+##   &"course_pending" {heading, pitch, pending}: a Course was set while the
+##       Drive's autopilot holds: the dialled Course, and whether one pends
+##       (none when set back onto the live Course).
+##   &"glide_pending" {length, pending}: as &"course_pending", a Glide plot.
+##   &"pending_executed": EXEC made the pending set live (exec_pending()).
+##   &"pending_dropped" {cause}: the Drive's autopilot let go with something
+##       pending, which is gone; `cause` as &"autopilot_off"'s.
 ##   &"pulse_sent" {quiet_ship, width, by_itself, drowned}: Navigation's Beam
 ##       pulsed, under Quiet Ship or not, at its width (one of BEAM_WIDTHS),
 ##       sent by hand (pulse()) or by itself (set_beam_pulsing()); `drowned`
@@ -3181,6 +3309,27 @@ func emergency_store() -> float:
 ## Energy the emergency store holds when full.
 func emergency_store_capacity() -> float:
 	return _stranding.store_capacity()
+
+
+## What a Station draws from the emergency store per second now, in the units
+## of set_power(), as the store is drawn each stranded step: Thermal its pumps
+## cooling the hull at the heat split, and self-destruct's dump, which it
+## holds; Comms the link while it sends; every other Station nothing (the
+## Reactor's relight is one pulse, relight_cost()). DRAW_SELF_DESTRUCT names
+## the dump alone, so Thermal's pumps are its draw less that. 0 unless
+## stranded with energy in the store. The draws of Thermal and Comms together
+## over emergency_store() are how long the store lasts.
+func store_draw(station: StringName) -> float:
+	if not stranded() or _stranding.store() <= 0.0:
+		return 0.0
+	match station:
+		STATION_THERMAL:
+			return _cooling_draw() + _dump_draw()
+		STATION_COMMS:
+			return _link_draw()
+		DRAW_SELF_DESTRUCT:
+			return _dump_draw()
+	return 0.0
 
 
 ## Energy a relight's pulse takes from the emergency store.
@@ -3442,6 +3591,20 @@ func next_step() -> Dictionary:
 	return _checklist.next_step()
 
 
+## The survey records aboard in the order the link sends them, the
+## transmission() first: by upload_priority(), or the crew's order
+## (move_in_queue()). A copy; a few records, sorted per call.
+func upload_queue() -> Array[SurveyStretch]:
+	return _link.queue()
+
+
+## Metres the vessel has still to go before the Tail seals the tunnel behind
+## in the dense rock the Head has entered (the light up it lost, the link
+## dropping to sound); NAN while no seal is coming. O(1).
+func metres_to_seal() -> float:
+	return _tunnel.seal_in(_distance, VESSEL_LENGTH_M)
+
+
 ## Surface control's messages that have arrived this dive, oldest first.
 func surface_messages() -> Array[String]:
 	return _checklist.arrived()
@@ -3493,6 +3656,23 @@ func heat_outward() -> float:
 ## enough above the surrounding Medium to shed that heat.
 func vessel_temperature() -> float:
 	return _heat.vessel_temperature()
+
+
+## The temperature in kelvin the hull settles toward if nothing changes: hot
+## enough above the surrounding Medium to shed the heat now sent outward
+## (with the Head dark, the heat soaking in less what the pumps carry away).
+## Less heat into the Column settles it hotter. For Thermal's heat split.
+func hull_settling_temperature() -> float:
+	return _heat.settling_temperature()
+
+
+## The share of the survey's value lost to the heat sent into the Column now,
+## 0 (none sent: the record is pristine) to 1: what each metre of Column
+## takes up cooks its record, so more heat in, or a slower Head spreading it
+## over less Column, loses more. Quiet Ship's shutters are not counted here.
+## For Thermal's heat split.
+func column_record_lost() -> float:
+	return 1.0 - _heat.unheated_share(_speed)
 
 
 ## Which way the hull's temperature is going, and how fast: kelvin per second

@@ -183,9 +183,17 @@ func test_the_drive_has_no_key_that_sets_dive_level_or_climb() -> void:
 	for binding in KeyMap.bindings_at(DiveSimulation.STATION_DRIVE):
 		for word in ["dive", "level", "climb"]:
 			assert_str((binding.does as String).to_lower()).not_contains(word)
-	assert_dict(KeyMap.binding(&"nudge_pitch")).is_not_empty()
-	assert_dict(KeyMap.binding(&"nudge_heading")).is_not_empty()
 	assert_dict(KeyMap.binding(&"end_override")).is_not_empty()
+
+
+## The Drive's panel is the glance from the Arm (#195): no Nudge is worked
+## from it; the Cockpit's keys nudge.
+func test_no_nudge_is_worked_from_the_drive_s_panel() -> void:
+	for binding in KeyMap.bindings_at(DiveSimulation.STATION_DRIVE):
+		assert_str((binding.does as String).to_lower()).not_contains("nudge")
+		assert_str((binding.does as String).to_lower()).not_contains("roll left")
+	for action: StringName in [&"cockpit_pitch", &"cockpit_yaw", &"cockpit_roll"]:
+		assert_str(String(KeyMap.binding(action).where)).is_equal(String(KeyMap.COCKPIT))
 
 
 ## In the Cockpit (#180): its keys, then the Drive's, where the crew sit.

@@ -92,6 +92,8 @@ const STATION_REACH := 2.0
 ## The actions a held key repeats, at the keyboard's own repeat rate (#173,
 ## the play test's finding 7): stepping a setting toward a value. Every other
 ## key acts once a press, so a held Shift or switch never flips back and forth.
+## Their controls on a pair of panels repeat while a click holds them (#194,
+## CentreDot.repeat_held()).
 const REPEATING: Array[StringName] = [&"tune_frequency", &"tune_amplitude"]
 ## The parts of the room besides the Stations that handle keys of their own
 ## (`_key_<action>`), with the Habitat itself: what run_key() asks.
@@ -524,8 +526,9 @@ func _physics_process(delta: float) -> void:
 	_riding.place_feature_ring()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_navigation.hover(_dot.show(), _crew.view())
+	_dot.repeat_held(delta, Input.get_mouse_button_mask() != 0)
 
 
 ## What lies under the centre dot (CentreDot.under()): {} for no Station
@@ -659,6 +662,7 @@ func _build_dot() -> void:
 	_dot.at = _at
 	_dot.run_key = run_key
 	_dot.riding = _riding
+	_dot.repeating = REPEATING
 	_dot.build($Overlay)
 
 
@@ -775,5 +779,7 @@ func _build_view(view: StationView, station: GimballedStation, place: int) -> vo
 		_bore_station = view
 		_bore_station.drive = _drive
 		_bore_station.behind_head_at = behind_head_at
+		_bore_station.arm = _arm
+		_bore_station.riding = _riding
 	view.build(self)
 	_views.append(view)

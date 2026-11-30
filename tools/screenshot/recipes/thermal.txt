@@ -1,26 +1,22 @@
-# The Thermal Station's screen (ThermalGauge) in the ranges ticket #64 named.
+# Thermal's pair of panels (#196): ThermalStrips on the left (HULL, SPLIT, GLIDE HEAT, STRANDING, EMERGENCY STORE,
+# self-destruct's guarded switch under them), ThermalDetail on the right (the selected strip's close-up, HULL by default).
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/thermal.txt
-# Full power in the sand with all heat sent outward warms the hull through every range in 90 s.
-# Debug commands: none.
+# Flat beside the prototype (#218): tools/screenshot/flat.sh --look Thermal --time 30 --do "0 set_power 0.6" --do "0 set_heat_split 0.3"
+# SPLIT's close-up (HeatFlow) and the other close-ups need a strip clicked, which the shot tool cannot yet do (#222).
+# Debug commands: debug_strand, for the stranded tiles (losing the plasma by hand takes minutes).
 
-# At a fifth of full power: the hull well under the amber range, the bar white, no lamp lit.
+# At a fifth of full power: the hull well under the amber range, the HULL bar white, no lamp lit; HULL selected (cyan, SEL).
 cool: --look Thermal --time 20 --do "0 set_power 0.2"
 
-# The hull inside the amber range: the bar and the number amber, HULL HOT lit.
-caution range: --look Thermal --time 58 --do "0 set_power 1"
+# A little over half power, 30% of the heat into the Column: HULL's close-up with the kelvin scale and a rising
+# trend arrow; SPLIT's strip shows the small heat flow at about 30%.
+hull, split at 30%: --look Thermal --time 30 --do "0 set_power 0.6" --do "0 set_heat_split 0.3"
 
-# The hull past what it bears: the bar and the number red, integrity falling.
-warning range: --look Thermal --time 90 --do "0 set_power 1"
+# Full power, all heat outward, at 90 s: the hull past what it bears, HULL red, HULL HOT lit, integrity falling in the close-up.
+hot hull: --look Thermal --time 90 --do "0 set_power 1"
 
-# Most of the heat sent into the Column from 60 s: the split bar divided at the cyan mark, the trend FALLING.
-heat sent to the Column: --look Thermal --time 75 --do "0 set_power 1" --do "60 set_heat_split 0.7"
+# A 2000 m Glide from 1 s: the GLIDE HEAT strip shows, the Head's heat CLIMBING.
+Glide heat climbing: --look Thermal --time 20 --do "1 set_autopilot reactor true" --do "1 plot_glide 2000" --do "1 start_glide"
 
-# The Glide (#123), on the First dive from the surface, started at 1 s: "GLIDE: the jet carries the heat
-# away, no Column" under the power line; the hull a little warmer than at rest, far from amber.
-gliding: --look Thermal --time 4 --do "1 plot_glide 600" --do "1 start_glide"
-
-# The Head heat bar (#172): a 2000 m Glide from 1 s, the Head's heat CLIMBING, GLIDE REACH beside it.
-Head heat climbing in a Glide: --look Thermal --time 20 --do "1 set_autopilot reactor true" --do "1 plot_glide 2000" --do "1 start_glide"
-# After a shorter Glide (1500 m), over by about 55 s (found headless), the jet off: the Head's heat COOLING
-# (the Head cools in about five minutes).
-Head cooling after a Glide: --look Thermal --time 70 --do "1 set_autopilot reactor true" --do "1 plot_glide 1500" --do "1 start_glide"
+# Stranded at 1 s: STRANDING's clock against the rescue, EMERGENCY STORE's strip with what is left and how long it lasts.
+stranded, store drawing: --look Thermal --time 5 --do "1 debug_strand"

@@ -15,9 +15,14 @@ func _staged(commands: Array) -> Node:
 	return habitat
 
 
-## Everything written on the screen of the Station with this name.
+## Everything written on the screen of the Station with this name, and on
+## a pair's right panel (the Drive's status lines are there, #195).
 func _written(habitat: Node, station_name: String) -> String:
-	return "\n".join(DiveTestKit.station(habitat, station_name).screen().texts())
+	var station := DiveTestKit.station(habitat, station_name)
+	var words := station.screen().texts()
+	if station.right_panel() and station.right_panel().instrument().has_method(&"texts"):
+		words.append_array(station.right_panel().instrument().call(&"texts"))
+	return "\n".join(words)
 
 
 func test_no_deviation_is_no_words() -> void:
