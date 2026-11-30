@@ -3666,6 +3666,43 @@ func boundary_countdown_doubt() -> float:
 	return _look.countdown_doubt(_speed)
 
 
+## Metres to the next Boundary along the Head's direction, as listening or
+## an echo has found it (#246, Navigation's NEXT BOUNDARY): INF while neither
+## has. Like the countdown it knows only what was heard, never the layout.
+func boundary_ahead_m() -> float:
+	return _look.sighting_metres()
+
+
+## How far either way of boundary_ahead_m() the Boundary may truly lie,
+## metres: wide on listening alone, tight once echoes firm it. INF while
+## nothing has found it.
+func boundary_ahead_doubt_m() -> float:
+	return _look.sighting_doubt()
+
+
+## Where the vessel is expected to cross the next Boundary (#246), in the
+## world frame (as head_position()): where the projected path meets the
+## Inferred Boundary ahead (spot_shot_crossing()), or, on listening alone,
+## boundary_ahead_m() along the Head's direction. NAN in every part while
+## nothing has found the Boundary, and during a Glide.
+func expected_crossing() -> Vector3:
+	if gliding() or is_inf(boundary_ahead_m()):
+		return Vector3(NAN, NAN, NAN)
+	var crossing := spot_shot_crossing()
+	return crossing if crossing.is_finite() else _position + _direction * boundary_ahead_m()
+
+
+## How far either way along the path the expected crossing may truly lie,
+## metres; INF while there is none.
+func expected_crossing_doubt_m() -> float:
+	if not expected_crossing().is_finite():
+		return INF
+	var doubt := boundary_ahead_doubt_m()
+	if spot_shot_crossing().is_finite():
+		doubt = minf(doubt, spot_shot_crossing_doubt())
+	return doubt
+
+
 ## The seconds beyond which the countdown says no more than "beyond this".
 func boundary_countdown_cap() -> float:
 	return _look.countdown_cap()
