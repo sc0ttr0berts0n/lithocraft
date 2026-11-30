@@ -70,8 +70,9 @@ func test_the_boundary_approaching_call_tells_the_guess_nothing() -> void:
 
 	assert_dict(DiveTestKit.run_until(sim, &"boundary_approaching")).is_not_empty()
 
-	assert_bool(is_nan(sim.wobble_ahead_frequency())).is_true()
-	assert_bool(is_nan(sim.residual(STANDBY))).is_true()
+	# Unscanned, the guess is as sure as listening hears the Boundary (#243),
+	# and no surer for the call.
+	assert_float(sim.wobble_ahead_confidence()).is_equal_approx(sim.listening().confidence, 1e-6)
 
 
 func test_a_better_resolved_boundary_gives_a_guess_closer_to_the_true_wobble_and_weaker_spurious_sines() -> void:
@@ -364,17 +365,20 @@ func test_a_noisier_pulse_at_idle_firms_the_guess_less_than_a_quiet_one() -> voi
 
 # --- The countdown --------------------------------------------------------------
 
-func test_with_no_scan_the_countdown_reads_beyond_five_minutes_however_near_the_boundary() -> void:
+func test_with_no_scan_the_countdown_knows_only_what_listening_hears() -> void:
 	var sim := _unscanned()
+	assert_bool(sim.listening().hears()).is_false()
 	assert_bool(is_inf(sim.boundary_countdown())).is_true()
 	assert_bool(is_inf(sim.boundary_countdown_doubt())).is_true()
 
 	# The call comes (the Boundary is seconds away) and no point has returned:
-	# the countdown must not know.
+	# the countdown knows the Boundary only as listening hears it (#243).
 	assert_dict(DiveTestKit.run_until(sim, &"boundary_approaching")).is_not_empty()
 
-	assert_bool(is_inf(sim.boundary_countdown())).is_true()
-	assert_bool(is_inf(sim.boundary_countdown_doubt())).is_true()
+	var heard := sim.listening()
+	assert_bool(heard.hears()).is_true()
+	assert_float(sim.boundary_countdown() * sim.speed()).is_equal_approx(heard.metres, 1e-3)
+	assert_float(sim.boundary_countdown_doubt() * sim.speed()).is_equal_approx(heard.doubt, 1e-3)
 
 
 func test_a_scanned_boundary_is_counted_down_to_with_a_doubt() -> void:
