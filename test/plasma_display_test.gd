@@ -703,3 +703,173 @@ func test_with_no_wobble_on_the_plasma_activess_residual_reads_as_none() -> void
 	# A Glide, and the idle after it (ticket #123): ACTIVE has nothing to cancel.
 	assert_str(PlasmaDisplay.residual_text(NAN)).not_contains("nan")
 	assert_str(PlasmaDisplay.verdict(NAN, 0.2, 0.0, false)[0]).is_equal("NO WOBBLE ON THE PLASMA")
+
+
+# --- The spot shot in STANDBY's lane, the tabs, the emergency store (#194) ---
+
+## Under way in dense rock that seals the tunnel behind and carries sound
+## (test values only), then stranded there with the pumps cooling the hull
+## and survey aboard: the Lithocraft runs on the store.
+func _stranded() -> DiveSimulation:
+	var dense := Medium.new(&"dense", 1.0, 3.0, 0.0, 450.0, 1.0, {&"quartz": 1.0}, 1.0)
+	var sim := DiveSimulation.new(MediumLayout.uniform(dense))
+	sim.set_attended(DiveSimulation.STATION_THERMAL, true)
+	sim.set_heat_split(1.0)
+	sim.set_power(1.0)
+	DiveTestKit.run(sim, 60.0, 0.5)
+	DiveTestKit.lose_plasma(sim)
+	sim.set_heat_split(0.6)
+	sim.advance(0.5)
+	assert_bool(sim.on_emergency_store()).is_true()
+	return sim
+
+
+## Every showing word of a panel lies inside it and none over another.
+func _assert_laid_out(panel: Control, labels: Array[Label]) -> void:
+	var room := Rect2(panel.position, panel.size).grow(0.5)
+	var showing := _showing(labels)
+	assert_bool(showing.is_empty()).is_false()
+	for label in showing:
+		assert_bool(room.encloses(Rect2(label.get_global_position(), label.get_minimum_size()))) \
+				.override_failure_message("'%s' runs off its panel" % label.text).is_true()
+		for other in showing:
+			if other != label:
+				assert_bool(_words_rect(label).intersects(_words_rect(other))) \
+						.override_failure_message("'%s' lies over '%s'" % [label.text, other.text]).is_false()
+
+
+func test_pulse_and_the_transducers_heat_are_in_standbys_lane() -> void:
+	var display := _display(_steady())
+	var standby := display.lane_rect(1)
+	var pulse := _button(display, &"spot_shot")
+
+	assert_str(pulse.words()).is_equal("PULSE")
+	assert_bool(standby.encloses(pulse.get_rect())).is_true()
+	assert_bool(standby.encloses(display.heat_bar())).is_true()
+	assert_bool(display.heat_bar().intersects(display.waves_plot(STANDBY))).is_false()
+	assert_bool(display.heat_bar().intersects(pulse.get_rect())).is_false()
+
+
+func test_the_heat_bar_reads_the_transducer_as_navigation_does() -> void:
+	var sim := _steady()
+	var display := _display(sim)
+	var cool := display.heat_share()
+	for i in 3:
+		sim.spot_shot()
+		sim.advance(0.1)
+	display.refresh()
+
+	assert_float(display.heat_share()).is_greater(cool)
+	assert_float(display.heat_share()).is_equal(sim.transducer_heat())
+	var navigation: String = NavigationStation._listening_line(sim)[0]
+	var figure := "%d%%" % roundi(sim.transducer_heat() * 100.0)
+	assert_str(navigation).contains("transducer " + figure)
+	assert_array(Array(display.texts())).contains([figure])
+
+
+func test_the_heat_bar_is_a_caution_past_the_mark_and_pulse_dims_while_refused() -> void:
+	assert_str(PlasmaDisplay.transducer_text(0.1, 0.5, false)).is_equal("TRANSDUCER COOL")
+	assert_str(PlasmaDisplay.transducer_text(0.7, 0.5, false)).contains("HOT")
+	var sim := _steady()
+	var display := _display(sim)
+	var pulse := _button(display, &"spot_shot")
+	assert_bool(pulse.enabled).is_true()
+	for i in 400:
+		if sim.transducer_locked():
+			break
+		sim.spot_shot()
+		sim.advance(0.1)
+	display.refresh()
+
+	assert_bool(sim.transducer_locked()).is_true()
+	assert_bool(pulse.enabled).is_false()
+	assert_str(" | ".join(display.texts())).contains(
+			PlasmaDisplay.transducer_text(sim.transducer_heat(), sim.transducer_mark(), true))
+
+
+func test_freq_and_amp_are_one_control_line_of_arrows() -> void:
+	var display := _display(_steady())
+	var row := display.controls_rect()
+	var arrows: Array[PanelButton] = []
+	for action: StringName in [&"tune_frequency", &"tune_amplitude"]:
+		for button: PanelButton in display.buttons():
+			if button.command.get("action", &"") == action:
+				arrows.append(button)
+	assert_int(arrows.size()).is_equal(4)
+	for button in arrows:
+		assert_vector(button.arrow).is_not_equal(Vector2.ZERO)
+		assert_bool(row.encloses(button.get_rect())).is_true()
+	# Left to right: frequency down, up; amplitude down, up.
+	for i in range(1, arrows.size()):
+		assert_float(arrows[i].position.x).is_greater(arrows[i - 1].position.x)
+
+
+func test_the_power_tab_shows_the_power_lines_in_the_lanes_place() -> void:
+	var sim := _steady()
+	var display := _display(sim)
+	display.show_power(["Plasma STEADY", ["Supply short", StationTheme.CAUTION]])
+	assert_array(Array(display.power_texts())).is_empty()
+
+	display.tab = PlasmaDisplay.TAB_POWER
+	display.refresh()
+
+	assert_array(Array(display.power_texts())).is_equal(["Plasma STEADY", "Supply short"])
+	assert_array(Array(display.lane_texts(ACTIVE))).is_empty()
+	assert_array(Array(display.lane_texts(STANDBY))).is_empty()
+	var words := " | ".join(display.texts())
+	for row: Array in display.power_rows():
+		assert_str(words).contains(row[0])
+	assert_bool(display.readings().has(&"active")).is_false()
+	_assert_laid_out(display, display.labels())
+
+
+func test_stranded_the_store_strip_and_its_close_up_show_every_stations_draw() -> void:
+	var sim := _stranded()
+	var display := _display(sim)
+	var detail := display.detail
+	var full := sim.reactor_full_output()
+
+	assert_bool(display.store_showing()).is_true()
+	assert_bool(detail.on_store()).is_true()
+	var left := "%d%%" % roundi(sim.emergency_store() / sim.emergency_store_capacity() * 100.0)
+	assert_str(" | ".join(display.texts())).contains(left)
+	var close_up := " | ".join(detail.texts())
+	assert_str(close_up).contains("EMERGENCY STORE").contains(left)
+	for row: Array in ReactorDetail.STORE_ROWS:
+		assert_str(close_up).contains(row[1])
+	var thermal := "%d%%" % PowerLine.percent(sim.store_draw(DiveSimulation.STATION_THERMAL), full)
+	var comms := "%d%%" % PowerLine.percent(sim.store_draw(DiveSimulation.STATION_COMMS), full)
+	assert_str(" | ".join(display.texts())).contains("T " + thermal).contains("C " + comms)
+	assert_float(sim.store_draw(DiveSimulation.STATION_THERMAL)).is_greater(0.0)
+
+
+func test_more_cooling_shows_a_bigger_draw_and_a_store_that_lasts_less() -> void:
+	var sim := _stranded()
+	var display := _display(sim)
+	var slow := " | ".join(display.detail.texts())
+	sim.set_heat_split(1.0)
+	display.refresh()
+	var fast := " | ".join(display.detail.texts())
+
+	assert_str(fast).is_not_equal(slow)
+	assert_str(PlasmaDisplay.store_lasts_text(50.0, 2.0)).is_equal("empty in 0:25")
+	assert_str(PlasmaDisplay.store_lasts_text(50.0, 1.0)).is_equal("empty in 0:50")
+	assert_str(PlasmaDisplay.store_lasts_text(50.0, 0.0)).not_contains("empty")
+
+
+func test_stranded_the_panels_are_laid_out_whole() -> void:
+	var display := _display(_stranded())
+	await get_tree().process_frame
+	display.refresh()
+
+	_assert_laid_out(display, display.labels())
+	_assert_laid_out(display.detail, display.detail.labels())
+	assert_bool(display.readings().has(&"emergency_store")).is_true()
+
+
+func test_under_way_no_store_strip_shows() -> void:
+	var display := _display(_steady())
+
+	assert_bool(display.store_showing()).is_false()
+	assert_bool(display.detail.on_store()).is_false()
+	assert_str(" | ".join(display.texts())).not_contains("EMERGENCY")

@@ -16,12 +16,18 @@
 ##                     and amber outside, its size as the figure, and the
 ##                     verdict.
 ##
+##   ON THE STORE      (#194) in place of either, while the Lithocraft runs on
+##                     the emergency store: what is left of it as the figure,
+##                     how long it lasts at what is drawn, the store as a bar
+##                     marked where a relight's pulse takes it, then every
+##                     Station's draw on it, each a bar, the Reactor's own
+##                     marked as this Station's.
+##
 ## Then the Band as a bar beside what it has narrowed from, and the Head's
-## wear; then the Reactor's power lines (show_power()), here until its POWER
-## tab (#194) takes them; and the controls that are not tuning: RELIGHT, lit
-## amber only while there is a lost plasma to relight, the Reactor's
-## autopilot, green while engaged, and the spot shot (#192), dimmed while the
-## transducer refuses pulses.
+## wear; and the controls that are not tuning: RELIGHT, lit amber only while
+## there is a lost plasma to relight, and the Reactor's autopilot, green
+## while engaged. The power lines are the left panel's POWER tab (#194), the
+## spot shot STANDBY's lane's.
 ##
 ## It reads only the simulation and keeps no state. Its writing is Labels
 ## under the pair's Theme; its colours are StationTheme's.
@@ -31,12 +37,15 @@ extends Control
 ## The value drawn at the plot's top edge: as PlasmaDisplay's Residual plot,
 ## so the Band reads the same size on both panels' scale.
 const RESIDUAL_SCALE := PlasmaDisplay.RESIDUAL_SCALE
-## The most power lines it shows (show_power()).
-const POWER_LINES_MOST := 5
+## Each Station that draws on the emergency store, as its row names it, top
+## to bottom: the Station and what draws.
+const STORE_ROWS := [[DiveSimulation.STATION_REACTOR, "REACTOR · a relight's pulse only"],
+		[DiveSimulation.STATION_THERMAL, "THERMAL · pumps cooling the hull"],
+		[DiveSimulation.STATION_COMMS, "COMMS · the link"]]
 
 ## The layout, in the panel's pixels (the prototype's CSS pixels): the
 ## title's row, the gaps, the plot's least height, the readout's rows (the
-## figure, the verdict, the caption), a bar's row, and a power line's.
+## figure, the verdict, the caption), a bar's row, and a store row's words.
 const _TITLE_PX := 15.0
 const _GAP_PX := 8.0
 const _PLOT_LEAST_PX := 120.0
@@ -64,13 +73,11 @@ var _verdict := Label.new()
 var _caption := Label.new()
 var _band := Label.new()
 var _wear := Label.new()
-var _power_title := Label.new()
-var _power: Array[Label] = []
+## Each Station's draw on the emergency store, by row: its name, its draw.
+var _store_names: Array[Label] = []
+var _store_draws: Array[Label] = []
 var _relight := PanelButton.for_key("RELIGHT", &"relight", 0)
 var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_reactor", 0)
-## The spot shot (#192): a pulse aimed by itself where the path crosses the
-## next Boundary, dimmed while the transducer refuses pulses.
-var _spot_shot := PanelButton.for_key("SPOT SHOT", &"spot_shot", 0)
 
 
 ## The figure for a channel: STANDBY's odds of staying inside the Band (0 to
@@ -85,6 +92,33 @@ static func figure_text(value: float, standby: bool) -> String:
 ## The channel shown: the one the Reactor's controls tune.
 func channel() -> StringName:
 	return sim.selected_channel()
+
+
+## Whether it shows the emergency store in place of a channel: while the
+## Lithocraft runs on it (DiveSimulation.on_emergency_store()).
+func on_store() -> bool:
+	return sim.on_emergency_store()
+
+
+## The store's bar, under its figure and caption: filled to what is left.
+func store_bar() -> Rect2:
+	var top := _TITLE_PX + _GAP_PX + _FIGURE_ROW_PX + _CAPTION_ROW_PX + _GAP_PX
+	return Rect2(0.0, top, size.x, 8.0)
+
+
+## Each Station's draw's bar under its row's words, in STORE_ROWS' order.
+func store_draw_bars() -> Array[Rect2]:
+	var bars: Array[Rect2] = []
+	var y := store_bar().end.y + _GAP_PX
+	for i in STORE_ROWS.size():
+		bars.append(Rect2(0.0, y + _LINE_PX + 2.0, size.x, 4.0))
+		y += _LINE_PX + 2.0 + 4.0 + _GAP_PX
+	return bars
+
+
+## The share of a full emergency store left, 0 to 1.
+func store_share() -> float:
+	return sim.emergency_store() / sim.emergency_store_capacity()
 
 
 ## Where the Residual is drawn against the Band: under the title, as tall as
@@ -131,30 +165,6 @@ func wear_text() -> String:
 	return "HEAD WEAR %d%%" % roundi(sim.head_wear() * 100.0)
 
 
-## The Reactor's power lines, under the bars until its POWER tab (#194)
-## takes them: each a String (white) or [text, meaning], as
-## StationScreen.show_lines() takes them; at most POWER_LINES_MOST.
-func show_power(lines: Array) -> void:
-	for i in _power.size():
-		var label := _power[i]
-		label.visible = i < lines.size()
-		if not label.visible:
-			continue
-		var line: Variant = lines[i]
-		label.text = line if line is String else str(line[0])
-		_mean(label, StationTheme.NOW if line is String else line[1])
-	_power_title.visible = not lines.is_empty()
-
-
-## The power lines as shown.
-func power_texts() -> PackedStringArray:
-	var words := PackedStringArray()
-	for label in _power:
-		if label.visible:
-			words.append(label.text)
-	return words
-
-
 ## Every word on the panel that is showing, its controls' among them.
 func texts() -> PackedStringArray:
 	var words := PackedStringArray()
@@ -167,15 +177,16 @@ func texts() -> PackedStringArray:
 ## Every Label of the panel, showing or not, its controls' among them.
 func labels() -> Array[Label]:
 	var all: Array[Label] = [_title, _channel, _figure, _figure_legend, _verdict, _caption,
-			_band, _wear, _power_title]
-	all.append_array(_power)
+			_band, _wear]
+	all.append_array(_store_names)
+	all.append_array(_store_draws)
 	for button in buttons():
 		all.append_array(button.labels())
 	return all
 
 
 func buttons() -> Array[PanelButton]:
-	var all: Array[PanelButton] = [_relight, _autopilot, _spot_shot]
+	var all: Array[PanelButton] = [_relight, _autopilot]
 	return all
 
 
@@ -184,7 +195,9 @@ func buttons() -> Array[PanelButton]:
 ## themselves (PanelButton.readings()).
 func readings() -> Dictionary:
 	var bars := _bars()
-	return {&"residual_detail": plot_rect(), &"band": bars[0], &"head_wear": bars[1]}
+	var close_up := Rect2(0.0, 0.0, size.x, bars[0].position.y - _BAR_ROW_PX)
+	return {&"emergency_store_detail" if on_store() else &"residual_detail":
+			close_up if on_store() else plot_rect(), &"band": bars[0], &"head_wear": bars[1]}
 
 
 ## Brings the writing up to the simulation and redraws: as the left panel
@@ -209,15 +222,14 @@ func _init() -> void:
 	_own(_caption, StationTheme.PANEL_FONT_SMALL)
 	_own(_band, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
 	_own(_wear, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
-	_own(_power_title, StationTheme.PANEL_FONT_SMALL, true, StationTheme.TRACKING_WIDE)
-	_power_title.text = "POWER"
-	_power_title.visible = false
-	for i in POWER_LINES_MOST:
-		var line := Label.new()
-		_own(line, StationTheme.PANEL_FONT_SMALL)
-		line.clip_text = true
-		line.visible = false
-		_power.append(line)
+	for row: Array in STORE_ROWS:
+		var name := Label.new()
+		var draw := Label.new()
+		_own(name, StationTheme.PANEL_FONT_SMALL)
+		_own(draw, StationTheme.PANEL_FONT_SMALL)
+		name.text = row[1]
+		_store_names.append(name)
+		_store_draws.append(draw)
 	for button in buttons():
 		add_child(button)
 
@@ -233,6 +245,10 @@ func _mean(label: Label, meaning: StringName) -> void:
 
 func _write() -> void:
 	var lost := sim.plasma_lost()
+	var store := on_store()
+	for label: Label in _store_names + _store_draws:
+		label.visible = store
+	_verdict.visible = true
 	var standby := channel() == DiveSimulation.CHANNEL_STANDBY
 	var band := sim.band()
 	var sure := standby and sim.wobble_ahead_sure()
@@ -257,10 +273,37 @@ func _write() -> void:
 	_mean(_band, StationTheme.ENGAGED)
 	_wear.text = wear_text()
 	_mean(_wear, StationTheme.CAUTION if DiveSimulation.CAUSE_WORN in sim.steadiness_causes() else StationTheme.LEGEND)
-	_mean(_power_title, StationTheme.LEGEND)
 	_relight.set_state(lost, lost, StationTheme.CAUTION)
 	_autopilot.set_state(true, sim.autopilot(DiveSimulation.STATION_REACTOR), StationTheme.ENGAGED)
-	_spot_shot.set_state(not sim.transducer_locked(), false)
+	if store:
+		_write_store()
+
+
+## On the store, in place of a channel's: the store left as the figure, how
+## long it lasts at every draw and what a relight takes, and each Station's
+## draw on it as a share of the Reactor's full output, as the power lines
+## read power; the Reactor's row cyan, as this Station's.
+func _write_store() -> void:
+	var full := sim.reactor_full_output()
+	var drawn := 0.0
+	for row: Array in STORE_ROWS:
+		drawn += sim.store_draw(row[0])
+	var low := sim.emergency_store() < sim.relight_cost()
+	_title.text = "EMERGENCY STORE"
+	_channel.text = "EVERY STATION'S DRAW"
+	_figure.text = "%d%%" % roundi(store_share() * 100.0)
+	_mean(_figure, StationTheme.CAUTION if low else StationTheme.NOW)
+	_figure_legend.text = "of the store"
+	_verdict.visible = false
+	_caption.text = "%s at %d%% · a relight takes %d%%, chance %d%% (the amber mark)" % [
+			PlasmaDisplay.store_lasts_text(sim.emergency_store(), drawn), PowerLine.percent(drawn, full),
+			roundi(sim.relight_store_share() * 100.0), roundi(sim.relight_chance() * 100.0)]
+	for i in STORE_ROWS.size():
+		var mine: bool = STORE_ROWS[i][0] == DiveSimulation.STATION_REACTOR
+		_store_draws[i].text = "%d%%" % PowerLine.percent(sim.store_draw(STORE_ROWS[i][0]), full)
+		_store_names[i].text = STORE_ROWS[i][1] + (" · THIS STATION" if mine else "")
+		for label: Label in [_store_names[i], _store_draws[i]]:
+			_mean(label, StationTheme.SELECTED if mine else StationTheme.NOW)
 
 
 ## Under the verdict, dim: how sure STANDBY's scan is and what its figure
@@ -277,26 +320,25 @@ func _caption_text(standby: bool, sure: bool) -> String:
 func _place() -> void:
 	_title.position = Vector2.ZERO
 	_right(_channel, size.x, 0.0)
-	var top := _readout_top()
+	# On the store, its figure under the title; else under the plot.
+	var top := _TITLE_PX + _GAP_PX if on_store() else _readout_top()
 	var figure_high := _figure.get_minimum_size().y
 	# The figure's capitals fill its row; its legend sits on its baseline.
 	_figure.position = Vector2(0.0, top + (_FIGURE_ROW_PX - figure_high) / 2.0)
 	var baseline := _figure.position.y + _baseline(_figure)
 	_figure_legend.position = Vector2(_figure.get_minimum_size().x + 6.0, baseline - _baseline(_figure_legend))
 	_verdict.position = Vector2(0.0, top + _FIGURE_ROW_PX)
-	_caption.position = Vector2(0.0, top + _FIGURE_ROW_PX + _VERDICT_ROW_PX)
+	_caption.position = Vector2(0.0, top + _FIGURE_ROW_PX + (0.0 if on_store() else _VERDICT_ROW_PX))
 	_caption.size.x = size.x
 	_caption.clip_text = true
+	var rows := store_draw_bars()
+	for i in rows.size():
+		var y := rows[i].position.y - _LINE_PX - 2.0
+		_store_names[i].position = Vector2(0.0, y)
+		_right(_store_draws[i], size.x, y)
 	var bars := _bars()
 	_band.position = Vector2(bars[0].position.x, bars[0].position.y - _band.get_minimum_size().y - 1.0)
 	_wear.position = Vector2(bars[1].position.x, bars[1].position.y - _wear.get_minimum_size().y - 1.0)
-	var y := bars[0].end.y + _GAP_PX + 2.0
-	_power_title.position = Vector2(0.0, y)
-	y += _TITLE_PX + 2.0
-	for line in _power:
-		line.position = Vector2(0.0, y)
-		line.size = Vector2(size.x, _LINE_PX)
-		y += _LINE_PX
 	var x := 0.0
 	for button in buttons():
 		button.position = Vector2(x, size.y - PanelButton.HEIGHT_PX)
@@ -304,28 +346,18 @@ func _place() -> void:
 		x += button.size.x + 6.0
 
 
-## Where the readout under the plot starts: what the bars, the power lines
-## and the controls leave above them.
+## Where the readout under the plot starts: what the bars and the controls
+## leave above them.
 func _readout_top() -> float:
 	return _bars()[0].position.y - _BAR_ROW_PX + 8.0 - _GAP_PX - _CAPTION_ROW_PX - _VERDICT_ROW_PX - _FIGURE_ROW_PX
 
 
-## The Band's bar and the wear's, side by side over the power lines.
+## The Band's bar and the wear's, side by side over the controls.
 func _bars() -> Array[Rect2]:
-	var power := _TITLE_PX + 2.0 + _LINE_PX * _power_lines() + _GAP_PX + 2.0 if _power_lines() > 0 else 0.0
-	var top := size.y - PanelButton.HEIGHT_PX - _GAP_PX - power - 8.0
+	var top := size.y - PanelButton.HEIGHT_PX - _GAP_PX - 8.0
 	var half := (size.x - 2.0 * _GAP_PX) / 2.0
 	var bars: Array[Rect2] = [Rect2(0.0, top, half, 6.0), Rect2(half + 2.0 * _GAP_PX, top, half, 6.0)]
 	return bars
-
-
-## How many power lines are shown.
-func _power_lines() -> int:
-	var shown := 0
-	for line in _power:
-		if line.visible:
-			shown += 1
-	return shown
 
 
 ## A Label's baseline under its top, in pixels.
@@ -346,6 +378,9 @@ func _draw() -> void:
 	_draw_bar(bars[0], band_share(), StationTheme.ENGAGED_COLOUR)
 	_draw_bar(bars[1], sim.head_wear(), StationTheme.colour(StationTheme.CAUTION
 			if DiveSimulation.CAUSE_WORN in sim.steadiness_causes() else StationTheme.NOW))
+	if on_store():
+		_draw_store()
+		return
 	var plot := plot_rect()
 	PlasmaDisplay.draw_plot(self, plot, _GRID)
 	if sim.plasma_lost():
@@ -375,9 +410,21 @@ func _draw() -> void:
 
 
 ## A bar filled to `share`, in `colour`, as the prototypes draw one: a slim
-## box on the glass.
-func _draw_bar(bar: Rect2, share: float, colour: Color) -> void:
-	draw_style_box(StationTheme.panel_box(StationTheme.GLASS_COLOUR, StationTheme.GRID_STRONG_COLOUR, 1, 3),
-			bar.grow(1.0))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)),
-			StationTheme.faded(colour, 0.75))
+## box on the glass (PlasmaDisplay.draw_bar()).
+func _draw_bar(bar: Rect2, share: float, colour: Color, mark := -1.0) -> void:
+	PlasmaDisplay.draw_bar(self, bar, share, colour, mark)
+
+
+## The emergency store close up: its bar, amber below a relight's pulse and
+## marked where one takes it, then each Station's draw as a bar of the
+## Reactor's full output, the Reactor's cyan.
+func _draw_store() -> void:
+	var low := sim.emergency_store() < sim.relight_cost()
+	_draw_bar(store_bar(), store_share(), StationTheme.CAUTION_COLOUR if low else StationTheme.NOW_COLOUR,
+			sim.relight_store_share())
+	var full := sim.reactor_full_output()
+	var rows := store_draw_bars()
+	for i in rows.size():
+		var station: StringName = STORE_ROWS[i][0]
+		_draw_bar(rows[i], sim.store_draw(station) / full, StationTheme.SELECTED_COLOUR
+				if station == DiveSimulation.STATION_REACTOR else StationTheme.NOW_COLOUR)

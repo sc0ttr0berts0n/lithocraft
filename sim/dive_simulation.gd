@@ -3183,6 +3183,23 @@ func emergency_store_capacity() -> float:
 	return _stranding.store_capacity()
 
 
+## What a Station draws from the emergency store per second now, in the units
+## of set_power(), as the store is drawn each stranded step: Thermal its pumps
+## cooling the hull at the heat split, and self-destruct's dump, which it
+## holds; Comms the link while it sends; every other Station nothing (the
+## Reactor's relight is one pulse, relight_cost()). 0 unless stranded with
+## energy in the store.
+func store_draw(station: StringName) -> float:
+	if not stranded() or _stranding.store() <= 0.0:
+		return 0.0
+	match station:
+		STATION_THERMAL:
+			return _cooling_draw() + _dump_draw()
+		STATION_COMMS:
+			return _link_draw()
+	return 0.0
+
+
 ## Energy a relight's pulse takes from the emergency store.
 func relight_cost() -> float:
 	return _plasma.relight_cost()

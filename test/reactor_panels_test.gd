@@ -126,3 +126,68 @@ func test_a_click_on_the_lanes_writing_or_off_any_control_presses_nothing() -> v
 
 	assert_bool(habitat.press_under_dot()).is_false()
 	assert_object(reactor.button_at(Vector2(face.bounds.end.x + 1.0, 0.0))).is_null()
+
+
+# --- #194: PULSE, the tabs, a held control ------------------------------------
+
+## The Reactor's left panel in the Habitat.
+func _display(habitat: Node3D) -> PlasmaDisplay:
+	for node in DiveTestKit.station(habitat, "Reactor").find_children("*", "PlasmaDisplay", true, false):
+		return node as PlasmaDisplay
+	return null
+
+
+func test_clicking_pulse_fires_the_spot_shot() -> void:
+	var habitat := await _seated_at("Reactor")
+	var sim: DiveSimulation = habitat.simulation()
+	var cool := sim.transducer_heat()
+
+	assert_bool(_click(habitat, &"spot_shot")).is_true()
+	habitat._physics_process(1.0 / 60.0)
+
+	assert_float(sim.transducer_heat()).is_greater(cool)
+
+
+func test_u_and_a_click_on_the_other_tab_turn_the_left_panel() -> void:
+	var habitat := await _seated_at("Reactor")
+	var display := _display(habitat)
+	assert_str(display.tab).is_equal(PlasmaDisplay.TAB_DIAL)
+
+	habitat.run_key(&"reactor_tab", 0)
+	assert_str(display.tab).is_equal(PlasmaDisplay.TAB_POWER)
+	habitat._physics_process(1.0 / 60.0)
+	assert_array(Array(display.power_texts())).is_not_empty()
+	await DiveTestKit.laid_out(self)
+
+	assert_bool(_click(habitat, &"reactor_tab")).is_true()
+	assert_str(display.tab).is_equal(PlasmaDisplay.TAB_DIAL)
+
+
+func test_a_tuning_control_held_repeats_and_stops_when_let_go() -> void:
+	var habitat := await _seated_at("Reactor")
+	var sim: DiveSimulation = habitat.simulation()
+	var before := sim.counter_wave_frequency(sim.selected_channel())
+	assert_bool(_click(habitat, &"tune_frequency_1")).is_true()
+	var once := sim.counter_wave_frequency(sim.selected_channel())
+
+	habitat._dot.repeat_held(HoldRepeat.DELAY_S * 2.0, true)
+	var held := sim.counter_wave_frequency(sim.selected_channel())
+	habitat._dot.repeat_held(1.0 / 60.0, false)
+	habitat._dot.repeat_held(HoldRepeat.DELAY_S * 2.0, true)
+
+	assert_float(once).is_greater(before)
+	assert_float(held).is_greater(once)
+	assert_float(sim.counter_wave_frequency(sim.selected_channel())).is_equal(held)
+
+
+func test_a_held_shift_does_not_repeat() -> void:
+	var habitat := await _seated_at("Reactor")
+	var sim: DiveSimulation = habitat.simulation()
+	DiveTestKit.tune(sim, STANDBY, Vector2(2.4, 0.4))
+	var standby := sim.counter_wave_frequency(STANDBY)
+	assert_bool(_click(habitat, &"shift")).is_true()
+
+	habitat._dot.repeat_held(HoldRepeat.DELAY_S * 4.0, true)
+	habitat._physics_process(1.0 / 60.0)
+
+	assert_float(sim.counter_wave_frequency(ACTIVE)).is_equal_approx(standby, 0.0001)
