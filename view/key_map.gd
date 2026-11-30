@@ -95,7 +95,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_LEFT, KEY_RIGHT], does = "Course heading -/+1 deg", action = &"plot_heading_fine"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_T], does = "COURSE TO TARGET: aim the Course at the picked Target", action = &"course_to_target"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_Y], does = "the next Target", action = &"next_target"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_BACKSPACE], does = "EXEC: the pending Course and Glide plot made live", action = &"exec_navigation"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_BACKSPACE], does = "EXEC: the pending Course made live", action = &"exec_navigation"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_C], does = "the scope's next zoom step", action = &"scope_zoom"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_G], does = "the scope's 3D view / plan and section", action = &"scope_3d"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_P], does = "pulse", action = &"pulse"},
@@ -115,7 +115,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_Y, KEY_H], does = "steering effort +/-10%", action = &"effort_step"},
 	# The Drive's panel is the glance (#195): no Nudge is worked from it; the
 	# Cockpit's W/S, A/D and Q/E nudge.
-	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_X], does = "EXEC: make the autopilot's pending Course and Glide plot live", action = &"exec_drive"},
+	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_X], does = "EXEC: make the autopilot's pending Course live", action = &"exec_drive"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_O], does = "back to the Course", action = &"end_override"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_B], does = "roll back upright", action = &"hold_upright"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_V], does = "Glide: start the plotted one / drop out", action = &"glide"},
