@@ -258,6 +258,12 @@ func vessel_temperature() -> float:
 	return _temperature
 
 
+## The temperature in kelvin the hull is heading for at the heat it now sheds
+## (or, with the Head dark, soaks in), if nothing changes.
+func settling_temperature() -> float:
+	return _settling_at
+
+
 ## A Glide off its line slapped the hull against its sheath's wall: `wear`
 ## more of the same wear heat does (a Glide's own rule, Glide.hull_wear()).
 func slap(wear: float) -> void:

@@ -3495,6 +3495,35 @@ func vessel_temperature() -> float:
 	return _heat.vessel_temperature()
 
 
+## The temperature in kelvin the hull settles toward if nothing changes: hot
+## enough above the surrounding Medium to shed the heat now sent outward
+## (with the Head dark, the heat soaking in less what the pumps carry away).
+## Less heat into the Column settles it hotter. For Thermal's heat split.
+func hull_settling_temperature() -> float:
+	return _heat.settling_temperature()
+
+
+## The share of the survey's value lost to the heat sent into the Column now,
+## 0 (none sent: the record is pristine) to 1: what each metre of Column
+## takes up cooks its record, so more heat in, or a slower Head spreading it
+## over less Column, loses more. Quiet Ship's shutters are not counted here.
+## For Thermal's heat split.
+func column_record_lost() -> float:
+	return 1.0 - _heat.unheated_share(_speed)
+
+
+## What each draw on the emergency store takes from it per second while
+## stranded, in its units (emergency_store()): {thermal, the pumps cooling the
+## hull at the heat split; comms, the link while it has survey to send;
+## self_destruct, a running self-destruct's dump into the hull}. Every one 0
+## under way, when nothing draws on the store. As _step_stranded() draws
+## them, so their sum over emergency_store() is how long the store lasts.
+func emergency_store_draws() -> Dictionary:
+	if not stranded():
+		return {thermal = 0.0, comms = 0.0, self_destruct = 0.0}
+	return {thermal = _cooling_draw(), comms = _link_draw(), self_destruct = _dump_draw()}
+
+
 ## Which way the hull's temperature is going, and how fast: kelvin per second
 ## over the last step, above 0 while it warms, below 0 while it cools, 0 once
 ## it has settled at the heat it sheds. 0 too once the dive has stopped (dead
