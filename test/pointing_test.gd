@@ -232,11 +232,11 @@ func test_in_the_habitat_the_centre_dot_names_a_reading_inside_every_stations_in
 	habitat.simulation().set_power(0.5)
 	# Seated at each Station in turn, the look turned onto a reading inside
 	# its instrument: the Reactor's Head wear, the Drive's speed, Thermal's
-	# hull temperature, the Bore Station's overview of the Column and Comms' TRANSMISSION strip are readings by name,
-	# Navigation's point cloud a display.
+	# hull temperature, the Bore Station's overview of the Column, Comms' TRANSMISSION strip and Navigation's
+	# SCOPE strip (#197) are readings by name.
 	for wanted: Array in [["Reactor", &"head_wear"], ["Reactor", &"standby"], ["Drive", &"pick_speed"],
 			["Thermal", &"hull_temperature"], ["Thermal", &"heat_split"],
-			["Bore Station", &"column_overview"], ["Comms", &"pick_transmission"], ["Navigation", &""]]:
+			["Bore Station", &"column_overview"], ["Comms", &"pick_transmission"], ["Navigation", &"pick_scope"]]:
 		var station := DiveTestKit.station(habitat, wanted[0])
 		habitat.seat_at(DiveTestKit.station_sim_name(wanted[0]))
 		for i in 3:

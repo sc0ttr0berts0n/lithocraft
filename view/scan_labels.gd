@@ -29,6 +29,9 @@ const CELLS_A_WORD := 32
 
 var _within: Rect2
 var _font_size: int
+## The face the labels are written in: the fallback font, or a pair's
+## (StationTheme.font(), #197).
+var font: Font = ThemeDB.fallback_font
 var _boxes: Array[Rect2] = []
 var _texts := PackedStringArray()
 var _colours: Array[Color] = []
@@ -51,7 +54,7 @@ func _init(within: Rect2, font_size: int) -> void:
 
 ## How wide a label is, pixels.
 func width(text: String, font_size := 0) -> float:
-	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 			font_size if font_size > 0 else _font_size).x
 
 
@@ -193,7 +196,6 @@ func markers() -> Array[Rect2]:
 
 ## Draws every label placed, each on its backdrop.
 func draw(canvas: CanvasItem) -> void:
-	var font := ThemeDB.fallback_font
 	var backdrop := StationTheme.faded(StationTheme.SCREEN_COLOUR, BACKDROP_ALPHA)
 	for i in _boxes.size():
 		canvas.draw_rect(_boxes[i].grow(PAD_PX), backdrop)

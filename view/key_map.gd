@@ -63,9 +63,21 @@ const BINDINGS: Array[Dictionary] = [
 	{where = ANYWHERE, keys = [KEY_F4], does = "debug: Navigation's next scan view", action = &"scan_view"},
 	# E at every Station: its autopilot's switch (DiveSimulation.set_autopilot()).
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_navigation"},
+	# Navigation's pair (#197): PLOT's dials, coarse on letters and fine on the
+	# arrows (the Reactor's tuning line's habit), the scope's zoom and 3D view,
+	# COURSE TO TARGET and its own EXEC (the prototype's Enter is the start
+	# menu's, so Backspace beside it); PROSPECT's Sweep and Targets.
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_U], does = "the left panel's other tab: PLOT / PROSPECT", action = &"navigation_tab"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_1, KEY_2, KEY_3], does = "Course dive / level / climb", action = &"plot_pitch"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_Z, KEY_X], does = "Course pitch -/+15 deg", action = &"plot_pitch_step"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_J, KEY_L], does = "Course heading -/+15 deg", action = &"plot_heading_step"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_UP, KEY_DOWN], does = "Course pitch -/+1 deg (up climbs)", action = &"plot_pitch_fine"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_LEFT, KEY_RIGHT], does = "Course heading -/+1 deg", action = &"plot_heading_fine"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_T], does = "COURSE TO TARGET: aim the Course at the picked Target", action = &"course_to_target"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_Y], does = "the next Target", action = &"next_target"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_BACKSPACE], does = "EXEC: make the autopilot's pending Course and Glide plot live", action = &"exec_navigation"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_C], does = "the scope's next zoom step", action = &"scope_zoom"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_G], does = "the scope's 3D view / plan and section", action = &"scope_3d"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_P], does = "pulse", action = &"pulse"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_Q], does = "Quiet Ship", action = &"quiet_ship"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_B, KEY_N], does = "Beam wider / narrower", action = &"beam_width"},
@@ -73,7 +85,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_MINUS, KEY_EQUAL], does = "Glide plot -/+50 m, no further than the heat allows", action = &"plot_glide_step"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_M], does = "Glide plot: all the scan shows (or the heat allows) / clear", action = &"plot_glide_all"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_V], does = "Sweep: start / stop", action = &"sweep"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_G, KEY_T], does = "Sweep range shorter / longer", action = &"sweep_range"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_BRACKETLEFT, KEY_BRACKETRIGHT], does = "Sweep range shorter / longer", action = &"sweep_range"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_F, KEY_H], does = "beam roll left / right", action = &"beam_aim_across"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_K, KEY_I], does = "beam pitch down / up", action = &"beam_aim_up"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_R], does = "Beam aim dead ahead", action = &"beam_aim_ahead"},
@@ -141,6 +153,8 @@ const _NAMES := {
 	KEY_KP_DIVIDE: "Num /",
 	KEY_KP_PERIOD: "Num .",
 	KEY_NUMLOCK: "Num Lock",
+	KEY_BRACKETLEFT: "[",
+	KEY_BRACKETRIGHT: "]",
 }
 
 

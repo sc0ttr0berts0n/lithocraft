@@ -34,7 +34,7 @@ const _LISTEN_SPEED_M_S := 4000.0
 const _BEAM_HALF_ANGLE_DEG := 5.0
 ## The heat its rays put into the transducer each second of a Sweep, as a
 ## share of the way from cool to the top (Transducer.heated()): a Sweep is a
-## burst of pulses. Each ray is the louder the further it must reach, and is
+## train of pulses. Each ray is the louder the further it must reach, and is
 ## sent the less often, so a Sweep heats the transducer alike at every range
 ## (heat_per_ray()). Tuned for play (ADR 0001): one Sweep from cold levels off
 ## under the transducer's mark, so its echoes stay clear, and one straight
@@ -79,6 +79,12 @@ static func duration(metres: float) -> float:
 ## Seconds one ray listens at a range.
 static func listen_s(metres: float) -> float:
 	return 2.0 * metres / _LISTEN_SPEED_M_S
+
+
+## The turns of its spiral, each the same share of its rays: for drawing
+## the spiral as the simulation winds it (Navigation's SWEEP, #197).
+static func turns() -> int:
+	return _TURNS
 
 
 ## The heat one ray at a range puts into the transducer (Transducer.heated()):
