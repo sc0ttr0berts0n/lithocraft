@@ -39,3 +39,6 @@ Picked on 29 November 2026 from `prototype/station-panels` (#189); open points g
   The developer wanted the speed honestly "lied" in the world rather than a time skip: about 3 s, since waiting with nothing to decide is dead air.
 - **What is pushed out past the Tail has no effect on the link**: the Column is far narrower than the tunnel the whole vessel bores, so light passes round it (the developer); it ends in the Tail's spiral bead on the tunnel wall, as all Column does.
 - **After coring, the Bore is empty at the Head end and refills as the vessel crawls**: there is nothing there to Assay or core until new Column fills in.
+- **After the core sample is cut, the gas blows the rest of the Column out past the Tail**, with a solid thunk as the last of it clears (the developer: "sounds fun"); the Bore is then empty and refills from the Head face as the vessel crawls, full after about a vessel length.
+- **The developer's idea: the autopilot takes changes as a pending set, committed by one command**, as an A320's: spin the heading and pitch dials and nothing happens until the change is committed. Hand-flying stays direct. Grilled below.
+- **The developer's look ahead: gases in the Column will one day matter**, when the vessel leaves for space.
