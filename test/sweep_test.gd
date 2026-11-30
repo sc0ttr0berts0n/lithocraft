@@ -123,28 +123,30 @@ func test_a_sweep_starts_at_the_edge_of_the_beam_s_cone() -> void:
 	assert_float(nearest[middle]).is_greater(middle.beam_half_angle() * 0.9)
 
 
-func test_points_per_unit_of_angle_fall_from_ahead_toward_the_sides() -> void:
+func test_echoes_per_unit_of_solid_angle_are_about_even_from_the_beam_s_edge_to_square_across() -> void:
 	# The Boundary 5 m ahead is met close by at every angle out to square
 	# across, so the echoes are as strong ahead as at the sides and how many
 	# come from each band of angle is how many rays went there.
 	var sim := _quiet_sweep(_shortest(), DiveSimulation.BEAM_NARROW)
 	var origin := sim.head_position()
 	_until_ended(sim)
-	var ahead := 0
-	var aside := 0
+	var bands: Array[Vector2] = [Vector2(20.0, 35.0), Vector2(45.0, 60.0), Vector2(65.0, 80.0)]
+	var counts: Array[int] = [0, 0, 0]
 	for point in _swept(sim):
 		var off := _off_axis(point, origin, Vector3.DOWN)
-		if off >= 20.0 and off < 40.0:
-			ahead += 1
-		elif off >= 65.0 and off < 85.0:
-			aside += 1
+		for i in bands.size():
+			if off >= bands[i].x and off < bands[i].y:
+				counts[i] += 1
 
 	# Per unit of solid angle: a band's share of the sphere is 2 pi (cos a - cos b).
-	var per_ahead := ahead / (cos(deg_to_rad(20.0)) - cos(deg_to_rad(40.0)))
-	var per_aside := aside / (cos(deg_to_rad(65.0)) - cos(deg_to_rad(85.0)))
-	assert_int(aside).is_greater(0)
-	# Well clear of an even scan, whose ratio would be one.
-	assert_float(per_ahead).is_greater(per_aside * 1.2)
+	var per: Array[float] = []
+	for i in bands.size():
+		assert_int(counts[i]).is_greater(0)
+		per.append(counts[i] / (cos(deg_to_rad(bands[i].x)) - cos(deg_to_rad(bands[i].y))))
+	# Even within a tenth or so: a spiral of equal turns gives ahead some
+	# twice the sides.
+	for i in range(1, per.size()):
+		assert_float(per[i] / per[0]).is_between(0.85, 1.15)
 
 
 func test_a_sweep_part_way_through_has_returned_only_the_inner_turns() -> void:
