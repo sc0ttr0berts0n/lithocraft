@@ -87,6 +87,31 @@ func test_the_reactors_hot_lamp_lights_only_while_the_hot_hulls_narrower_band_te
 	assert_array(_lit(sim, DiveSimulation.STATION_REACTOR)).is_empty()
 
 
+# --- The Bore Station (#199) ----------------------------------------------------
+
+func test_the_bore_station_lights_arm_locked_on_a_lock_and_near_the_tail_only_as_the_feature_nears_the_tail() -> void:
+	var sim := Scenario.first_dive().start()
+	sim.start_below(131.5)
+	sim.set_power(0.0)
+	assert_array(_lit(sim, DiveSimulation.STATION_BORE)).not_contains([CautionLamps.ARM_LOCKED])
+	var feature: ColumnFeature = sim.features_in_column()[0]
+	sim.set_observed_feature(feature.id)
+	sim.advance(0.1)
+
+	assert_array(_lit(sim, DiveSimulation.STATION_BORE)).contains([CautionLamps.ARM_LOCKED])
+	var near_now := CautionLamps.near_the_tail(sim)
+	assert_bool(near_now).is_equal(sim.distance() - feature.at
+			> DiveSimulation.VESSEL_LENGTH_M * (1.0 - CautionLamps.NEAR_TAIL_SHARE))
+	sim.set_power(0.5)
+	var lit_near := false
+	for i in 1200:
+		sim.advance(0.25)
+		if sim.observed_feature() != feature.id:
+			break
+		lit_near = lit_near or CautionLamps.NEAR_THE_TAIL in _lit(sim, DiveSimulation.STATION_BORE)
+	assert_bool(lit_near).is_true()
+
+
 # --- Comms (#191) and normal running ------------------------------------------
 
 func test_comms_lights_tunnel_sealing_before_the_seal_and_the_bore_station_has_no_such_lamp() -> void:

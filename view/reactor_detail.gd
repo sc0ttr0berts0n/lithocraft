@@ -410,9 +410,9 @@ func _draw() -> void:
 
 
 ## A bar filled to `share`, in `colour`, as the prototypes draw one: a slim
-## box on the glass (PlasmaDisplay.draw_bar()).
+## box on the glass (StationTheme.draw_bar()).
 func _draw_bar(bar: Rect2, share: float, colour: Color, mark := -1.0) -> void:
-	PlasmaDisplay.draw_bar(self, bar, share, colour, mark)
+	StationTheme.draw_bar(self, bar, share, colour, mark)
 
 
 ## The emergency store close up: its bar, amber below a relight's pulse and

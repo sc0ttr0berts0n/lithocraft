@@ -210,7 +210,7 @@ func _draw_figure(row: Rect2) -> void:
 			StationTheme.PANEL_FONT_TINY, StationTheme.LEGEND_COLOUR)
 	draw_string(font, Vector2(bar.position.x, words), "%d%%" % roundi(sim.vessel_wear() * 100.0),
 			HORIZONTAL_ALIGNMENT_RIGHT, bar.size.x, StationTheme.PANEL_FONT_TINY, StationTheme.colour(wear_meaning()))
-	ThermalGauge.draw_bar(self, bar, sim.vessel_wear(), StationTheme.colour(wear_meaning()))
+	StationTheme.draw_bar(self, bar, sim.vessel_wear(), StationTheme.colour(wear_meaning()))
 
 
 ## Which way the hull goes, in its range's colour, then the thresholds, dim.
@@ -305,11 +305,3 @@ func _draw_foot(row: Rect2) -> void:
 	draw_string(font, Vector2(row.position.x, base), "Medium %.0f K" % sim.surroundings_temperature(),
 			HORIZONTAL_ALIGNMENT_RIGHT, row.size.x, StationTheme.PANEL_FONT_SMALL, StationTheme.LEGEND_COLOUR)
 
-
-## A bar filled to `share` in `colour` on `canvas`, as the panel prototypes
-## draw one: a slim box on the glass. Shared by Thermal's panels.
-static func draw_bar(canvas: CanvasItem, bar: Rect2, share: float, colour: Color) -> void:
-	canvas.draw_style_box(StationTheme.panel_box(StationTheme.GLASS_COLOUR, StationTheme.GRID_STRONG_COLOUR, 1, 3),
-			bar.grow(1.0))
-	canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)),
-			StationTheme.faded(colour, 0.75))

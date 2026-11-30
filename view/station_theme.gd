@@ -304,6 +304,18 @@ static func panel_box(fill: Color, edge: Color, edge_px := 1, radius := 4) -> St
 	return box
 
 
+## A slim bar on `canvas`, as the panel prototypes draw one: a box on the
+## glass, filled to `share` in `colour`, and an amber tick at `mark` (a share;
+## none if negative). Shared by the pairs' panels.
+static func draw_bar(canvas: CanvasItem, bar: Rect2, share: float, colour: Color, mark := -1.0) -> void:
+	canvas.draw_style_box(panel_box(GLASS_COLOUR, GRID_STRONG_COLOUR, 1, 3), bar.grow(1.0))
+	canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)),
+			faded(colour, 0.75))
+	if mark >= 0.0:
+		var x := roundf(bar.position.x + bar.size.x * clampf(mark, 0.0, 1.0)) + 0.5
+		canvas.draw_line(Vector2(x, bar.position.y - 2.0), Vector2(x, bar.end.y + 2.0), CAUTION_COLOUR, 1.0)
+
+
 ## The box round a word on a pair's header strip (the autopilot's): edged in
 ## its meaning's colour, a faint rule for what is only happening now.
 static func word_box(meaning: StringName) -> StyleBoxFlat:

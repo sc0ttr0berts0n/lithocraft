@@ -105,6 +105,8 @@ const STATION_BORE := &"bore"
 ## The link to the surface (#191): the transmission, which record goes first,
 ## the link stopped or started, its mode and surface control's messages.
 const STATION_COMMS := &"comms"
+## Not a Station: self-destruct's dump into the hull, as store_draw() names it.
+const DRAW_SELF_DESTRUCT := &"self_destruct"
 const STATIONS: Array[StringName] = [STATION_REACTOR, STATION_DRIVE, STATION_THERMAL,
 		STATION_NAVIGATION, STATION_BORE, STATION_COMMS]
 ## Share of the heat split Thermal's autopilot moves into the Column per
@@ -3313,8 +3315,10 @@ func emergency_store_capacity() -> float:
 ## of set_power(), as the store is drawn each stranded step: Thermal its pumps
 ## cooling the hull at the heat split, and self-destruct's dump, which it
 ## holds; Comms the link while it sends; every other Station nothing (the
-## Reactor's relight is one pulse, relight_cost()). 0 unless stranded with
-## energy in the store.
+## Reactor's relight is one pulse, relight_cost()). DRAW_SELF_DESTRUCT names
+## the dump alone, so Thermal's pumps are its draw less that. 0 unless
+## stranded with energy in the store. The draws of Thermal and Comms together
+## over emergency_store() are how long the store lasts.
 func store_draw(station: StringName) -> float:
 	if not stranded() or _stranding.store() <= 0.0:
 		return 0.0
@@ -3323,6 +3327,8 @@ func store_draw(station: StringName) -> float:
 			return _cooling_draw() + _dump_draw()
 		STATION_COMMS:
 			return _link_draw()
+		DRAW_SELF_DESTRUCT:
+			return _dump_draw()
 	return 0.0
 
 
@@ -3667,18 +3673,6 @@ func hull_settling_temperature() -> float:
 ## For Thermal's heat split.
 func column_record_lost() -> float:
 	return 1.0 - _heat.unheated_share(_speed)
-
-
-## What each draw on the emergency store takes from it per second while
-## stranded, in its units (emergency_store()): {thermal, the pumps cooling the
-## hull at the heat split; comms, the link while it has survey to send;
-## self_destruct, a running self-destruct's dump into the hull}. Every one 0
-## under way, when nothing draws on the store. As _step_stranded() draws
-## them, so their sum over emergency_store() is how long the store lasts.
-func emergency_store_draws() -> Dictionary:
-	if not stranded():
-		return {thermal = 0.0, comms = 0.0, self_destruct = 0.0}
-	return {thermal = _cooling_draw(), comms = _link_draw(), self_destruct = _dump_draw()}
 
 
 ## Which way the hull's temperature is going, and how fast: kelvin per second

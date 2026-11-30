@@ -270,7 +270,7 @@ func _write_stranding() -> void:
 	if not stranded:
 		_note.text = "Sealed in: no open tunnel leads up. Lose the plasma now and this is the race."
 		return
-	var draws := sim.emergency_store_draws()
+	var draws := ThermalStrips.store_draws(sim)
 	_bar = {share = sim.heat_split(), colour = StationTheme.SELECTED_COLOUR, marks = []}
 	_bar_left.text = "COOLING ON THE STORE"
 	_bar_right.text = "%d%% · draws %.2f /s" % [roundi(sim.heat_split() * 100.0), draws.thermal]
@@ -293,7 +293,7 @@ func _write_store() -> void:
 			StationTheme.CAUTION if low else StationTheme.NOW)
 	_bar = {share = share, colour = StationTheme.CAUTION_COLOUR if low else StationTheme.NOW_COLOUR,
 			marks = [[sim.relight_store_share(), StationTheme.CAUTION_COLOUR]]}
-	var draws := sim.emergency_store_draws()
+	var draws := ThermalStrips.store_draws(sim)
 	var total := ThermalStrips.store_draw(sim)
 	var rows := [["THERMAL · THIS STATION · pumps cooling the hull", draws.thermal, StationTheme.SELECTED],
 			["COMMS · the link", draws.comms, StationTheme.NOW]]
@@ -386,11 +386,11 @@ func _draw() -> void:
 		PanelButton.draw_group(self, _group)
 	if _bar.has("rect"):
 		var bar: Rect2 = _bar.rect
-		ThermalGauge.draw_bar(self, bar, _bar.share, _bar.colour)
+		StationTheme.draw_bar(self, bar, _bar.share, _bar.colour)
 		for mark: Array in _bar.marks:
 			var x: float = bar.position.x + bar.size.x * clampf(mark[0], 0.0, 1.0)
 			draw_line(Vector2(x, bar.position.y - 2.0), Vector2(x, bar.end.y + 2.0), mark[1], 2.0)
 	for i in _row_bars.size():
 		var label: Label = _rows[i].name
 		var bar := Rect2(0.0, label.position.y + label.get_minimum_size().y + 2.0, size.x, 6.0)
-		ThermalGauge.draw_bar(self, bar, _row_bars[i][0], _row_bars[i][1])
+		StationTheme.draw_bar(self, bar, _row_bars[i][0], _row_bars[i][1])

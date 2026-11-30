@@ -28,6 +28,14 @@ const TUNNEL_SEALING := "TUNNEL SEALING"
 ## The Drive's (#195): lit while the autopilot's pending set waits for EXEC,
 ## as a flight management computer's EXEC key lights.
 const EXEC := "EXEC"
+## The Bore Station's (#199, as its prototype): ARM LOCKED while the Arm is
+## locked on to a feature, NEAR THE TAIL while that feature is in the last
+## NEAR_TAIL_SHARE of the Bore, its reading about to end. CORING and
+## REFILLING wait for coring.
+const ARM_LOCKED := "ARM LOCKED"
+const NEAR_THE_TAIL := "NEAR THE TAIL"
+## The prototype's last 5 m of its 30 m Bore, as a share of the vessel.
+const NEAR_TAIL_SHARE := 1.0 / 6.0
 
 
 ## The lamps of a Station (the simulation's name for it), left to right: each
@@ -48,12 +56,23 @@ static func of(sim: DiveSimulation, station: StringName) -> Array[Dictionary]:
 		DiveSimulation.STATION_NAVIGATION:
 			return [_low_power(sim, sim.navigation_supplied())]
 		DiveSimulation.STATION_BORE:
-			return [_low_power(sim, sim.power_supplied_to(PowerBudget.BORE))]
+			return [_lamp(ARM_LOCKED, sim.observed_feature() >= 0), _lamp(NEAR_THE_TAIL, near_the_tail(sim)),
+					_low_power(sim, sim.power_supplied_to(PowerBudget.BORE))]
 		DiveSimulation.STATION_COMMS:
 			return [_lamp(TUNNEL_SEALING,
 					sim.call_reason(DiveSimulation.STATION_COMMS) == &"tunnel_about_to_seal"),
 					_low_power(sim, sim.power_supplied_to(PowerBudget.COMMS))]
 	return []
+
+
+## Whether the feature the Arm is locked on to is in the last
+## NEAR_TAIL_SHARE of the Bore; false with none.
+static func near_the_tail(sim: DiveSimulation) -> bool:
+	for feature in sim.features_in_column():
+		if feature.id == sim.observed_feature():
+			var behind_head := sim.distance() - feature.at
+			return behind_head > DiveSimulation.VESSEL_LENGTH_M * (1.0 - NEAR_TAIL_SHARE)
+	return false
 
 
 static func _lamp(label: String, lit: bool, planned := false) -> Dictionary:

@@ -146,13 +146,19 @@ func clock_words() -> Array:
 	return [DiveNotices.duration(clock), StationTheme.WARNING if clock < sim.rescue_time() else StationTheme.CAUTION]
 
 
-## The emergency store's draws together, per second, and how long it lasts
-## at them (INF while nothing draws).
+## The emergency store's draws together, per second (Thermal's holds
+## self-destruct's dump), and how long it lasts at them (INF while nothing
+## draws).
 static func store_draw(of: DiveSimulation) -> float:
-	var total := 0.0
-	for draw: float in of.emergency_store_draws().values():
-		total += draw
-	return total
+	return of.store_draw(DiveSimulation.STATION_THERMAL) + of.store_draw(DiveSimulation.STATION_COMMS)
+
+
+## Each draw on the emergency store per second, apart: {thermal, the pumps;
+## comms, the link; self_destruct, a running self-destruct's dump}.
+static func store_draws(of: DiveSimulation) -> Dictionary:
+	var dump := of.store_draw(DiveSimulation.DRAW_SELF_DESTRUCT)
+	return {thermal = of.store_draw(DiveSimulation.STATION_THERMAL) - dump,
+			comms = of.store_draw(DiveSimulation.STATION_COMMS), self_destruct = dump}
 
 
 static func store_lasts(of: DiveSimulation) -> float:
@@ -383,16 +389,16 @@ func _draw() -> void:
 			draw_style_box(StationTheme.panel_box(StationTheme.SELECTED_COLOUR, StationTheme.SELECTED_COLOUR, 0, 2),
 					Rect2(tag.position, tag.get_minimum_size()).grow_individual(4.0, 0.0, 4.0, 0.0))
 	if HULL in shown():
-		ThermalGauge.draw_bar(self, _bar_rect(HULL), sim.vessel_wear(), StationTheme.colour(_hull.wear_meaning()))
+		StationTheme.draw_bar(self, _bar_rect(HULL), sim.vessel_wear(), StationTheme.colour(_hull.wear_meaning()))
 	if GLIDE_HEAT in shown():
 		var bar := _bar_rect(GLIDE_HEAT)
-		ThermalGauge.draw_bar(self, bar, head_fill(), StationTheme.colour(head_meaning()))
+		StationTheme.draw_bar(self, bar, head_fill(), StationTheme.colour(head_meaning()))
 		var caution := bar.position.x + bar.size.x * HEAD_CAUTION
 		draw_line(Vector2(caution, bar.position.y - 2.0), Vector2(caution, bar.end.y + 2.0), StationTheme.CAUTION_COLOUR, 2.0)
 	if EMERGENCY_STORE in shown():
 		var bar := _bar_rect(EMERGENCY_STORE)
 		var low := sim.emergency_store() < sim.relight_cost()
-		ThermalGauge.draw_bar(self, bar, sim.emergency_store() / sim.emergency_store_capacity(),
+		StationTheme.draw_bar(self, bar, sim.emergency_store() / sim.emergency_store_capacity(),
 				StationTheme.CAUTION_COLOUR if low else StationTheme.NOW_COLOUR)
 		var relight := bar.position.x + bar.size.x * sim.relight_store_share()
 		draw_line(Vector2(relight, bar.position.y - 2.0), Vector2(relight, bar.end.y + 2.0), StationTheme.CAUTION_COLOUR, 2.0)

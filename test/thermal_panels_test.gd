@@ -250,7 +250,7 @@ func test_less_heat_into_the_column_settles_the_hull_hotter() -> void:
 
 func test_nothing_draws_on_the_store_under_way_and_harder_cooling_draws_more_stranded() -> void:
 	var under_way := _flowing(0.5)
-	for draw: float in under_way.emergency_store_draws().values():
+	for draw: float in ThermalStrips.store_draws(under_way).values():
 		assert_float(draw).is_equal(0.0)
 
 	var gentle := DiveTestKit.heating(0.5)
@@ -261,7 +261,7 @@ func test_nothing_draws_on_the_store_under_way_and_harder_cooling_draws_more_str
 	hard.set_heat_split(0.8)
 	assert_bool(hard.stranded()).is_true()
 
-	assert_float(hard.emergency_store_draws().thermal).is_greater(gentle.emergency_store_draws().thermal)
+	assert_float(hard.store_draw(DiveSimulation.STATION_THERMAL)).is_greater(gentle.store_draw(DiveSimulation.STATION_THERMAL))
 	assert_float(ThermalStrips.store_lasts(hard)).is_less(ThermalStrips.store_lasts(gentle))
 
 

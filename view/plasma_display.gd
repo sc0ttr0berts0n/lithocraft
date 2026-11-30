@@ -1098,7 +1098,7 @@ func _draw_lane(index: int) -> void:
 	draw_trace(self, line(waves, waves_now.counter, WAVE_SCALE), StationTheme.SELECTED_COLOUR,
 			_COUNTER_PX if standby else _WAVE_PX)
 	if standby:
-		draw_bar(self, heat_bar(), heat_share(), StationTheme.CAUTION_COLOUR
+		StationTheme.draw_bar(self, heat_bar(), heat_share(), StationTheme.CAUTION_COLOUR
 				if sim.transducer_heat() > sim.transducer_mark() else StationTheme.SELECTED_COLOUR,
 				sim.transducer_mark())
 		return
@@ -1138,19 +1138,6 @@ func _draw_track() -> void:
 			Rect2(inside.position, Vector2(maxf(at, 2.0), inside.size.y)))
 
 
-## A slim bar on `canvas`, as the prototypes draw one: a box on the glass,
-## filled to `share` in `colour`, and an amber tick at `mark` (a share; none
-## if negative).
-static func draw_bar(canvas: CanvasItem, bar: Rect2, share: float, colour: Color, mark := -1.0) -> void:
-	canvas.draw_style_box(StationTheme.panel_box(StationTheme.GLASS_COLOUR, StationTheme.GRID_STRONG_COLOUR, 1, 3),
-			bar.grow(1.0))
-	canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)),
-			StationTheme.faded(colour, 0.75))
-	if mark >= 0.0:
-		var x := roundf(bar.position.x + bar.size.x * clampf(mark, 0.0, 1.0)) + 0.5
-		canvas.draw_line(Vector2(x, bar.position.y - 2.0), Vector2(x, bar.end.y + 2.0), StationTheme.CAUTION_COLOUR, 1.0)
-
-
 ## The tabs: the one shown edged in cyan, the other dim with its key boxed.
 func _draw_tabs() -> void:
 	var rects := _tab_rects()
@@ -1171,7 +1158,7 @@ func _draw_store() -> void:
 	var box := store_rect()
 	draw_style_box(StationTheme.panel_box(StationTheme.faded(StationTheme.PANEL_COLOUR, 0.0),
 			StationTheme.SELECTED_COLOUR), box)
-	draw_bar(self, store_bar(), sim.emergency_store() / sim.emergency_store_capacity(),
+	StationTheme.draw_bar(self, store_bar(), sim.emergency_store() / sim.emergency_store_capacity(),
 			StationTheme.CAUTION_COLOUR if sim.emergency_store() < sim.relight_cost() else StationTheme.NOW_COLOUR,
 			sim.relight_store_share())
 
@@ -1186,7 +1173,7 @@ func _draw_power() -> void:
 	for i in bars.size():
 		var row: Array = rows[i]
 		var starved := PowerLine.starved(row[1], row[2], full)
-		draw_bar(self, bars[i], minf(row[2] / full, 1.0), StationTheme.CAUTION_COLOUR if starved
+		StationTheme.draw_bar(self, bars[i], minf(row[2] / full, 1.0), StationTheme.CAUTION_COLOUR if starved
 				else StationTheme.NOW_COLOUR)
 		var x := roundf(bars[i].position.x + bars[i].size.x * clampf(row[1] / full, 0.0, 1.0)) + 0.5
 		draw_line(Vector2(x, bars[i].position.y - 2.0), Vector2(x, bars[i].end.y + 2.0),
