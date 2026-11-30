@@ -148,10 +148,10 @@ Beam line, next pulse in: --look Navigation --time 20 --do "0 set_power 1" --do 
 # reach and the scan's extent, and the scan view draws the reach as a cap line.
 Glide plotted short of its heat reach: --look Navigation --time 3 --do "1 plot_glide 300"
 
-# The density palette (#175) on the moving map: its key, a strip top right, and the sandstone filled below
-# the Boundary 70 m down, two pulses at Quiet Ship. (The hover card on the point cloud needs a captured mouse,
-# which the tool does not do.)
-moving map, density key and sandstone fill: --look Navigation --time 26 --do "0 start_below 70" --do "0 set_quiet_ship true" --do "20 pulse" --do "24 pulse"
+# The density palette (#175) on the SCOPE's plan (#197: the moving map's key moved there): its key, a strip
+# top right of the plan, and the sandstone filled below the Boundary 70 m down, two pulses at Quiet Ship.
+# (The hover card on the point cloud needs a captured mouse, which the tool does not do.)
+plan, density key and sandstone fill: --look Navigation --time 26 --do "0 start_below 70" --do "0 set_quiet_ship true" --do "20 pulse" --do "24 pulse"
 
 # Transducer heat (#192): Quiet Ship, ten pulses by hand a quarter second apart: the third status line reads
 # "transducer n%" in amber, past its mark (echoes heard less clearly).
@@ -162,3 +162,24 @@ transducer at the top, cooling: --look Navigation --time 8 --do "0 set_quiet_shi
 # Rolled 30 degrees right level (#204, debug_skip): the forward scope's plane and the Beam's cone fans turned
 # with the vessel's top.
 rolled 30 deg right, level: --look Navigation --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630
+
+# Navigation's pair (#197): PLOT (SCOPE 0, BEAM 1, GLIDE PLOT 2) and PROSPECT (SWEEP 3, TARGETS 4, TARGET 5); a strip
+# is --key "<s> navigation_strip <index>", the tab --key "<s> navigation_tab", the zoom "scope_zoom", the 3D "scope_3d".
+# Flat beside the prototype: tools/screenshot/flat.sh --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60"
+# SCOPE with a pending Course: the Drive's autopilot on, a Course dialled at 6 s: EXEC amber, the pending Course dashed
+# amber on the plan and the section, "PENDING ... EXEC"; the density key top right of the plan.
+SCOPE, pending Course: --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60"
+# The same, zoomed out one step (500 m across).
+SCOPE, zoomed to 500 m: --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60" --key "7 scope_zoom"
+# The same, the world-up 3D view in place of the plan and section.
+SCOPE, 3D view: --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60" --key "7 scope_3d"
+# BEAM's close-up: narrow, aimed right 15, the transducer's heat bar.
+BEAM close-up: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse" --key "1 navigation_strip 1"
+# GLIDE PLOT pending: the Drive's autopilot on, a 150 m Glide plotted at 12 s: pending, dashed amber.
+GLIDE PLOT, pending: --look Navigation --time 40 --do "0 set_power 0.6" --do "0 set_course 0 60" --do "10 set_autopilot drive true" --do "12 plot_glide 150" --key "13 navigation_strip 2"
+# PROSPECT: a 100 m Sweep running at Quiet Ship, its spiral on SWEEP's close-up; the transducer warming.
+PROSPECT, Sweep running: --scenario "Prospecting drill" --look Navigation --time 30 --do "0 set_sweep_range 100" --do "6 start_sweep" --key "1 navigation_strip 3"
+# TARGETS: target A from the Orders, its distance, picked cyan.
+PROSPECT, TARGETS: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --key "1 navigation_strip 4"
+# TARGET: the look down the projected path at target A, after prospecting.
+PROSPECT, TARGET down the path: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse" --key "1 navigation_strip 5"

@@ -302,3 +302,54 @@ func test_the_link_keys_and_the_queue_keys_are_at_comms() -> void:
 			func(b: Dictionary) -> StringName: return b.action)
 	assert_array(actions).contains([&"link", &"upload_priority", &"queue_move", &"read_message",
 			&"autopilot_comms"])
+
+
+# --- PAID (#223) -----------------------------------------------------------------
+
+## A dive whose link has a record going up, and Comms' view logic reading it.
+func _paying() -> Array:
+	var dense := Medium.new(&"dense", 1.0, 0.5, 0.0, 300.0, 1.0, {&"quartz": 1.0}, 0.5)
+	var sim := DiveSimulation.new(MediumLayout.uniform(dense))
+	sim.set_power(0.5)
+	var comms := CommsStation.new()
+	comms.sim = sim
+	return [sim, comms]
+
+
+func test_a_record_paid_flashes_paid_with_its_name_then_the_flash_goes() -> void:
+	var paying := _paying()
+	var sim: DiveSimulation = paying[0]
+	var comms: CommsStation = paying[1]
+	DiveTestKit.run(sim, 300.0)
+	var paid_before := sim.paid()
+	var going: SurveyStretch = null
+	var t := 0.0
+	while comms.just_paid() == null and t < 3000.0:
+		going = sim.transmission()
+		sim.advance(0.1)
+		comms.follow_paid()
+		t += 0.1
+
+	assert_float(sim.paid()).is_greater(paid_before)
+	assert_object(comms.just_paid()).is_same(going)
+	var detail := await _detail(sim, CommsStation.TRANSMISSION)
+	detail.comms = comms
+	detail.refresh()
+	assert_str("\n".join(detail.texts())).contains("PAID · %s" % CommsStation.record_name(going))
+
+	DiveTestKit.run(sim, CommsStation.PAID_SAID_S + 0.5)
+	assert_object(comms.just_paid()).is_null()
+	detail.refresh()
+	assert_str("\n".join(detail.texts())).not_contains("PAID ·")
+
+
+func test_nothing_flashes_paid_while_nothing_has_been_paid() -> void:
+	var paying := _paying()
+	var sim: DiveSimulation = paying[0]
+	var comms: CommsStation = paying[1]
+	for i in 200:
+		sim.advance(0.5)
+		comms.follow_paid()
+		if sim.paid() > 0.0:
+			break
+		assert_object(comms.just_paid()).is_null()

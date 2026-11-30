@@ -7,8 +7,10 @@
 #
 #   --look <Station>     the Station by the name on its screen (Reactor, ...),
 #                        seated at it, so a pair's panels are open
-#   --time, --scenario, --do
+#   --time, --scenario, --do, --key
 #                        stage the dive as tools/screenshot/shot.sh does
+#                        (--key "<seconds> <action> [index]" presses a key or
+#                        a strip's or tab's command, so a close-up can show)
 #   --prototype <png>    the prototype's picture to set over the game's
 #                        (default tools/screenshot/prototypes/<look>.png if
 #                        there is one; "none" for the game's alone)
@@ -35,7 +37,7 @@ pass=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
-    --out|--prototype|--look|--time|--scenario|--do)
+    --out|--prototype|--look|--time|--scenario|--do|--key)
       [ $# -ge 2 ] || fail "$1 needs a value (see --help)"
       case "$1" in
         --out) out="$2" ;;

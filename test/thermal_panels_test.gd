@@ -325,3 +325,48 @@ func test_k_raises_the_cover_itself_and_holds() -> void:
 
 	assert_bool(view.cover_open).is_true()
 	assert_bool(sim.self_destructing()).is_true()
+
+
+# --- °C and the hull's history (#223) ------------------------------------------
+
+func _thermal_view(habitat: Node3D) -> ThermalStation:
+	for view: StationView in habitat.get(&"_views"):
+		if view is ThermalStation:
+			return view
+	return null
+
+
+func test_the_hull_reads_in_degrees_celsius_the_simulations_kelvin_less_the_ice_point() -> void:
+	var sim := DiveTestKit.run(DiveTestKit.heating(0.6), 30.0)
+	var strips := _strips(sim)
+
+	assert_str(strips.hull_text()).is_equal("%d" % roundi(sim.vessel_temperature() - 273.15))
+	assert_float(ThermalGauge.celsius(sim.vessel_temperature())).is_less(sim.vessel_temperature())
+
+
+func test_the_hull_close_up_plots_the_hull_warming_over_the_last_minutes() -> void:
+	var habitat := await _seated_at_thermal()
+	habitat.simulation().set_power(1.0)
+	await _step(habitat, 20.0)
+	var history := _thermal_view(habitat).hull_history
+	var detail: ThermalDetail = DiveTestKit.station(habitat, "Thermal").right_panel().instrument()
+	detail.refresh()
+
+	assert_int(history.size()).is_greater(1)
+	var kept := history.values()
+	assert_float(kept[kept.size() - 1]).is_greater(kept[0])
+	assert_float(kept[kept.size() - 1]).is_equal_approx(habitat.simulation().vessel_temperature(), 5.0)
+	assert_bool(detail.chart().has_area()).is_true()
+	# The chart lies under the gauge, inside the panel.
+	assert_float(detail.chart().position.y).is_greater_equal(detail.gauge().position.y + detail.gauge().size.y)
+	assert_float(detail.chart().end.y).is_less_equal(detail.size.y)
+
+
+func test_the_history_is_on_the_hull_close_up_alone() -> void:
+	var habitat := await _seated_at_thermal()
+	var detail: ThermalDetail = DiveTestKit.station(habitat, "Thermal").right_panel().instrument()
+	_click(habitat, &"heat_split")
+	await _step(habitat, STEP)
+	detail.refresh()
+
+	assert_bool(detail.chart().has_area()).is_false()

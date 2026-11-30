@@ -1,7 +1,6 @@
 ## The one density palette (#175): Navigation's point cloud (ScanDisplay)
-## and its ground report (MovingMap) colour the rock between Boundaries by
-## the scan's estimate of its density through this alone, so a colour means
-## the same rock on both. A strip of chips, as a pool test strip is read
+## colours the rock between Boundaries by the scan's estimate of its density
+## through this alone, so a colour means the same rock on every pane. A strip of chips, as a pool test strip is read
 ## (the developer's idea): each chip a band of density, g/cm3, its colour
 ## StationTheme.DENSITY_COLOURS's, a picture of the rock and never a
 ## meaning of the colour language. The bands are set where the rocks of

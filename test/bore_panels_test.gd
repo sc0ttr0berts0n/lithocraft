@@ -269,3 +269,26 @@ func test_in_a_glide_the_column_close_up_says_there_is_no_column() -> void:
 	_view(habitat).panel().refresh()
 
 	assert_str(_words(habitat)).contains("No Column in the Bore")
+
+
+# --- The rock's names on the zoom (#223) -----------------------------------------
+
+func test_the_zoomed_column_names_the_rock_it_shows() -> void:
+	var habitat := await _seated()
+	var detail := _view(habitat).detail()
+	var sim: DiveSimulation = habitat.simulation()
+	var window := BoreDetail.zoom_window(sim, detail.marks, BorePanel.spot_of(sim, detail.spot_behind_head))
+	var names := detail.zoom_rock_names()
+
+	assert_int(names.size()).is_greater(0)
+	var middle := sim.column_at((window.x + window.y) / 2.0)
+	assert_array(Array(names)).contains([BorePanel.rock_name(middle)])
+
+
+func test_a_run_too_narrow_for_its_name_goes_unnamed() -> void:
+	var sim := _sim()
+	var wide := BorePanel.rock_names(sim, Rect2(0.0, 0.0, 600.0, 100.0), 0.0, 5.0)
+	var narrow := BorePanel.rock_names(sim, Rect2(0.0, 0.0, 40.0, 100.0), 0.0, 5.0)
+
+	assert_int(wide.size()).is_greater(0)
+	assert_int(narrow.size()).is_equal(0)

@@ -19,3 +19,7 @@ The smear is a picture drawn as if the scanner stood still: each ray leaves the 
 Its points wait in `_sweep_heard` and go in a batch every `_HAND_IN_S` (`_hand_in_sweep()`: one `_take_in()`, then the look-ahead), so the fit and the views never change every step.
 `start_sweep()` and `stop_sweep()` are readings; a Sweep cut short (`stop_sweep()`, or stranded) keeps what it heard; `&"sweep_started"` and `&"sweep_ended"` (`finished`) frame it.
 A deaf mode (the Glide, #123) ends it with `_end_sweep(false)` and refuses `start_sweep()`.
+
+**The spot shot's queries** (#221): `spot_shot_width()`, `spot_shot_half_angle()`, `spot_shot_axis()`, `spot_shot_crossing()`, `spot_shot_crossing_doubt()`, `spot_shot_onward()`, `spot_shot_firming()` and `spot_shot_section(behind, beyond, count)`, from `LookAhead.shot_at()` and `LookAhead.section_of()` (inner classes `Shot`, `Section`).
+The aim and width come only from `DiveSimulation._shot()`, cached per step on time, place, scan revision and the Drive's setting, and `_send_spot_shot()` sends by that same `Shot`, so what is drawn is what is sent; `spot_shot_section()` walks the patches every call, so a view asks only when what it shows would change (`SpotShotSection._stale()`).
+**The Sweep heats the transducer** (#197, `Transducer.heated()`, `Sweep.heat_per_ray()`): heat per ray grows with range, so a Sweep heats about as fast at every range, levelling near 35% from cold, under the 50% mark; a locked transducer sends no rays.

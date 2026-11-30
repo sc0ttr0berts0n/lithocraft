@@ -199,6 +199,132 @@ static func doubt_metres(metres: float, confidence: float) -> float:
 	return (maxf(metres, 0.0) + _COUNTDOWN_NEAR_M) * (1.0 - clampf(confidence, 0.0, 1.0)) * _COUNTDOWN_DOUBT
 
 
+## Where the Reactor's spot shot goes from where the Head is (`path[0]`):
+## aimed at where the path crosses these patches (crossing_on(), more than
+## `from` metres along it), at the narrowest Beam width whose cone takes in
+## the stretch of path where that crossing may truly lie (doubt_metres()
+## either way of it, Beam.narrowest_taking_in()); with no crossing, along
+## `forward` (the way the Head points) at the narrowest. The one rule the
+## shot is sent by and drawn by, so the two never differ.
+static func shot_at(patches: Array[BoundaryPatch], path: PackedVector3Array, forward: Vector3,
+		from := 0.0) -> Shot:
+	var shot := Shot.new()
+	var origin := path[0] if not path.is_empty() else Vector3.ZERO
+	shot.axis = forward
+	var crossing := crossing_on(patches, path, from) if path.size() > 1 else []
+	if crossing.is_empty():
+		return shot
+	shot.crossing = crossing[0]
+	shot.along = crossing[1]
+	shot.confidence = crossing[2]
+	if not shot.crossing.is_equal_approx(origin):
+		shot.axis = (shot.crossing - origin).normalized()
+	shot.doubt = doubt_metres(shot.along, shot.confidence)
+	var may_lie: Array[Vector3] = [place_along(path, shot.along - shot.doubt),
+			place_along(path, shot.along + shot.doubt)]
+	shot.width = Beam.narrowest_taking_in(origin, shot.axis, may_lie)
+	return shot
+
+
+## The Reactor's spot shot as shot_at() aims it.
+class Shot:
+	extends RefCounted
+	## Its axis from the Head, a unit vector in the world frame.
+	var axis := Vector3.ZERO
+	## Its width, one of Beam.WIDTHS.
+	var width := Beam.NARROW
+	## Where the path crosses the Inferred Boundary it is aimed at, in the
+	## world frame: NAN with no crossing.
+	var crossing := Vector3(NAN, NAN, NAN)
+	## Metres along the path to the crossing, NAN with none.
+	var along := NAN
+	## How far either way along the path the crossing may truly lie, metres
+	## (doubt_metres()): 0 with none.
+	var doubt := 0.0
+	## How sure the scan is of the Boundary at the crossing, 0 to 1.
+	var confidence := 0.0
+
+	## Whether it is aimed at a crossing (else dead ahead).
+	func aimed() -> bool:
+		return not is_nan(crossing.x)
+
+
+## The Inferred Boundary through `crossing` in section: `count` places on it
+## (count at least 2), evenly over the ground from `behind` metres before the
+## crossing to `beyond` metres past it along `onward` (level, unit length),
+## each with how far up or down it may truly lie (doubt_metres() at its
+## distance from `origin`, the Head, and the confidence of the patch it is
+## on). It walks out from the crossing both ways along the one surface: at
+## each place the patch over that ground nearest in height to the place
+## before; where no patch covers the ground, the last one's plane carried on,
+## as sure as nothing (0), as crossing_on() carries a Boundary on. Empty with
+## no patches or no crossing (NAN).
+## Real basis: an interpreter's section along a planned well, the horizon
+## drawn where it was picked and dashed where it is carried on.
+static func section_of(patches: Array[BoundaryPatch], crossing: Vector3, onward: Vector3, origin: Vector3,
+		behind: float, beyond: float, count: int) -> Section:
+	var section := Section.new()
+	if patches.is_empty() or is_nan(crossing.x) or count < 2:
+		return section
+	section.places.resize(count)
+	section.doubts.resize(count)
+	var step := (behind + beyond) / float(count - 1)
+	var first := clampi(roundi(behind / step) if step > 0.0 else 0, 0, count - 1)
+	var start := _covering(patches, crossing, crossing.y)
+	if start == null:
+		start = _nearest_patch(patches, crossing)
+	for way: int in [-1, 1]:
+		var patch := start
+		var height := crossing.y
+		var i := first
+		while i >= 0 and i < count:
+			var ground := crossing + onward * (float(i) * step - behind)
+			var over := _covering(patches, ground, height)
+			var sure := 0.0
+			if over != null:
+				patch = over
+				sure = over.confidence
+			height = patch.height_at(ground.x, ground.z)
+			var place := Vector3(ground.x, height, ground.z)
+			section.places[i] = place
+			section.doubts[i] = doubt_metres(origin.distance_to(place), sure)
+			i += way
+	return section
+
+
+## The Inferred Boundary in section (section_of()): places on it in the world
+## frame, and how far up or down each may truly lie, metres.
+class Section:
+	extends RefCounted
+	var places := PackedVector3Array()
+	var doubts := PackedFloat32Array()
+
+
+## The patch over this ground (`place`'s x and z, within its size) whose
+## surface there is nearest `height`; null for none.
+static func _covering(patches: Array[BoundaryPatch], place: Vector3, height: float) -> BoundaryPatch:
+	var best: BoundaryPatch = null
+	var best_gap := INF
+	for patch in patches:
+		if absf(place.x - patch.centre.x) > patch.size.x * 0.5 \
+				or absf(place.z - patch.centre.z) > patch.size.y * 0.5:
+			continue
+		var gap := absf(patch.height_at(place.x, place.z) - height)
+		if gap < best_gap:
+			best_gap = gap
+			best = patch
+	return best
+
+
+## The patch whose centre is nearest `place`; null with none.
+static func _nearest_patch(patches: Array[BoundaryPatch], place: Vector3) -> BoundaryPatch:
+	var nearest: BoundaryPatch = null
+	for patch in patches:
+		if nearest == null or patch.centre.distance_squared_to(place) < nearest.centre.distance_squared_to(place):
+			nearest = patch
+	return nearest
+
+
 ## A crossing was felt with the Head `distance` metres along its path: the
 ## guess holds as it was until settle(), and what the scan put just ahead is
 ## that Boundary, not another.

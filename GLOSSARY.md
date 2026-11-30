@@ -54,7 +54,7 @@ A Boundary as Navigation's scan suggests it: surfaces fitted to the point cloud 
 _Avoid_: Terrain mesh, real Boundary (for what the scan shows)
 
 **Density palette**:
-The one set of colours Navigation's views fill the rock between Inferred Boundaries with, by the density the scan estimates there, with its key as a strip on the moving map.
+The one set of colours Navigation's views fill the rock between Inferred Boundaries with, by the density the scan estimates there, with its key as a strip at the top right of the SCOPE's plan.
 _Avoid_: Heat map
 
 **Shift**:
@@ -163,7 +163,7 @@ The Course and Glide plot dialled while the Drive's autopilot is engaged, held u
 _Avoid_: Draft
 
 **EXEC**:
-The Drive's control, and its Caution lamp lit while a pending set waits, that makes the pending set live, as a flight management computer's EXEC key does.
+The control, at the Drive and on Navigation's SCOPE, and its Caution lamp lit while a pending set waits, that makes the pending set live, as a flight management computer's EXEC key does.
 _Avoid_: Activate
 
 **Deviation**:
@@ -203,7 +203,7 @@ The Reactor's own pulse, aimed by itself where the projected path crosses the ne
 _Avoid_: Reactor ping, targeted pulse
 
 **Sweep**:
-Navigation's prospecting scan: a narrow beam wound in a spiral from the edge of the Beam's cone out to square across the vessel, each turn taking the same time, so it sees the forward hemisphere thickest ahead and nothing behind, its points arriving as it goes.
+Navigation's prospecting scan: a narrow beam wound in a spiral from the edge of the Beam's cone out to square across the vessel, each turn taking the same time, so it sees the forward hemisphere thickest ahead and nothing behind, its points arriving as it goes; a train of pulses, each heating the transducer.
 _Avoid_: General scanner, all-round, ultrasound (for the tool), radar
 
 **Target**:
@@ -296,6 +296,10 @@ _Avoid_: Cooling
 **Navigation**:
 The Station that senses the Medium ahead and plots the Course.
 _Avoid_: Sonar, radar, helm
+
+**Scope**:
+Navigation's picture of its scan on the PLOT tab: the plan, north up, over the section along the Course, zoomed from 100 m to 10 km; zoomed out it is the dive's map (the moving map it replaced was dropped in #197), and the Course is dialled and sent with EXEC on it.
+_Avoid_: Radar screen
 
 **Assay**:
 The Bore Station's reading of a spot on the Column through the glass: a laser's flash read as element lines, begun by locking on from the Arm and surer the longer it reads; it ends read in full, out through the Tail, or sold at the surface, and pays as sure as it got; the least of what the Bore Station can do.

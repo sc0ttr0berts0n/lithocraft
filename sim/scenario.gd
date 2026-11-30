@@ -62,7 +62,7 @@ class Goal:
 	var achieved_when: Callable
 	## The depth this goal sends the dive to, metres below the surface, as
 	## surface control's survey has it; NAN for a goal with no depth.
-	## Navigation's moving map marks it.
+	## DiveSimulation.target_depth() gives the deepest.
 	var target_depth := NAN
 	## The target this goal sends the dive to find (TargetBody.label), &"" for
 	## none: the scan views name its region by it.

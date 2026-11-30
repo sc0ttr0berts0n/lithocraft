@@ -25,7 +25,7 @@ func _budget(baseline := 1.0, part := 1.0, frames := 10) -> CostBudget:
 
 func _frame(ms: float) -> Dictionary:
 	return {"Simulation / step": ms, "Reactor / PlasmaDisplay": ms, "Navigation / ScanDisplay": ms,
-			"Navigation / MovingMap": ms}
+			"Navigation / NavigationStrips": ms}
 
 
 func test_a_run_well_inside_the_budget_passes() -> void:
@@ -53,12 +53,12 @@ func test_the_slowest_query_is_the_one_with_the_dearest_call() -> void:
 func test_one_frame_past_the_worst_budget_fails_and_names_what_took_longest_in_it() -> void:
 	var budget := _budget()
 	var hitch := _frame(1.0)
-	hitch["Navigation / MovingMap"] = CostBudget.WORST_FRAME_BASELINES * 1.5
+	hitch["Navigation / NavigationStrips"] = CostBudget.WORST_FRAME_BASELINES * 1.5
 	budget.add_frame(TURNING, hitch)
 
 	var over := budget.over()
 	assert_int(over.size()).is_equal(1)
-	assert_str(over[0]).contains("worst frame").contains(TURNING).contains("Navigation").contains("MovingMap")
+	assert_str(over[0]).contains("worst frame").contains(TURNING).contains("Navigation").contains("NavigationStrips")
 	assert_str(budget.report()[-1]).is_equal("COST OVER BUDGET")
 
 
@@ -116,7 +116,7 @@ func test_a_frame_of_the_probe_charges_the_simulation_and_every_station_s_screen
 		assert_bool(groups.has(station.station_name)).override_failure_message(
 				"no cost charged to %s" % station.station_name).is_true()
 	# The displays that hang off the Habitat are charged to their Stations.
-	assert_bool(cost.has("Navigation / ScanDisplay") or cost.has("Navigation / MovingMap")).is_true()
+	assert_bool(cost.has("Navigation / ScanDisplay")).is_true()
 	assert_bool(cost.has("Drive / FlightDisplay")).is_true()
 
 
@@ -193,7 +193,7 @@ func test_the_queries_that_take_arguments_are_timed_with_representative_ones() -
 func _hitch_in_turning() -> CostBudget:
 	var budget := _budget()
 	var hitch := _frame(1.0)
-	hitch["Navigation / MovingMap"] = CostBudget.WORST_FRAME_BASELINES * 1.5
+	hitch["Navigation / NavigationStrips"] = CostBudget.WORST_FRAME_BASELINES * 1.5
 	budget.add_frame(TURNING, hitch)
 	return budget
 

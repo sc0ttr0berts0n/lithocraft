@@ -1,5 +1,5 @@
 # The density palette (#175, #214): its chips told apart at a glance, and a
-# faint fill on the moving map still the colour of its chip. Asserts
+# faint fill on the scan display still the colour of its chip. Asserts
 # relationships between the chips, never the colours themselves (ADR 0001).
 extends GdUnitTestSuite
 

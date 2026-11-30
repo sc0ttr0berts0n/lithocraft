@@ -2,12 +2,13 @@
 ## panel (ThermalDetail), the hull's temperature against what it bears, which
 ## way it is going, and its wear, in the pair's look.
 ##
-##   the figure  the hull's temperature in kelvin (vessel_temperature()),
+##   the figure  the hull's temperature in °C (vessel_temperature(), kept in
+##               kelvin by the simulation: celsius()),
 ##               large, in the colour of the range it is in (range_of()); at
 ##               its right the hull's wear (creep) as a bar and a share.
 ##   the caption which way it is going and how fast (hull_warming_rate()),
 ##               RISING, FALLING or STEADY, and the two thresholds.
-##   the scale   a bar along a scale in kelvin filled to the hull's
+##   the scale   a bar along a scale in °C filled to the hull's
 ##               temperature. The amber range starts at
 ##               hull_warning_temperature() and the red at
 ##               hull_damage_temperature(), the simulation's own thresholds:
@@ -15,14 +16,14 @@
 ##               creeps. Over it the trend arrow, an airliner's speed trend
 ##               arrow: from the hull's place to where it will be in
 ##               TREND_AHEAD_S at the rate it is changing now, in the colour
-##               of the range its tip reaches. Under it the kelvin marks.
+##               of the range its tip reaches. Under it the °C marks.
 ##   the foot    the hull's integrity and how fast it is creeping
 ##               (hull_integrity(), hull_creep_rate()), and the Medium round
 ##               the hull.
 ##
-## The scale stands where the prototype draws the hull's history: it keeps no
-## state, so a screenshot shows what play shows. It reads only the
-## simulation; its colours are StationTheme's.
+## The hull's history, the prototype's chart, is under it (ThermalDetail,
+## from ThermalStation's ReadingHistory); the gauge itself keeps no state. It
+## reads only the simulation; its colours are StationTheme's.
 class_name ThermalGauge
 extends Control
 
@@ -32,12 +33,16 @@ const SCALE_FROM_K := 250.0
 ## the scale below it, so the red range has room and an overheating hull
 ## still moves along it.
 const PAST_LIMIT := 0.3
-## A marked temperature every this many kelvin along the scale.
-const TICK_EVERY_K := 100.0
+## A marked temperature every this many degrees along the scale.
+const TICK_EVERY_C := 100.0
+## The kelvin at 0 °C: the simulation keeps kelvin, the panels show °C.
+const ZERO_CELSIUS_K := 273.15
 ## The trend arrow reaches to where the hull will be this many seconds on.
 const TREND_AHEAD_S := 30.0
 ## A hull changing slower than this, in kelvin per second, reads as steady.
 const STEADY_K_PER_S := 0.05
+## A rate in K/s (the same as °C/s) as the panel shows it, per minute.
+const PER_MIN := 60.0
 ## Hull creep as the panel shows it, percent of the hull a minute, per unit
 ## of hull_creep_rate() (a share of the hull a second).
 const PERCENT_PER_MIN := 100.0 * 60.0
@@ -54,6 +59,16 @@ var sim: DiveSimulation
 
 
 # --- What it shows, read from the simulation --------------------------------
+
+## A temperature the simulation gives in kelvin, in °C as the panels show it.
+static func celsius(kelvin: float) -> float:
+	return kelvin - ZERO_CELSIUS_K
+
+
+## A temperature as the panels write it: "319" (°C, whole degrees).
+static func degrees(kelvin: float) -> String:
+	return "%d" % roundi(celsius(kelvin))
+
 
 ## The scale's ends in kelvin.
 func scale_from() -> float:
@@ -125,9 +140,9 @@ func trend_place() -> float:
 func trend_words() -> String:
 	match trend():
 		1:
-			return "RISING %.1f K/s" % sim.hull_warming_rate()
+			return "RISING %.0f °C/min" % (sim.hull_warming_rate() * PER_MIN)
 		-1:
-			return "FALLING %.1f K/s" % absf(sim.hull_warming_rate())
+			return "FALLING %.0f °C/min" % absf(sim.hull_warming_rate() * PER_MIN)
 	return "STEADY"
 
 
@@ -193,16 +208,16 @@ func _draw() -> void:
 	_draw_foot(rects[5])
 
 
-## "534 K", large in the colour of its range, and the wear at the right.
+## "261 °C", large in the colour of its range, and the wear at the right.
 func _draw_figure(row: Rect2) -> void:
 	var font := StationTheme.font()
 	var base := row.end.y - 6.0
-	var number := "%.0f" % sim.vessel_temperature()
+	var number := degrees(sim.vessel_temperature())
 	draw_string(font, Vector2(row.position.x, base), number, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			StationTheme.PANEL_FONT_FIGURE, StationTheme.colour(meaning()))
 	var x := row.position.x + font.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			StationTheme.PANEL_FONT_FIGURE).x + 8.0
-	draw_string(font, Vector2(x, base - 6.0), "K", HORIZONTAL_ALIGNMENT_LEFT, -1, StationTheme.PANEL_FONT_UNIT,
+	draw_string(font, Vector2(x, base - 6.0), "°C", HORIZONTAL_ALIGNMENT_LEFT, -1, StationTheme.PANEL_FONT_UNIT,
 			StationTheme.LEGEND_COLOUR)
 	var bar := wear_bar()
 	var words := bar.position.y - 4.0
@@ -221,8 +236,8 @@ func _draw_caption(row: Rect2) -> void:
 	draw_string(font, Vector2(row.position.x, base), going, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			StationTheme.PANEL_FONT_SMALL, StationTheme.colour(range_of(kelvin_at(trend_place()))))
 	var x := row.position.x + font.get_string_size(going, HORIZONTAL_ALIGNMENT_LEFT, -1, StationTheme.PANEL_FONT_SMALL).x
-	draw_string(font, Vector2(x, base), " · warns at %.0f K · bears %.0f K" % [sim.hull_warning_temperature(),
-			sim.hull_damage_temperature()], HORIZONTAL_ALIGNMENT_LEFT, row.end.x - x,
+	draw_string(font, Vector2(x, base), " · warns at %s °C · bears %s °C" % [degrees(sim.hull_warning_temperature()),
+			degrees(sim.hull_damage_temperature())], HORIZONTAL_ALIGNMENT_LEFT, row.end.x - x,
 			StationTheme.PANEL_FONT_SMALL, StationTheme.LEGEND_COLOUR)
 
 
@@ -261,7 +276,7 @@ func _draw_scale(bar: Rect2) -> void:
 	draw_line(Vector2(at, bar.position.y - 3.0), Vector2(at, bar.end.y + 3.0), StationTheme.NOW_COLOUR, 2.0)
 
 
-## Under the bar: a tick and its kelvin every TICK_EVERY_K, and the two
+## Under the bar: a tick and its degrees every TICK_EVERY_C, and the two
 ## thresholds named in their own colours, which a tick's number gives way to.
 func _draw_marks(row: Rect2) -> void:
 	var font := StationTheme.font()
@@ -269,8 +284,8 @@ func _draw_marks(row: Rect2) -> void:
 	var base := row.position.y + 6.0 + font.get_ascent(tiny)
 	var taken: Array[Rect2] = []
 	var named := [
-		[sim.hull_damage_temperature(), "BEARS %.0f" % sim.hull_damage_temperature(), StationTheme.WARNING_COLOUR, false],
-		[sim.hull_warning_temperature(), "WARNS %.0f" % sim.hull_warning_temperature(), StationTheme.CAUTION_COLOUR, true],
+		[sim.hull_damage_temperature(), "BEARS %s" % degrees(sim.hull_damage_temperature()), StationTheme.WARNING_COLOUR, false],
+		[sim.hull_warning_temperature(), "WARNS %s" % degrees(sim.hull_warning_temperature()), StationTheme.CAUTION_COLOUR, true],
 	]
 	for mark: Array in named:
 		var x: float = row.position.x + row.size.x * place(mark[0])
@@ -281,10 +296,10 @@ func _draw_marks(row: Rect2) -> void:
 		draw_line(Vector2(x, row.position.y), Vector2(x, row.position.y + 6.0), mark[2], 1.0)
 		draw_string(font, Vector2(from, base), mark[1], HORIZONTAL_ALIGNMENT_LEFT, -1, tiny, mark[2])
 		taken.append(Rect2(from, row.position.y, width, row.size.y).grow_individual(6.0, 0.0, 6.0, 0.0))
-	var kelvin := ceilf(scale_from() / TICK_EVERY_K) * TICK_EVERY_K
-	while kelvin <= scale_to():
-		var x := row.position.x + row.size.x * place(kelvin)
-		var text := "%.0f" % kelvin
+	var tick := ceilf(celsius(scale_from()) / TICK_EVERY_C) * TICK_EVERY_C
+	while tick + ZERO_CELSIUS_K <= scale_to():
+		var x := row.position.x + row.size.x * place(tick + ZERO_CELSIUS_K)
+		var text := "%d" % roundi(tick)
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, tiny).x
 		var from := clampf(x - width / 2.0, row.position.x, row.end.x - width)
 		var box := Rect2(from, row.position.y, width, row.size.y)
@@ -292,7 +307,7 @@ func _draw_marks(row: Rect2) -> void:
 		if not taken.any(func(other: Rect2) -> bool: return other.intersects(box)):
 			draw_string(font, Vector2(from, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, tiny,
 					StationTheme.LEGEND_COLOUR)
-		kelvin += TICK_EVERY_K
+		tick += TICK_EVERY_C
 
 
 ## The hull's integrity and creep (a warning while it creeps), and the
@@ -302,6 +317,6 @@ func _draw_foot(row: Rect2) -> void:
 	var base := row.position.y + 11.0
 	draw_string(font, Vector2(row.position.x, base), integrity_words(), HORIZONTAL_ALIGNMENT_LEFT, -1,
 			StationTheme.PANEL_FONT_SMALL, StationTheme.colour(wear_meaning()))
-	draw_string(font, Vector2(row.position.x, base), "Medium %.0f K" % sim.surroundings_temperature(),
+	draw_string(font, Vector2(row.position.x, base), "Medium %s °C" % degrees(sim.surroundings_temperature()),
 			HORIZONTAL_ALIGNMENT_RIGHT, row.size.x, StationTheme.PANEL_FONT_SMALL, StationTheme.LEGEND_COLOUR)
 

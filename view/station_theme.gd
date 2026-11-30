@@ -74,7 +74,7 @@ const GRID_STRONG_COLOUR := Color("22363f")
 const BUTTON_COLOUR := Color("141c21")
 const BUTTON_TOP_COLOUR := Color("1c2a31")
 const BUTTON_EDGE_COLOUR := Color("35454f")
-## The projected path, on Navigation's scan display and its moving map: cyan,
+## The projected path, on Navigation's scan display: cyan,
 ## as what the crew has selected is.
 const PROJECTED_PATH_COLOUR := SELECTED_COLOUR
 ## Backdrops of a picture of the world: toward the surface, toward the rock.

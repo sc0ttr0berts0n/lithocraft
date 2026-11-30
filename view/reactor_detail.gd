@@ -11,7 +11,11 @@
 ##                     as a big figure, the verdict, and how sure the scan is.
 ##                     It names the Band only once the guess is sure; before,
 ##                     the Band's edges say what they mean (the Head bears
-##                     inside, wears outside), as the prototype's do.
+##                     inside, wears outside), as the prototype's do. Under
+##                     them the spot shot in section (#221, SpotShotSection):
+##                     where PULSE would aim and how wide, and the
+##                     transducer's heat as a bar with how much a shot sent
+##                     now would firm the guess (spot_shot_firming()).
 ##   ACTIVE selected   its Residual drawn against the Band, white inside it
 ##                     and amber outside, its size as the figure, and the
 ##                     verdict.
@@ -54,6 +58,10 @@ const _VERDICT_ROW_PX := 20.0
 const _CAPTION_ROW_PX := 16.0
 const _BAR_ROW_PX := 26.0
 const _LINE_PX := 15.0
+## The spot shot's section's height and the heat row's under it (bar and
+## words), in the panel's pixels (the prototype's).
+const _SECTION_PX := 112.0
+const _HEAT_ROW_PX := 29.0
 ## The plot's grid: divisions across and down (the prototype's).
 const _GRID := Vector2i(8, 6)
 ## The traces' widths, in the panel's pixels: ACTIVE's Residual, one of the
@@ -76,6 +84,12 @@ var _wear := Label.new()
 ## Each Station's draw on the emergency store, by row: its name, its draw.
 var _store_names: Array[Label] = []
 var _store_draws: Array[Label] = []
+## The spot shot's title, its legend, its section, and the heat's words.
+var _shot_title := Label.new()
+var _shot_legend := Label.new()
+var _section := SpotShotSection.new()
+var _heat := Label.new()
+var _heat_figure := Label.new()
 var _relight := PanelButton.for_key("RELIGHT", &"relight", 0)
 var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_reactor", 0)
 
@@ -92,6 +106,37 @@ static func figure_text(value: float, standby: bool) -> String:
 ## The channel shown: the one the Reactor's controls tune.
 func channel() -> StringName:
 	return sim.selected_channel()
+
+
+## Whether it shows the spot shot: while STANDBY is selected and the
+## Lithocraft is not on the emergency store.
+func shows_spot_shot() -> bool:
+	return channel() == DiveSimulation.CHANNEL_STANDBY and not on_store()
+
+
+## The spot shot's section, in the panel's pixels: under its title, over the
+## heat's row; empty while it is not shown.
+func section_rect() -> Rect2:
+	if not shows_spot_shot():
+		return Rect2()
+	var bottom := _shot_bottom() - _HEAT_ROW_PX
+	return Rect2(0.0, bottom - _SECTION_PX, size.x, _SECTION_PX)
+
+
+## The section itself, to read what it draws.
+func section() -> SpotShotSection:
+	return _section
+
+
+## The transducer's heat bar under the section.
+func heat_bar() -> Rect2:
+	return Rect2(0.0, section_rect().end.y + 6.0, size.x, 6.0)
+
+
+## The heat's figure beside its words: how hot, and how much a spot shot now
+## would firm the guess against one from a cool transducer.
+static func heat_figure_text(heat: float, firming: float) -> String:
+	return "%d%% · firms ×%.2f" % [roundi(heat * 100.0), firming]
 
 
 ## Whether it shows the emergency store in place of a channel: while the
@@ -177,7 +222,7 @@ func texts() -> PackedStringArray:
 ## Every Label of the panel, showing or not, its controls' among them.
 func labels() -> Array[Label]:
 	var all: Array[Label] = [_title, _channel, _figure, _figure_legend, _verdict, _caption,
-			_band, _wear]
+			_band, _wear, _shot_title, _shot_legend, _heat, _heat_figure]
 	all.append_array(_store_names)
 	all.append_array(_store_draws)
 	for button in buttons():
@@ -196,8 +241,11 @@ func buttons() -> Array[PanelButton]:
 func readings() -> Dictionary:
 	var bars := _bars()
 	var close_up := Rect2(0.0, 0.0, size.x, bars[0].position.y - _BAR_ROW_PX)
-	return {&"emergency_store_detail" if on_store() else &"residual_detail":
+	var shown := {&"emergency_store_detail" if on_store() else &"residual_detail":
 			close_up if on_store() else plot_rect(), &"band": bars[0], &"head_wear": bars[1]}
+	if shows_spot_shot():
+		shown[&"spot_shot_section"] = section_rect()
+	return shown
 
 
 ## Brings the writing up to the simulation and redraws: as the left panel
@@ -207,6 +255,10 @@ func refresh() -> void:
 		return
 	_write()
 	_place()
+	_section.sim = sim
+	_section.visible = shows_spot_shot()
+	if _section.visible:
+		_section.refresh()
 	queue_redraw()
 
 
@@ -222,6 +274,13 @@ func _init() -> void:
 	_own(_caption, StationTheme.PANEL_FONT_SMALL)
 	_own(_band, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
 	_own(_wear, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
+	_own(_shot_title, StationTheme.PANEL_FONT_SMALL, true, StationTheme.TRACKING_WIDE)
+	_own(_shot_legend, StationTheme.PANEL_FONT_SMALL, false, StationTheme.TRACKING_WIDE)
+	_own(_heat, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
+	_own(_heat_figure, StationTheme.PANEL_FONT_TINY)
+	_shot_title.text = "SPOT SHOT"
+	_shot_legend.text = "AIMS ITSELF AT THE CROSSING"
+	add_child(_section)
 	for row: Array in STORE_ROWS:
 		var name := Label.new()
 		var draw := Label.new()
@@ -275,8 +334,25 @@ func _write() -> void:
 	_mean(_wear, StationTheme.CAUTION if DiveSimulation.CAUSE_WORN in sim.steadiness_causes() else StationTheme.LEGEND)
 	_relight.set_state(lost, lost, StationTheme.CAUTION)
 	_autopilot.set_state(true, sim.autopilot(DiveSimulation.STATION_REACTOR), StationTheme.ENGAGED)
+	_write_spot_shot()
 	if store:
 		_write_store()
+
+
+## The spot shot's title and the heat's words, while it is shown: the heat in
+## Navigation's words (PlasmaDisplay.transducer_text()), amber past the mark.
+func _write_spot_shot() -> void:
+	var shown := shows_spot_shot()
+	for label: Label in [_shot_title, _shot_legend, _heat, _heat_figure]:
+		label.visible = shown
+	if not shown:
+		return
+	var heat := sim.transducer_heat()
+	_mean(_shot_legend, StationTheme.LEGEND)
+	_heat.text = PlasmaDisplay.transducer_text(heat, sim.transducer_mark(), sim.transducer_locked())
+	_heat_figure.text = heat_figure_text(heat, sim.spot_shot_firming())
+	for label: Label in [_heat, _heat_figure]:
+		_mean(label, StationTheme.CAUTION if heat > sim.transducer_mark() else StationTheme.LEGEND)
 
 
 ## On the store, in place of a channel's: the store left as the figure, how
@@ -339,6 +415,15 @@ func _place() -> void:
 	var bars := _bars()
 	_band.position = Vector2(bars[0].position.x, bars[0].position.y - _band.get_minimum_size().y - 1.0)
 	_wear.position = Vector2(bars[1].position.x, bars[1].position.y - _wear.get_minimum_size().y - 1.0)
+	if shows_spot_shot():
+		var shot := section_rect()
+		_shot_title.position = Vector2(0.0, shot.position.y - _TITLE_PX - 4.0)
+		_right(_shot_legend, size.x, shot.position.y - _TITLE_PX - 4.0)
+		_section.position = shot.position
+		_section.size = shot.size
+		var words := heat_bar().end.y + 2.0
+		_heat.position = Vector2(0.0, words)
+		_right(_heat_figure, size.x, words)
 	var x := 0.0
 	for button in buttons():
 		button.position = Vector2(x, size.y - PanelButton.HEIGHT_PX)
@@ -346,10 +431,19 @@ func _place() -> void:
 		x += button.size.x + 6.0
 
 
-## Where the readout under the plot starts: what the bars and the controls
-## leave above them.
+## Where the readout under the plot starts: what the spot shot, the bars and
+## the controls leave above them.
 func _readout_top() -> float:
-	return _bars()[0].position.y - _BAR_ROW_PX + 8.0 - _GAP_PX - _CAPTION_ROW_PX - _VERDICT_ROW_PX - _FIGURE_ROW_PX
+	var under := _shot_bottom()
+	if shows_spot_shot():
+		under -= _HEAT_ROW_PX + _SECTION_PX + 4.0 + _TITLE_PX + _GAP_PX
+	return under - _CAPTION_ROW_PX - _VERDICT_ROW_PX - _FIGURE_ROW_PX
+
+
+## Where what sits over the bars ends: the readout, or the spot shot's heat
+## row under it.
+func _shot_bottom() -> float:
+	return _bars()[0].position.y - _BAR_ROW_PX + 8.0 - _GAP_PX
 
 
 ## The Band's bar and the wear's, side by side over the controls.
@@ -381,6 +475,10 @@ func _draw() -> void:
 	if on_store():
 		_draw_store()
 		return
+	if shows_spot_shot():
+		_draw_bar(heat_bar(), clampf(sim.transducer_heat(), 0.0, 1.0), StationTheme.CAUTION_COLOUR
+				if sim.transducer_heat() > sim.transducer_mark() else StationTheme.SELECTED_COLOUR,
+				sim.transducer_mark())
 	var plot := plot_rect()
 	PlasmaDisplay.draw_plot(self, plot, _GRID)
 	if sim.plasma_lost():

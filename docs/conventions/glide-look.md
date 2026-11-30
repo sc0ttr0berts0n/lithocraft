@@ -25,7 +25,8 @@ The simulation's side is `glide.md`; this file is the view's.
 
 - `TunnelLook` (`view/tunnel_look.gd`) is how every view draws the tunnel: glass a plain white line, rough the same white beaded, sealed the legend's grey, all Theme colours, named "glass", "rough" and "sealed" where a view names them.
 - A view keeps a `TunnelLook` and asks it for `pieces(sim)`: it reads `tunnel_walls()` again only when `tunnel_wall_count()` changes and runs the newest piece on to the Tail; ahead of the Tail is the vessel, not tunnel (`wall_at()` gives `&""`).
-- Navigation's moving map draws the path behind piece by piece in its wall (`MovingMap._draw_tunnel()`); the Bore Station's tunnel panel draws a strip along its graph's foot behind the Tail, each stretch named where it fits.
+- The Bore Station's tunnel panel draws a strip along its graph's foot behind the Tail, each stretch named where it fits.
+  Navigation's moving map drew it too, until #197 dropped the map; the SCOPE's track behind (`remembered_track()`) is one dim line, no wall.
   A new view of the tunnel uses `TunnelLook` the same way.
 
 ## Keys, screens and tests

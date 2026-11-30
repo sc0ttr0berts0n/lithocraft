@@ -120,7 +120,7 @@ func test_on_the_forward_scope_down_swings_from_ahead_to_one_side_as_the_vessel_
 	assert_float(slanting.y).is_less(level.y)
 	assert_float(level.y).is_equal_approx(0.0, 0.001)
 	# To the left all the way, since in a dive onward along the compass
-	# heading is to the right, as the moving map has it.
+	# heading is to the right, as the section has it.
 	assert_float(slanting.x).is_less(0.0)
 	assert_float(level.x).is_less(slanting.x)
 	assert_float(ScanDisplay.scope_place(_heading(0.0, 0.0) * 100.0, _heading(0.0, 90.0), 0.0).x).is_greater(0.0)
@@ -217,21 +217,26 @@ func test_in_the_section_deeper_is_lower_and_ahead_is_to_the_right() -> void:
 		assert_float(aside.distance_to(here)).is_equal_approx(0.0, 0.001)
 
 
-func test_in_the_plan_ahead_is_to_the_right_as_in_the_section_and_depth_moves_nothing() -> void:
-	for bearing in BEARINGS:
-		var onward := _heading(bearing, 0.0)
-		var here := ScanDisplay.plan_place(Vector3.ZERO, bearing)
-		var ahead := ScanDisplay.plan_place(onward * 50.0, bearing)
-		var to_the_right := ScanDisplay.plan_place(_right(bearing) * 50.0, bearing)
-		var deeper := ScanDisplay.plan_place(Vector3.DOWN * 50.0, bearing)
+func test_the_plan_is_north_up_and_depth_moves_nothing() -> void:
+	var here := ScanDisplay.plan_place(Vector3.ZERO)
+	var north := ScanDisplay.plan_place(_heading(0.0, 0.0) * 50.0)
+	var east := ScanDisplay.plan_place(_heading(90.0, 0.0) * 50.0)
+	var deeper := ScanDisplay.plan_place(Vector3.DOWN * 50.0)
 
-		assert_float(ahead.x).is_equal_approx(ScanDisplay.section_place(onward * 50.0, bearing).x, 0.001)
-		assert_float(ahead.x).is_greater(here.x)
-		# Seen from above with ahead to the right, the vessel's right is down
-		# the screen.
-		assert_float(to_the_right.y).is_greater(here.y)
-		assert_float(to_the_right.x).is_equal_approx(here.x, 0.001)
-		assert_float(deeper.distance_to(here)).is_equal_approx(0.0, 0.001)
+	assert_float(north.y).is_less(here.y)
+	assert_float(north.x).is_equal_approx(here.x, 0.001)
+	assert_float(east.x).is_greater(here.x)
+	assert_float(east.y).is_equal_approx(here.y, 0.001)
+	assert_float(deeper.distance_to(here)).is_equal_approx(0.0, 0.001)
+
+
+func test_the_section_stretches_depth_by_its_exaggeration_and_leaves_distance_along_it_true() -> void:
+	var onward := _heading(30.0, 0.0)
+	var true_scale := ScanDisplay.section_place(Vector3.DOWN * 50.0 + onward * 50.0, 30.0)
+	var stretched := ScanDisplay.section_place(Vector3.DOWN * 50.0 + onward * 50.0, 30.0, 4.0)
+
+	assert_float(stretched.x).is_equal_approx(true_scale.x, 0.001)
+	assert_float(stretched.y).is_equal_approx(true_scale.y * 4.0, 0.001)
 
 
 func test_in_the_section_a_dive_s_returns_lie_below_and_mid_turn_ahead_as_well() -> void:
@@ -271,7 +276,7 @@ func test_the_world_up_view_turns_with_the_compass_heading_and_shows_ahead_to_th
 
 	assert_float(heading_north.distance_to(heading_east)).is_greater(1.0)
 	for bearing in BEARINGS:
-		# Ahead along the compass heading: to the right, as on the moving map.
+		# Ahead along the compass heading: to the right, as on the section.
 		assert_float(ScanDisplay.world_up_place(_heading(bearing, 0.0) * 100.0, bearing).x).is_greater(0.0)
 
 
@@ -330,9 +335,19 @@ func test_the_display_reads_the_scan_and_never_the_layout_or_a_clock() -> void:
 
 # --- The Beam's width and the scope's range ---------------------------------
 
-## The size of Navigation's scan display in the game.
+## The size of Navigation's scan display in the game: its picture on the
+## pair's right panel (#197).
 static func _game_display_px() -> Vector2i:
-	return NavigationStation._navigation_display_px()
+	return NavigationDetail.picture_px()
+
+
+## Sets a display up as Navigation's pair shows it (#197): unframed, in the
+## pair's type, `px` of its own.
+static func _as_on_the_pair(display: ScanDisplay, px: Vector2i) -> void:
+	display.framed = false
+	display.font_size = StationTheme.PANEL_FONT_TINY
+	display.font = StationTheme.font()
+	display.set_pixels(px)
 
 
 ## A quiet vessel straight down with a Boundary this many metres below the
@@ -569,7 +584,7 @@ func test_the_point_cloud_and_the_ground_report_colour_by_one_palette() -> void:
 		for meaning in StationTheme.MEANINGS:
 			assert_bool(colour.is_equal_approx(StationTheme.colour(meaning))).is_false()
 	# Both of Navigation's displays take their colours of the rock from it alone.
-	for file in ["res://view/scan_display.gd", "res://view/moving_map.gd"]:
+	for file in ["res://view/scan_display.gd"]:
 		var source := (load(file) as GDScript).source_code
 		assert_bool(source.contains("DensityPalette.colour(")) \
 				.override_failure_message("%s does not colour by the density palette" % file).is_true()
@@ -677,7 +692,7 @@ func test_a_target_s_region_is_drawn_in_every_view_round_its_middle_and_smaller_
 	var down := _heading(0.0, 90.0)
 	var views: Array[Callable] = [
 		func(offset: Vector3) -> Vector2: return ScanDisplay.scope_place(offset, down, 0.0),
-		func(offset: Vector3) -> Vector2: return ScanDisplay.plan_place(offset, 0.0),
+		func(offset: Vector3) -> Vector2: return ScanDisplay.plan_place(offset),
 		func(offset: Vector3) -> Vector2: return ScanDisplay.section_place(offset, 0.0),
 		func(offset: Vector3) -> Vector2: return ScanDisplay.world_up_place(offset, 0.0),
 	]
@@ -731,7 +746,7 @@ func _crowded() -> Array[DiveSimulation]:
 ## [view, ScanDisplay.label_boxes()] for each.
 func _laid_out_in_every_view(sim: DiveSimulation, px: Vector2i) -> Array:
 	var display: ScanDisplay = auto_free(ScanDisplay.new())
-	display.size = px
+	_as_on_the_pair(display, px)
 	display.sim = sim
 	add_child(display)
 	var laid := []
@@ -755,7 +770,7 @@ func test_no_word_on_the_scan_display_overlaps_another_a_marker_or_the_scan_in_a
 	var game: Vector2i = _game_display_px()
 	var titles := {
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE: ["AHEAD  m"],
-		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION: ["PLAN", "SECTION"],
+		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION: ["PLAN  N UP", "SECTION  ALONG THE COURSE"],
 		DiveSimulation.SCAN_VIEW_WORLD_UP: ["N"],
 	}
 	for sim in _crowded():
@@ -765,7 +780,8 @@ func test_no_word_on_the_scan_display_overlaps_another_a_marker_or_the_scan_in_a
 				var words: Array = laid.labels
 				var texts := words.map(func(word: Array) -> String: return word[0])
 				var where := "%s at %s" % [shown[0], px]
-				assert_int(laid.tools.size()).override_failure_message("tools' labels in %s" % where).is_equal(2)
+				# The pair's display has no tools' strip: its strips say what the tools do.
+				assert_int(laid.tools.size()).override_failure_message("tools' labels in %s" % where).is_equal(0)
 				assert_array(texts).override_failure_message("titles in %s: %s" % [where, texts]) \
 						.contains(titles[shown[0]])
 				# The scope never loses its range: a ring's number stays.
@@ -789,12 +805,38 @@ func test_no_word_on_the_scan_display_overlaps_another_a_marker_or_the_scan_in_a
 								.override_failure_message("a tool's label over the scan in %s" % where).is_false()
 
 
+func test_the_density_key_lies_on_the_plan_alone_clear_of_every_word() -> void:
+	# #197: the moving map is gone, the plan zoomed out is the map, so the
+	# density palette's key moved to the plan's top right.
+	var game: Vector2i = _game_display_px()
+	for sim in _crowded():
+		for shown: Array in _laid_out_in_every_view(sim, game):
+			var laid: Dictionary = shown[1]
+			var key: Rect2 = laid.key
+			if shown[0] != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+				assert_bool(key.has_area()).override_failure_message("a key in %s" % shown[0]).is_false()
+				continue
+			assert_bool(key.has_area()).is_true()
+			var plan: Rect2 = laid.panes[0]
+			assert_bool(plan.encloses(key)).is_true()
+			assert_float(key.get_center().x).is_greater(plan.get_center().x)
+			assert_float(key.get_center().y).is_less(plan.get_center().y)
+			for word: Array in laid.labels:
+				assert_bool((word[1] as Rect2).intersects(key)) \
+						.override_failure_message("%s over the density key" % word[0]).is_false()
+
+
 func test_no_word_lies_over_the_scan_s_own_marks_but_a_title_or_the_scope_s_range() -> void:
 	# #173 (finding 11): "SANDSTONE EXPECTED" lay over the forward scope's
 	# returns. A word goes over the points or a Boundary only when it must
 	# show and nowhere else is clear: a pane's title, or one ring's range.
 	var game: Vector2i = _game_display_px()
-	var titles := ["AHEAD  m", "PLAN", "SECTION", "N"]
+	var titles := ["AHEAD  m", "PLAN  N UP", "SECTION  ALONG THE COURSE", "N"]
+	# The plan's and the section's own words must show too (#197): the span, the
+	# exaggeration, the true pitch on the path, a pending Course.
+	var must := func(text: String) -> bool:
+		return text.ends_with(" across") or text.begins_with("V.E.") or text.ends_with(" true") \
+				or text.begins_with("PENDING")
 	for sim in _crowded():
 		for px: Vector2i in [game, Vector2i(int(game.x * 0.6), game.y)]:
 			for shown: Array in _laid_out_in_every_view(sim, px):
@@ -811,7 +853,7 @@ func test_no_word_lies_over_the_scan_s_own_marks_but_a_title_or_the_scope_s_rang
 						.is_empty()
 				var ranges := 0
 				for text in over:
-					assert_bool(titles.has(text) or text.is_valid_int()) \
+					assert_bool(titles.has(text) or text.is_valid_int() or must.call(text)) \
 							.override_failure_message("%s over the scan in %s at %s" % [text, shown[0], px]).is_true()
 					if text.is_valid_int():
 						ranges += 1
@@ -837,8 +879,8 @@ func test_the_scan_s_words_keep_off_its_marks_and_only_a_must_goes_over_them() -
 ## Places from the Head on a world-up pane this big, as the display lays it.
 func _world_up(area: Vector2, bearing: float) -> Callable:
 	var vessel := area * ScanDisplay.WORLD_VESSEL_AT
-	var scale := minf(area.x / ScanDisplay.WORLD_SPAN_M,
-			area.y * (1.0 - ScanDisplay.WORLD_VESSEL_AT.y) / ScanDisplay.WORLD_BELOW_M)
+	var span: float = ScanDisplay.ZOOM_STEPS_M[1]
+	var scale := minf(area.x / span, area.y * (1.0 - ScanDisplay.WORLD_VESSEL_AT.y) / (span * ScanDisplay.WORLD_BELOW_SHARE))
 	return func(offset: Vector3) -> Vector2: return vessel + ScanDisplay.world_up_place(offset, bearing) * scale
 
 
@@ -876,7 +918,8 @@ func test_on_world_up_mid_turn_north_keeps_off_the_point_cloud() -> void:
 	var displays := habitat.find_children("*", "ScanDisplay", true, false)
 	assert_int(displays.size()).is_equal(1)
 	var display: ScanDisplay = displays[0]
-	assert_str(String(display.sim.scan_view())).is_equal(String(DiveSimulation.SCAN_VIEW_WORLD_UP))
+	# The debug key's candidate turns the pair's 3D view on (#197).
+	assert_str(String(display.view())).is_equal(String(DiveSimulation.SCAN_VIEW_WORLD_UP))
 	display._process(0.0)
 	var laid := display.label_boxes()
 	assert_int(laid.scan.size()).is_greater(0)

@@ -27,3 +27,4 @@
   in the ball's foot, "OFF COURSE" beside the hollow mark over the words, shrunk by `FlightDisplay.fitting_size()` only if they would not fit whole (else FOLLOWS THE COURSE in green), in the Drive's status line ("off Course: 30 deg up") and in Navigation's second status line ("Drive is off the Course by 30 deg up", else "Drive follows the Course" in green).
   `course_deviation_test.gd` stages a Habitat and fails if the two screens differ on the Course or the deviation; a new screen that shows either uses `StationView.course_line()` and `CourseDeviation`.
   Pitch follows the simulation's sign (+ diving), so steeper directions lie below the middle and the rock's half below the horizon.
+- **SPEED's and DEPTH's close-ups** carry a two-minute history plot each (#223, a `ReadingHistory` on `DriveStation`, `screen-thermal.md`): speed from 0 to at least the glance's crawl scale, depth deeper lower over at least 1 m, each with a grey legend ("LAST 2 MIN · 0 to 1.0 m/s").

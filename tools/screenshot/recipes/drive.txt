@@ -5,7 +5,8 @@
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/drive.txt
 # Flat beside the prototype (#218): tools/screenshot/flat.sh --look Drive --time 30 --do "0 set_power 0.6" --do "0 set_course 40 60" --do "1 set_autopilot drive true" --do "20 set_course 100 30"
 # Navigation's screen in the same states is in navigation.txt: the Course and the deviation must match.
-# Close-ups other than the default need a strip clicked (#222).
+# A close-up other than COURSE's is its strip clicked: --key "<s> drive_strip <index>" (COURSE 0, SPEED 1, DEPTH 2,
+# STEERING 3, GLIDE 4; #222).
 # Debug commands: debug_skip, only for the climb and the roll, which are otherwise minutes of turning away.
 
 # The autopilot on at 1 s, a new Course dialled at 20 s: it pends, EXEC lit on the panel and as a Caution lamp,
@@ -63,3 +64,11 @@ held by the autopilot: --look cockpit --time 4.5 --do "1 plot_glide 600" --do "1
 # Rolled (#204, debug_skip to be under way level): following the Course level, two roll Nudges (Q / E in the Cockpit) to the
 # right: the ball turned 30 degrees, the ball rolled on the Cockpit's flight display.
 rolled 30 deg right, level: --look cockpit --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630
+
+# As "gliding, range left", GLIDE clicked: the right panel is the Glide's close-up, the metres run and left and the jet.
+Glide close-up: --look Drive --time 3 --do "1 plot_glide 300" --do "1 start_glide" --key "1 drive_strip 4"
+
+# The history plots (#223): 0.6 power, eased to 0.3 at 40 s, at 90 s. SPEED's close-up plots the last two minutes,
+# the speed falling at 40 s, its grey legend ("LAST 2 MIN · 0 to ... m/s"); DEPTH's plots depth deeper lower.
+SPEED history: --look Drive --time 90 --do "0 set_power 0.6" --do "40 set_power 0.3" --key "1 drive_strip 1"
+DEPTH history: --look Drive --time 90 --do "0 set_power 0.6" --do "40 set_power 0.3" --key "1 drive_strip 2"

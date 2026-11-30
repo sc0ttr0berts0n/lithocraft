@@ -197,3 +197,62 @@ func test_hand_flying_the_glance_says_course_changes_act_at_once() -> void:
 	var line := DriveStation.pending_line(sim, INF, INF)
 
 	assert_str(line[0]).contains("act at once")
+
+
+# --- The speed and depth histories (#223) ------------------------------------------
+
+func _drive_view(habitat: Node3D) -> DriveStation:
+	for view: StationView in habitat.get(&"_views"):
+		if view is DriveStation:
+			return view
+	return null
+
+
+## The Habitat run on for `seconds`, then the panels brought up to it.
+func _run(habitat: Node3D, seconds: float) -> void:
+	for i in roundi(seconds * 60.0):
+		habitat._physics_process(1.0 / 60.0)
+	_glance(habitat).refresh()
+	await DiveTestKit.laid_out(self)
+	_glance(habitat).refresh()
+
+
+func test_the_speed_and_depth_close_ups_plot_their_history_and_the_course_none() -> void:
+	var habitat := await _seated()
+	await _run(habitat, 20.0)
+	var detail := _detail(habitat)
+	assert_bool(detail.plot().has_area()).is_false()
+
+	for strip: StringName in [DriveGlance.SPEED, DriveGlance.DEPTH]:
+		_glance(habitat).select(strip)
+		await _run(habitat, 1.0 / 60.0)
+		assert_object(detail.plotted()).is_not_null()
+		assert_int(detail.plotted().size()).is_greater(1)
+		assert_bool(detail.plot().has_area()).override_failure_message("%s has no plot" % strip).is_true()
+		assert_float(detail.plot().end.y).is_less_equal(detail.size.y)
+
+
+func test_the_depth_history_follows_the_dive_down_and_plots_deeper_lower() -> void:
+	var habitat := await _seated()
+	await _run(habitat, 30.0)
+	_glance(habitat).select(DriveGlance.DEPTH)
+	await _run(habitat, 1.0 / 60.0)
+	var detail := _detail(habitat)
+	var kept := _drive_view(habitat).depth_history.values()
+
+	assert_float(kept[kept.size() - 1]).is_greater(kept[0])
+	var span := detail.plot_range()
+	var shallow := detail.plotted().place(0, kept[0], detail.plot(), span.x, span.y)
+	var deep := detail.plotted().place(0, kept[kept.size() - 1], detail.plot(), span.x, span.y)
+	assert_float(deep.y).is_greater(shallow.y)
+
+
+func test_the_speed_plot_runs_from_rest_up() -> void:
+	var habitat := await _seated()
+	await _run(habitat, 10.0)
+	_glance(habitat).select(DriveGlance.SPEED)
+	await _run(habitat, 1.0 / 60.0)
+	var span := _detail(habitat).plot_range()
+
+	assert_float(span.x).is_equal(0.0)
+	assert_float(span.y).is_greater_equal(_drive_view(habitat).speed_history.span().y)

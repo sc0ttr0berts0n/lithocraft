@@ -115,6 +115,10 @@ static func _intention_arguments(sim: DiveSimulation) -> Dictionary:
 		&"set_upload_priority": [[DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST]],
 		&"set_beam_width": [[DiveSimulation.BEAM_NARROW], [DiveSimulation.BEAM_WIDE]],
 		&"set_power_priority": [[&"fabricator", 1]],
+		# Navigation's COURSE TO TARGET (#197) is a set_course() aimed at a target
+		# (target_test.gd); sent at a label no Orders name, so it changes nothing
+		# and set_course's Courses above stand as the intentions' last.
+		&"course_to_target": [[&"no such target"]],
 	}
 
 

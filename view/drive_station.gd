@@ -21,6 +21,11 @@ var arm: Arm
 ## (Navigation's) and any override are read from the simulation.
 var power_setting := 0.0
 var effort_setting := 1.0
+## The speed and the depth over the last minutes, for the SPEED and DEPTH
+## close-ups' plots (#223): view state, sampled each step whether or not the
+## crew is at the Drive.
+var speed_history := ReadingHistory.new()
+var depth_history := ReadingHistory.new()
 
 ## The left panel (the glance) and the right (the selected strip's
 ## close-up).
@@ -52,6 +57,8 @@ func build(room: Node3D) -> void:
 	_detail = DriveDetail.new()
 	_detail.sim = sim
 	_detail.glance = _glance
+	_detail.speed_history = speed_history
+	_detail.depth_history = depth_history
 	_glance.detail = _detail
 	station.screen().set_instrument(_glance)
 	station.right_panel().set_instrument(_detail)
@@ -74,8 +81,11 @@ func glance() -> DriveGlance:
 ## screen uses too), or how the dive ended; following it rolled off upright,
 ## the roll (roll_words()); then the Glide. Under the glance, one line: the
 ## autopilot's pending set (pending_line()). The Drive's autopilot may have
-## moved its power, so the copy follows it.
+## moved its power, so the copy follows it. The speed and depth go into
+## their histories.
 func show(at: bool) -> void:
+	speed_history.note(sim.dive_time(), sim.speed())
+	depth_history.note(sim.dive_time(), sim.depth())
 	# Its panels fold out while the crew is at it, as the Reactor's do.
 	station.set_open(at)
 	power_setting = sim.power()

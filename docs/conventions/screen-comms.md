@@ -10,3 +10,5 @@
   Comms has no status lines (`status_lines()` and `message_line()` are gone).
 - `CommsStrips` is paced and refreshes `CommsDetail`; the `TunnelPanel` inside keeps its own pace. `TunnelPanel.samples` is at least 1 (a zero-sized panel made `column_at()` NaN).
 - Comms' autopilot still has no rule (the developer's question).
+- **PAID** (#223): TRANSMISSION's close-up shows "PAID · <record name>" in green for 4 dive-seconds after a record pays; `CommsStation.follow_paid()` sees `paid()` rise as the record going up leaves `transmission()`, with no new event (O(1) a step).
+- The "stray band" behind the LINK row's third figure in wave 7's side-by-side was an image viewer's downscaling, not the game (pixel-checked: uniform 0b1013, #223); nothing changed.

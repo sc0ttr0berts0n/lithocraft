@@ -4,6 +4,10 @@
   `reactor.txt`, `thermal.txt`, `drive.txt` (the Drive's pair, then the flight display, the Cockpit's since #195), `comms.txt`, `bore.txt`, `navigation.txt`,
   `stations.txt` (every Station from the Arm's hold), `habitat.txt` (the room, the ring at each end and mid-slide, hull sparks), `column.txt` (features in the Column), `glide.txt` (the Glide in the Bore, the room lit by it, and the tunnel it leaves), `cockpit.txt` (the Cockpit, #180) and `checklist.txt` (the Checklist panel).
   `aft.txt` holds the aft window: the bead in the Crawl and the jet in a Glide (#182).
+- `--key "<seconds> <action> [index]"` (#222), repeated, presses a Station's key or a keyless strip or tab command through `Habitat.run_key()` at that dive time (shot, flat and sheet lines alike), filed with the `--do` commands in time order, then order given; the index defaults to 0.
+  An action is checked when the arguments are read against every `_key_*` handler (the Habitat, `ROOM_KEY_HANDLERS`, each Station's view), so `shot_recipes_test` fails a renamed one.
+  Stage a close-up or tab with `--key "<s> <station>_strip <index>"` or `--key "<s> reactor_tab"`; each recipe's header lists its strip indexes.
+- `debug_strand` is refused at the surface: a stranded tile starts `--do "0 start_below 300"`; once locked on, the Arm carries the crew away from the Bore Station, so a locked tile looks from `--look column --turn 70`.
 - `--checklist` opens the Checklist panel over any look (the Orders and steps; surface control's messages are on Comms since #191), without reading the orders; the panel is the only overlay the crew uses, so it is the one a shot shows.
 - From the repo root, `tools/screenshot/shot.sh --sheet tools/screenshot/recipes/reactor.txt` makes its sheet, `tools/screenshot/out/reactor-sheet.png`.
   Each takes under a minute; the folder is ignored by git and by Godot, and no sheet is ever committed.

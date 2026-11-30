@@ -19,6 +19,11 @@ var holding_self_destruct := false
 ## button by default; a test hands in its own.
 var pressing: Callable = func() -> bool: return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
+## The hull's temperature over the last minutes, for the HULL close-up's
+## chart (#223): view state, sampled each step whether or not the crew is
+## at Thermal.
+var hull_history := ReadingHistory.new()
+
 var _strips: ThermalStrips
 
 
@@ -38,6 +43,7 @@ func build(_room: Node3D) -> void:
 	var detail := ThermalDetail.new()
 	detail.sim = sim
 	detail.strips = strips
+	detail.history = hull_history
 	strips.detail = detail
 	station.screen().set_instrument(strips)
 	station.right_panel().set_instrument(detail)
@@ -63,12 +69,14 @@ func self_destruct_started() -> void:
 	holding_self_destruct = false
 
 
-## Each step: the panels fold out while the crew is at Thermal, the strip
+## Each step: the hull's temperature goes into its history, the panels fold
+## out while the crew is at Thermal, the strip
 ## selected and the cover's state go to the left panel, and the screen dims
 ## while Thermal is starved. Thermal's autopilot may have moved the heat
 ## split, so the copy follows it. Its readings are all on the panels: no
 ## status lines.
 func show(at: bool) -> void:
+	hull_history.note(sim.dive_time(), sim.vessel_temperature())
 	station.set_open(at)
 	heat_split = sim.heat_split()
 	station.set_supplied(sim.thermal_supplied())

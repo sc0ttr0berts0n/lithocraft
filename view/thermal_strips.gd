@@ -111,7 +111,7 @@ func guard_rect() -> Rect2:
 
 ## The hull's temperature as the HULL strip writes it.
 func hull_text() -> String:
-	return "%.0f" % sim.vessel_temperature()
+	return ThermalGauge.degrees(sim.vessel_temperature())
 
 
 ## The Head's heat from Glides as a share of its limit, 0 to 1, and what it
@@ -292,7 +292,7 @@ func _write() -> void:
 	var hull: Dictionary = _writing[HULL]
 	hull.figure.text = hull_text()
 	_mean(hull.figure, _hull.meaning())
-	hull.unit.text = "K  %s" % _hull.trend_words()
+	hull.unit.text = "°C  %s" % _hull.trend_words()
 	hull.left.text = ""
 	hull.right.text = ""
 	var glide: Dictionary = _writing[GLIDE_HEAT]

@@ -24,3 +24,10 @@ A held FREQ or AMP control repeats like its held key (`HoldRepeat`, `CentreDot.r
 The lanes plot `PlasmaDisplay.SPAN_S` (2.5 s, about three cycles of a Wobble near 1.2 Hz, as the prototype); a many-line spread is drawn at `PlasmaDisplay.spread_alpha(n)`, and STANDBY's candidates are `WobbleGuess.drawn()`, a 5x5 grid.
 SHIFT is amber only while a crossing wants it, AUTOPILOT green while on, RELIGHT amber while the plasma is lost; before the guess is sure the right plot labels the Band's edges.
 Tests strand through `DiveTestKit.lose_plasma()`, never `debug_strand`.
+
+**The spot shot's section** (#221, `SpotShotSection`, `view/spot_shot_section.gd`) is a child Control (clipped) under STANDBY's fan on `ReactorDetail`, which shrinks the fan to about 122 px while STANDBY is selected.
+It is an upright side view: across runs level toward the crossing (the compass heading when level is undefined), up is up, one scale, angles true, as Navigation's PLAN and SECTION; a straight-down dive draws the path down.
+It shows the Head, the projected path, the Boundary with its doubt (a faint band of `doubt_metres()` each side, the stretch where the crossing may lie brighter), the shot's cone at its width and Navigation's Beam dashed; under it a title, the heat bar and "n% · firms ×n.nn", and the left lane's heat figure carries the firms figure too.
+"firms ×n" is how clearly the shot's echo off the crossing would be heard now over how clearly a cool transducer would hear it over the same noise (1.00 cool).
+It fetches `spot_shot_section()` (a few milliseconds) only when stale (`_stale()`: the scan changed, the crossing moved half a metre, the stretch shown ran past what was fetched, or a dive-second passed), which brought the Reactor's frames back under the cost budget in wave 8, and fills with `draw_primitive` trapezoids, never `draw_colored_polygon` (its triangulation failed on slivers).
+No last-shot line: the simulation keeps no last shot.

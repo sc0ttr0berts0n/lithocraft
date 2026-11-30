@@ -1,58 +1,163 @@
-## Navigation's view logic (StationView): its point cloud and moving map, its
-## status lines, the centre dot's hover over the point cloud (#175), and its
-## keys: the Course, the Beam, the Sweep and the Glide's plot.
+## Navigation's view logic (StationView): its pair of panels (#197), PLOT and
+## PROSPECT; the view state they show (the tab, the strip picked on each, the
+## Target picked, the zoom step, the 3D view and its drag); the centre dot
+## over its scope (where it lies on the plan, the section or the 3D view, for
+## a click and a drag, and over the rock for the rock card, #175); and its
+## keys: the Course's dials, COURSE TO TARGET and EXEC, the Beam, the Sweep
+## and the Glide's plot.
 class_name NavigationStation
 extends StationView
 
-## How much one press moves the Course.
+## How much one press of a dial's coarse keys moves the Course (a Nudge's
+## size, design 32), and its fine keys.
 const PITCH_STEP := 15.0
 const HEADING_STEP := 15.0
+const FINE_STEP := 1.0
 ## One press swings the Beam's aim this far off the vessel's axis, degrees, as
 ## a Course step swings the Course.
 const AIM_STEP := 15.0
 ## The Course's pitch for dive, level and climb (the keys 1, 2, 3).
 const PITCHES: Array[float] = [90.0, 0.0, -90.0]
-## The status lines Navigation's screen usually shows under its displays:
-## what their viewports are sized for (StationScreen.body_size()).
-const NAVIGATION_LINES := 7
 ## Metres a press of the Glide keys lengthens or shortens the plot.
 const GLIDE_STEP_M := 50.0
 
-## The point cloud, which the centre dot hovers (#175).
+## The left panel's tabs, and its strips: each tab's, in order.
+const TAB_PLOT := 0
+const TAB_PROSPECT := 1
+const SCOPE := 0
+const BEAM := 1
+const GLIDE_PLOT := 2
+const SWEEP := 3
+const TARGETS := 4
+const TARGET := 5
+const TABS: Array[Array] = [[SCOPE, BEAM, GLIDE_PLOT], [SWEEP, TARGETS, TARGET]]
+## Dragging across the whole 3D view turns its eye this far round (x) and up
+## (y), degrees: the drag's direction is the eye's.
+const ORBIT_PER_DRAG := Vector2(-200.0, 120.0)
+
+## The tab shown, and the strip picked on each tab.
+var tab := TAB_PLOT
+var picked: Array[int] = [SCOPE, SWEEP]
+## The Target picked (an index into target_regions()), for COURSE TO TARGET
+## and PROSPECT's look down the path.
+var target_index := 0
+## The plan's, the section's and the 3D view's span, metres
+## (ScanDisplay.ZOOM_STEPS_M), one key stepping it; and whether SCOPE shows
+## the world-up 3D view in place of the plan and section.
+var span_m := ScanDisplay.ZOOM_STEPS_M[1]
+var three_d := false
+## Whether the click that began a drag of the 3D view is still held down. The
+## mouse's button by default; a test hands in its own.
+var pressing: Callable = func() -> bool: return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+
+## The point cloud: the plan over the section, or the 3D view, drawn in its
+## own viewport and shown on both panels.
 var scan_view: ScanDisplay
+var _strips: NavigationStrips
+var _detail: NavigationDetail
+## Where the centre dot is on the scope's pictures: {reading (&"scope_plan",
+## &"scope_section" or &"scope_3d"), share (Vector2, 0 to 1 across and down
+## it)}, or {} off them.
+var _dot := {}
+## The 3D view's drag while the click that began it is held: {from (where
+## the dot was, as _dot.share), orbit (the eye's turn then)}; {} otherwise.
+var _drag := {}
+## The debug key's scan view (DiveSimulation.scan_view()) as last seen: its
+## world-up candidate turns the 3D view on, the others off (F4, and the
+## screenshot recipes' debug_next_scan_view).
+var _debug_view := &""
 
 
-## The point cloud (as one of its candidate views) on the left of the screen
-## and the moving map, a cross-section of the whole dive, on the right.
+func paired() -> bool:
+	return true
+
+
+## Navigation's pair of panels (#197): on the left its strips under two tabs,
+## PLOT (SCOPE, BEAM, GLIDE PLOT) and PROSPECT (SWEEP, TARGETS, TARGET)
+## (NavigationStrips); on the right the picked strip's close-up with its
+## controls (NavigationDetail). The point cloud is drawn in its own viewport
+## under the room and shown on both.
 func build(room: Node3D) -> void:
 	var scan := ScanDisplay.new()
-	scan.size = _navigation_display_px()
 	scan.sim = sim
+	scan.framed = false
+	scan.font_size = StationTheme.PANEL_FONT_TINY
+	scan.font = StationTheme.font()
+	scan.set_pixels(NavigationDetail.picture_px())
 	room.add_child(scan)
 	scan_view = scan
-	var map := MovingMap.new()
-	map.size = _navigation_display_px()
-	map.sim = sim
-	room.add_child(map)
-	var displays: Array[Texture2D] = [scan.get_texture(), map.get_texture()]
-	station.show_displays(displays)
+	_strips = NavigationStrips.new()
+	_strips.sim = sim
+	_strips.scan = scan
+	_detail = NavigationDetail.new()
+	_detail.sim = sim
+	_detail.scan = scan
+	_detail.strips = _strips
+	_strips.detail = _detail
+	_pass_state()
+	station.screen().set_instrument(_strips)
+	station.right_panel().set_instrument(_detail)
 
 
-## The size in pixels of each of the two displays side by side.
-static func _navigation_display_px() -> Vector2i:
-	var body := StationScreen.body_size(NAVIGATION_LINES)
-	return Vector2i(int((body.x - StationScreen.GAP_PX) / 2.0), int(body.y))
+## The left panel and the right, for tests and tools.
+func strips() -> NavigationStrips:
+	return _strips
 
 
-## Navigation's status lines, under its point cloud and moving map (which
-## show the Course): the Course plotted, whether the Drive follows it or how
-## far off it steers (the Drive's own words, CourseDeviation), how quiet the
-## vessel is, the points heard and the transducer's heat, the Beam's width,
-## reach and switch, the scan's estimate of the rock beyond the Boundary ahead (ScanDisplay's words),
-## and its power.
-func show(_at: bool) -> void:
+func detail() -> NavigationDetail:
+	return _detail
+
+
+## The strip whose close-up is on the right panel: the one picked on the tab
+## shown.
+func strip() -> int:
+	return picked[tab]
+
+
+## The Target picked, as the scan has it, or null with none.
+func target() -> TargetRegion:
+	var regions := sim.target_regions()
+	if regions.is_empty():
+		return null
+	return regions[clampi(target_index, 0, regions.size() - 1)]
+
+
+## Each step: the panels fold out while the crew is at Navigation, the view
+## state goes to both panels and the point cloud, and the screen dims while
+## Navigation is starved. Its readings are all on the panels: the status
+## lines are the close-ups' (NavigationDetail.show_lines()).
+func show(at: bool) -> void:
+	station.set_open(at)
+	if sim.scan_view() != _debug_view:
+		_debug_view = sim.scan_view()
+		three_d = _debug_view == DiveSimulation.SCAN_VIEW_WORLD_UP
 	station.set_supplied(sim.navigation_supplied())
-	station.show_lines([
+	_pass_state()
+	station.show_lines([])
+	if _detail:
+		_detail.show_lines(_lines())
+
+
+func _pass_state() -> void:
+	if scan_view:
+		scan_view.shown_view = DiveSimulation.SCAN_VIEW_WORLD_UP if three_d \
+				else DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION
+		scan_view.span_m = span_m
+	for panel: Object in [_strips, _detail]:
+		if panel:
+			panel.set(&"tab", tab)
+			panel.set(&"strip", strip())
+			panel.set(&"target", target())
+			panel.set(&"three_d", three_d)
+
+
+## The close-up's status lines, as Navigation's screen wrote them before its
+## pair: the Course, whether the Drive follows it (CourseDeviation, the
+## Drive's own words), how well it hears, the Beam, the rock beyond the
+## Boundary ahead, the Glide's plot, and its power. Each close-up shows those
+## that belong to it (NavigationDetail.LINES).
+func _lines() -> Array:
+	return [
 		course_line(sim),
 		["Drive is off the Course by %s" % CourseDeviation.of(sim), StationTheme.SELECTED]
 				if sim.overriding() else ["Drive follows the Course", StationTheme.ENGAGED],
@@ -61,24 +166,47 @@ func show(_at: bool) -> void:
 		ScanDisplay.rock_label(sim),
 		_glide_plot_line(sim),
 		power_line(sim, sim.navigation_request(), sim.navigation_draw()),
-	])
+	]
 
 
-## The centre dot hovers the point cloud while it is on it (#175): where it
-## lies on the display, in the display's pixels, so the colour of the rock
-## under it lists the rocks it could be (ScanDisplay.hover()); nowhere when
-## the dot is elsewhere or hidden. `under` is Habitat.under_dot(), `view`
-## the crew's eyes.
+## Each frame: where the centre dot lies on the scope's pictures (`under` is
+## Habitat.under_dot(), `view` the crew's eyes), for a click on the plan or
+## the section, the 3D view's drag, and the rock card over the point cloud
+## (ScanDisplay.hover(), #175). A drag of the 3D view turns its eye while the
+## click is held, and lets it spring back once let go.
 func hover(under: Dictionary, view: Transform3D) -> void:
-	var at := Vector2.INF
-	if not under.is_empty() and under.station == station and station.display_index(under.reading) == 0:
-		var face := station.face()
-		var hit := Pointing.on_face(view.origin, -view.basis.z, face)
-		var rect: Rect2 = face.readings[under.reading]
-		if hit.is_finite() and rect.has_area():
-			at = Vector2((hit.x - rect.position.x) / rect.size.x, (rect.end.y - hit.y) / rect.size.y) \
-					* Vector2(scan_view.size)
-	scan_view.hover(at)
+	_dot = {}
+	if not under.is_empty() and under.station == station and under.reading >= 0:
+		var name := station.instrument(under.reading)
+		if name in NavigationDetail.PICTURES:
+			var face := station.face()
+			var hit := Pointing.on_face(view.origin, -view.basis.z, face)
+			var rect: Rect2 = face.readings[under.reading]
+			if hit.is_finite() and rect.has_area():
+				_dot = {reading = name, share = Vector2((hit.x - rect.position.x) / rect.size.x,
+						(rect.end.y - hit.y) / rect.size.y)}
+	_follow_drag()
+	if scan_view:
+		scan_view.hover(_detail.scan_point(_dot) if _detail and not _dot.is_empty() else Vector2.INF)
+
+
+## Puts the centre dot on a picture of the scope, as hover() finds it: for
+## tests and tools.
+func dot_on(reading: StringName, share: Vector2) -> void:
+	_dot = {reading = reading, share = share}
+	_follow_drag()
+
+
+func _follow_drag() -> void:
+	if _drag.is_empty() or scan_view == null:
+		return
+	if not pressing.call():
+		_drag = {}
+		scan_view.holding = false
+		return
+	scan_view.holding = true
+	if _dot.get(&"reading", &"") == &"scope_3d":
+		scan_view.orbit = _drag.orbit + (_dot.share - _drag.from) * ORBIT_PER_DRAG
 
 
 ## Navigation's line for the Glide: the one plotted against the reach the
@@ -135,9 +263,10 @@ static func glide_plot_all(sim: DiveSimulation) -> float:
 	return minf(shows, sim.glide_reach()) if shows > 0.0 else sim.glide_reach()
 
 
-## Plot the Course's pitch, dive / level / climb. Each key steps from the
-## Course as dialled (DiveSimulation.dialled_heading()): under the Drive's
-## autopilot a pending one, so steps add up until EXEC (#195).
+## Plot the Course's pitch, dive / level / climb; and the dials' coarse steps.
+## Each key steps from the Course as dialled (DiveSimulation.dialled_heading()):
+## under the Drive's autopilot a pending one, so steps add up until EXEC
+## (#195).
 func _key_plot_pitch(index: int) -> void:
 	sim.set_course(sim.dialled_heading(), PITCHES[index])
 
@@ -148,6 +277,85 @@ func _key_plot_pitch_step(index: int) -> void:
 
 func _key_plot_heading_step(index: int) -> void:
 	sim.set_course(sim.dialled_heading() + minus_plus(index) * HEADING_STEP, sim.dialled_pitch())
+
+
+## The dials' fine steps (#197): the heading [Left] / [Right], the pitch
+## [Up] toward climbing / [Down] toward diving.
+func _key_plot_heading_fine(index: int) -> void:
+	sim.set_course(sim.dialled_heading() + minus_plus(index) * FINE_STEP, sim.dialled_pitch())
+
+
+func _key_plot_pitch_fine(index: int) -> void:
+	sim.set_course(sim.dialled_heading(), sim.dialled_pitch() + minus_plus(index) * FINE_STEP)
+
+
+## A click on the plan (0) sets the Course's heading toward the dot from the
+## vessel; on the section (1), its pitch (#197). Keyless: the picture's own.
+func _key_plot_click(index: int) -> void:
+	if _dot.is_empty() or _detail == null:
+		return
+	var course := _detail.course_at(_dot)
+	if index == 0 and is_finite(course.x):
+		sim.set_course(course.x, sim.dialled_pitch())
+	elif index == 1 and is_finite(course.y):
+		sim.set_course(sim.dialled_heading(), course.y)
+
+
+## COURSE TO TARGET (#197): the Course aimed straight at the Target picked,
+## from where the vessel is (DiveSimulation.course_to_target()).
+func _key_course_to_target(_index: int) -> void:
+	var picked_target := target()
+	if picked_target:
+		sim.course_to_target(picked_target.label)
+
+
+## The next Target the Orders name, round again after the last.
+func _key_next_target(_index: int) -> void:
+	var count := sim.target_regions().size()
+	target_index = 0 if count == 0 else (target_index + 1) % count
+
+
+## EXEC at Navigation (#197): the pending set made live, as the Drive's EXEC.
+func _key_exec_navigation(_index: int) -> void:
+	sim.exec_pending()
+
+
+## The scope's next zoom step, round again after the widest.
+func _key_scope_zoom(_index: int) -> void:
+	span_m = ScanDisplay.next_zoom(span_m)
+	_pass_state()
+
+
+## SCOPE's world-up 3D view in place of the plan and section, or back.
+func _key_scope_3d(_index: int) -> void:
+	three_d = not three_d
+	_drag = {}
+	_pass_state()
+
+
+## A click on the 3D view begins a drag: while held, the eye turns as the dot
+## moves over it; let go, it springs back. Keyless: the picture's own.
+func _key_scope_orbit(_index: int) -> void:
+	if scan_view == null or _dot.get(&"reading", &"") != &"scope_3d":
+		return
+	_drag = {from = _dot.share, orbit = scan_view.orbit}
+	scan_view.holding = true
+
+
+## The left panel's other tab: PLOT / PROSPECT.
+func _key_navigation_tab(_index: int) -> void:
+	tab = TAB_PROSPECT if tab == TAB_PLOT else TAB_PLOT
+	_pass_state()
+
+
+## A click on a strip of the left panel picks it: its close-up goes on the
+## right panel. Keyless: the panel's own command.
+func _key_navigation_strip(index: int) -> void:
+	for each in TABS.size():
+		if index in TABS[each]:
+			tab = each
+			picked[each] = index
+	_pass_state()
 
 
 func _key_pulse(_index: int) -> void:
@@ -191,7 +399,7 @@ func _key_sweep(_index: int) -> void:
 		sim.start_sweep()
 
 
-## The next Sweep's range one step shorter (G) / longer (T), stopping at the
+## The next Sweep's range one step shorter / longer, stopping at the
 ## shortest and the longest.
 func _key_sweep_range(index: int) -> void:
 	var ranges := DiveSimulation.SWEEP_RANGES
