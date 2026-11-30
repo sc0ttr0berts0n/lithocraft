@@ -182,6 +182,9 @@ var _bore_melt := BoreMelt.new()
 ## The view through the Head end cap's window (#181), and each end cap's ring
 ## of glass, the Head's first.
 var _front_window := FrontWindow.new()
+## The view through the Tail end cap's window (#182): the Column's end melting
+## and the spiral bead it is laid as, or a Glide's jet.
+var _aft_window := AftWindow.new()
 var _end_windows: Array[EndWindow] = []
 var _thermal: GimballedStation
 ## Thermal Station setting: share of heat sent into the Column.
@@ -311,6 +314,11 @@ func bore_melt() -> BoreMelt:
 ## What the front window shows: the Head's chamber, its plasma and the funnel.
 func front_window() -> FrontWindow:
 	return _front_window
+
+
+## What the aft window shows: the Tail's chamber, the bead and the jet.
+func aft_window() -> AftWindow:
+	return _aft_window
 
 
 ## The ring of window in each end cap, the Head's first, then the Tail's.
@@ -997,6 +1005,7 @@ func _physics_process(delta: float) -> void:
 	_hull_feel.step(delta, felt, _crew.position.z)
 	_bore_melt.step()
 	_front_window.step()
+	_aft_window.step()
 	for window in _end_windows:
 		window.step()
 	if _sim.surfaced() or _sim.dead():
@@ -1844,6 +1853,10 @@ func _build_room() -> void:
 	add_child(_front_window)
 	_front_window.build(-LENGTH / 2.0, HABITAT_BEHIND_HEAD_M, BORE_RADIUS, COLUMN_RADIUS,
 			OUTER_RADIUS, behind_head_at)
+	# Through the Tail end cap's window: the Tail's chamber and the tunnel behind.
+	_aft_window.sim = _sim
+	add_child(_aft_window)
+	_aft_window.build(LENGTH / 2.0, COLUMN_RADIUS, OUTER_RADIUS)
 
 
 ## A Station place's angle round the Bore axis, radians from +X toward +Y.
