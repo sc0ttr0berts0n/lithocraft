@@ -44,7 +44,8 @@ Anything placed along the Column from the strip uses `ColumnStrip.shown_distance
 ## The aft window (#182)
 
 - `AftLook` (`view/aft_look.gd`) is plain view logic over existing queries plus a short history of where the Tail has been, no new simulation state; `AftWindow` (`view/aft_window.gd`) draws the Tail's chamber beyond the Tail cap from it, built after the front window and stepped after `advance()` (`Habitat.aft_window()`).
-- No Column remains behind the Tail: the view shows it melted there; `column_at()` past the Tail is unchanged.
+- No Column remains behind the Tail: the view shows it melted there, the Column ending at the Tail cap and the melt's slump beginning there (`AftWindow.melt_begins_z()`, #212: no rock stub beyond the cap); `column_at()` past the Tail is unchanged.
+- The tunnel and bead are drawn from the Tail chamber's mouth (cap + `CHAMBER_M`) while the simulation makes the tunnel at the cap, so walls and seals show 0.9 m deeper than the simulation's (accepted, design 35).
 - Don't integrate the spinner's turning or the melt's flow: both are pinned to `AftLook.tail_at()` (one turn per bead width), so they stop when the vessel stops.
 - The bead's heat comes from AftLook's notes of when the Tail passed each place, kept within `SEEN_M`; it cools with `BEAD_COOL_S` and gives no light below the Draper point.
 - After a Glide the bead starts again once the Column cut since reaches the Tail (`column_absent(vessel_length())`); a Glide's rough wall has none, and dense rock (sealed) shows a glowing melt wall close behind.

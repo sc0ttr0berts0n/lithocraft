@@ -5,8 +5,9 @@
 ## Tail with its shock diamonds. What each looks like is AftLook's, from the
 ## simulation and its dive time alone, so a staged moment repeats.
 ##
-## Nothing of the Column stands behind the Tail: it ends in the chamber,
-## slumping into melt, and the tunnel beyond is hollow, lined with bead where
+## Nothing of the Column stands behind the Tail: it ends at the Tail end cap,
+## the simulation's Tail (DiveSimulation.vessel_length()), slumping into melt
+## in the chamber beyond, and the tunnel beyond that is hollow, lined with bead where
 ## the Crawl left glass, rough where a Glide ran, filled where dense rock
 ## sealed it.
 ##
@@ -15,16 +16,15 @@
 ## window's filter in a Glide (EndWindow.passes()).
 ##
 ## The node sits at the Habitat's origin, its axes the Habitat's; the chamber
-## runs from the Tail end cap toward the Tail. Stepped by the Habitat after
+## runs from the Tail end cap to the tunnel's mouth. Stepped by the Habitat after
 ## advance().
 class_name AftWindow
 extends Node3D
 
 ## The Tail's chamber: how far beyond the end cap the spinner turns, at the
-## mouth of the tunnel; how far the Column runs into it before its end slumps
-## into melt, and how far the slump hangs on.
+## mouth of the tunnel, and how far the melt the Column's end slumps into
+## hangs into it from the cap.
 const CHAMBER_M := 0.9
-const STUB_M := 0.4
 const SLUMP_M := 0.22
 ## How much wider than the vessel the tunnel is: the Head cuts a little wider
 ## than the hull.
@@ -62,35 +62,6 @@ const METAL_COLOUR := Color(0.2, 0.21, 0.23)
 const GLASS_COLOUR := Color(0.035, 0.04, 0.035)
 ## Where the patterns' clocks wrap, to keep the shaders' numbers small.
 const PHASE_WRAP := 4096.0
-
-const STUB_SHADER := """
-shader_type spatial;
-render_mode unshaded;
-
-// The Column's rock, and its skin's glow toward the melting end, brightness
-// folded in; the stub's length.
-uniform vec3 rock;
-uniform vec3 hot;
-uniform float stub_m;
-
-varying vec3 at;
-
-float hash(vec3 p) {
-	p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-void vertex() {
-	at = VERTEX;
-}
-
-void fragment() {
-	float grain = hash(floor(at * 18.0));
-	float heat = exp(-(stub_m - at.z) / 0.12);
-	ALBEDO = rock * (0.6 + 0.6 * grain) + hot * heat * (0.8 + 0.4 * grain);
-}
-"""
 
 const SLUMP_SHADER := """
 shader_type spatial;
@@ -331,14 +302,12 @@ var sim: DiveSimulation
 
 var _look := AftLook.new()
 var _tunnel := TunnelLook.new()
-var _stub: ShaderMaterial
 var _slump: ShaderMaterial
 var _sheet: ShaderMaterial
 var _wall: ShaderMaterial
 var _fill_look: ShaderMaterial
 var _jet: ShaderMaterial
 var _tip: StandardMaterial3D
-var _stub_node: MeshInstance3D
 var _slump_node: MeshInstance3D
 var _sheet_node: MeshInstance3D
 var _fill_node: MeshInstance3D
@@ -370,14 +339,10 @@ func build(cap_z: float, column_radius: float, outer_radius: float) -> void:
 	_add(_shell(outer_radius, CHAMBER_M), metal, cap_z)
 	_add(EndWindow.ring(outer_radius, tunnel_r), metal, _mouth_z)
 
-	# The Column's end: the stub of it that reaches into the chamber, and the
-	# melt it slumps into.
-	_stub = _shader(STUB_SHADER)
-	_stub.set_shader_parameter(&"rock", _vector(ROCK_COLOUR))
-	_stub.set_shader_parameter(&"stub_m", STUB_M)
-	_stub_node = _add(_shell(column_radius, STUB_M), _stub, cap_z)
+	# The Column's end: it ends at the cap, the Tail, and slumps into melt
+	# beyond it.
 	_slump = _shader(SLUMP_SHADER)
-	_slump_node = _add(_slump_mesh(column_radius, SLUMP_M), _slump, cap_z + STUB_M)
+	_slump_node = _add(_slump_mesh(column_radius, SLUMP_M), _slump, cap_z)
 
 	# The melt flung out to the wall, and the spinner that lays it.
 	_sheet = _shader(SHEET_SHADER)
@@ -427,7 +392,7 @@ func build(cap_z: float, column_radius: float, outer_radius: float) -> void:
 	_jet.set_shader_parameter(&"spread", JET_SPREAD)
 	_jet_node = _add(_shell(JET_RADIUS_M, AftLook.SEEN_M, 48, 96), _jet, _mouth_z)
 
-	_end_light = _light(Vector3(0, 0, cap_z + STUB_M + SLUMP_M), END_RANGE_M)
+	_end_light = _light(Vector3(0, 0, cap_z + SLUMP_M), END_RANGE_M)
 	_jet_light = _light(Vector3(0, 0, _mouth_z + JET_LIGHT_BEHIND_M), JET_RANGE_M)
 	_room_light = _light(Vector3(0, 0, cap_z - ROOM_LIGHT_ABOVE_M), ROOM_RANGE_M)
 	step()
@@ -437,12 +402,18 @@ func build(cap_z: float, column_radius: float, outer_radius: float) -> void:
 ## the chamber, in front of the spinner at the tunnel's mouth; the tunnel and
 ## the jet behind are hollow.
 func column_behind_tail() -> bool:
-	return _stub_node.position.z + STUB_M + SLUMP_M > _mouth_z
+	return melt_begins_z() + SLUMP_M > _mouth_z
+
+
+## Where along the Bore (Habitat frame, z) the Column's end begins to melt:
+## at the Tail end cap, where the Column in the Bore ends.
+func melt_begins_z() -> float:
+	return _slump_node.position.z
 
 
 ## Whether the Column's end shows in the chamber now.
 func column_shown() -> bool:
-	return _stub_node.visible
+	return _slump_node.visible
 
 
 ## Whether the jet shows now.
@@ -470,9 +441,7 @@ func step() -> void:
 
 	var end_k := _look.column_end_kelvin(sim)
 	var end_light := AftLook.light(end_k) * MELT_BRIGHT
-	_stub_node.visible = AftLook.column_at_tail(sim)
-	_slump_node.visible = _stub_node.visible
-	_stub.set_shader_parameter(&"hot", _vector(end_light * 0.8))
+	_slump_node.visible = AftLook.column_at_tail(sim)
 	_slump.set_shader_parameter(&"hot", _vector(AftLook.light(end_k + 150.0) * MELT_BRIGHT))
 	_slump.set_shader_parameter(&"warm", _vector(AftLook.light(end_k - 250.0) * MELT_BRIGHT * 0.6
 			+ ROCK_COLOUR * 0.5))
@@ -565,7 +534,7 @@ static func _shell(radius: float, length_m: float, segments := 64, rings := 1, o
 
 
 ## The Column's slumping end: a sagging dome of this radius hanging `sag`
-## beyond the stub, facing out.
+## beyond the Tail end cap, facing out.
 static func _slump_mesh(radius: float, sag: float, segments := 48, rings := 8) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)

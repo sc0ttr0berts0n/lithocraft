@@ -14,8 +14,10 @@ extends Node3D
 const BORE_RADIUS := 0.8
 const OUTER_RADIUS := 3.3
 ## The Habitat's length along the Bore: its height when the Lithocraft dives
-## or climbs. A can of beans, about 1.45 times as tall as it is wide.
-const LENGTH := 9.6
+## or climbs. A can of beans, about 1.45 times as tall as it is wide. Its Tail
+## end cap is the simulation's Tail, so it is the vessel's length less the Head
+## section in front of it (HABITAT_BEHIND_HEAD_M).
+const LENGTH := DiveSimulation.VESSEL_LENGTH_M - HABITAT_BEHIND_HEAD_M
 ## How far along the Bore from the Head end floor the ring of Stations and the
 ## Arm's rail are: working height for a crew member standing on that floor in
 ## a dive, and far enough that no Station's screen or key panel reaches the
@@ -496,7 +498,7 @@ func _physics_process(delta: float) -> void:
 	_arm.set_seat(_cockpit.pose())
 	_riding.ride(up)
 	_arm.step(delta, _crew.eye(), _station_poses())
-	_analysis_head.step(delta, _sim.assay(), _riding.locked_z,
+	_analysis_head.step(delta, _sim.assay(), _riding.spot_z,
 			_room.column_strip.features_face * TAU, _arm.rail_z())
 	if _arm.is_holding():
 		# Riding, the look is the crew's own, on the Column.
@@ -765,7 +767,6 @@ func _build_view(view: StationView, station: GimballedStation, place: int) -> vo
 		_cockpit.position = cockpit_eye()
 		_drive.cockpit = _cockpit
 		_drive.arm = _arm
-		_drive.notices = _notices
 	elif view is ThermalStation:
 		_thermal = view
 	elif view is NavigationStation:

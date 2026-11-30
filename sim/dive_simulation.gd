@@ -13,7 +13,7 @@
 ## calls and the time rate (StationCalls), the tunnel and the link's rate
 ## (Tunnel), the survey (Survey), the survey aboard, its sending and its
 ## payment (SurveyLink), power between the Stations (PowerBudget), what the
-## Drive steers for (DriveSteering) and the debug commands' rules
+## Drive steers for (DriveSteering), the vessel's roll (VesselRoll) and the debug commands' rules
 ## (DebugCommands) are its own subsystems, reached only through this
 ## interface; see docs/conventions/simulation-interface.md, "Subsystems".
 ## This class is the one interface and the conductor of the step; a body of
@@ -66,8 +66,10 @@ const LINK_SOUND := Tunnel.LINK_SOUND
 const _GRAVITY := 9.81
 
 ## Length of the Lithocraft from Head to Tail, in metres: how far behind the
-## Head the tunnel is made. Tuned for play (ADR 0001).
-const _VESSEL_LENGTH_M := 12.0
+## Head the Column ends and the tunnel is made. The one account of it: the
+## Habitat's room is built from it (its Head section and its own length end at
+## the Tail end cap, #212). Tuned for play (ADR 0001).
+const VESSEL_LENGTH_M := 12.6
 
 ## How fast the Head spins down to idle under Quiet Ship, and back up after,
 ## as a share of full running per second. The vessel coasts while it spins
@@ -159,7 +161,8 @@ const _GLIDE_PUSH_SEED := 53
 ## at one idle. Not tuned for play.
 const _IDLE_GUESS_SEED := 71
 ## How many times coarser waves() draws the guess's spread than its own waves:
-## faint lines, ten of them a frame on the Reactor's screen (the cost budget).
+## faint lines, a 5x5 grid of them (WobbleGuess.drawn(), #218) a frame on the
+## Reactor's screen (the cost budget).
 ## Not tuned for play.
 const _SPREAD_COARSER := 3
 ## A Glide's line this far off straight up or down (the horizontal part of
@@ -217,6 +220,9 @@ var _drive := DriveSteering.new()
 ## The last compass heading the vessel had while not pointing straight up or
 ## down, where heading has no meaning. Degrees, 0 along -Z, 90 along +X.
 var _bearing := 0.0
+## The vessel's roll about its Bore, held upright to gravity by default
+## (sim/vessel_roll.gd).
+var _roll := VesselRoll.new()
 ## How hard the Head is steering: 0 even heating, 1 the tightest arc.
 var _steering := 0.0
 ## The path so far as (distance along it, world place) points, for the Column.
@@ -450,6 +456,39 @@ func end_override() -> void:
 		return
 	_disengage_on_command(STATION_DRIVE)
 	_drive.end_override()
+
+
+## Drive: rolls the vessel about its Bore one roll_nudge_degrees(), to the
+## right (clockwise seen from behind, looking the way the Head points) for a
+## positive `direction`, to the left for a negative one; only the sign
+## counts. The first leaves the default, held upright to gravity, as a nudge
+## leaves the Course: the vessel then holds its roll off upright, in any
+## attitude, until hold_upright() (or engaging the Drive's autopilot) puts the
+## default back. While the Drive steers straight up or down outside a Glide,
+## where upright is the top facing the Lean (roll()), a roll turns the Lean
+## instead, the way the vessel's top turns (straight down a roll to the right
+## turns it right; straight up, left), and the vessel rolls with it; what the
+## Drive steers for is untouched. It rolls at a limited rate, in the Crawl and
+## the Glide alike, never changing the way the Head points. Ignored while
+## nobody is at the Drive.
+func nudge_roll(direction: float) -> void:
+	if _off_the_crew() or not attended(STATION_DRIVE) or is_zero_approx(direction):
+		return
+	_disengage_on_command(STATION_DRIVE)
+	var degrees := signf(direction) * VesselRoll.nudge_degrees()
+	if not _glide.active() and _drive.steers_straight_up_or_down():
+		_drive.nudge(degrees * signf(_drive.steered_pitch()), 0.0)
+		return
+	_roll.nudge(degrees)
+
+
+## Drive: puts the roll's default back: the vessel rolls upright to gravity
+## again, at its limited rate. Ignored while nobody is at the Drive.
+func hold_upright() -> void:
+	if _off_the_crew() or not attended(STATION_DRIVE):
+		return
+	_disengage_on_command(STATION_DRIVE)
+	_roll.hold_upright()
 
 
 ## Drive: starts the Glide Navigation plotted (plot_glide()), on the next
@@ -732,6 +771,7 @@ func set_autopilot(station: StringName, engaged: bool) -> void:
 	_autopilot[station] = true
 	if station == STATION_DRIVE:
 		_drive.end_override()
+		_roll.hold_upright()
 		_power = _AUTOPILOT_DRIVE_POWER
 
 
@@ -1309,10 +1349,14 @@ func _step(dt: float) -> void:
 		_plasma.tend_off_rock(dt, _heat.hull_heat_share(surroundings_temperature()))
 	_share_power()
 	var depth_before := depth()
+	var way_before := _direction
 	if _glide.active():
 		_glide_on(dt)
 	else:
 		_crawl(dt)
+	# The vessel's top turns with the Head, then rolls toward where it is held.
+	_roll.step(dt, way_before, _direction, _bearing,
+			VesselRoll.upright_roll(_direction, _bearing, _drive.lean()))
 	_link.set_paused(transmission_paused())
 	_link.send(link_rate() * dt)
 	# A hull that fails on the step the Head surfaces is death all the same
@@ -1694,9 +1738,12 @@ func steering() -> float:
 ## inside the vessel (turns are too wide for their own pull to be felt), plus
 ## the shudder of the Head's grinding along the Bore.
 func felt_acceleration() -> Vector3:
-	var th := deg_to_rad(pitch())
-	return (TOWARD_UNDERSIDE * cos(th) + TOWARD_HEAD * sin(th)) * _GRAVITY \
-			+ TOWARD_HEAD * shudder() * _plasma.shudder_phase()
+	# Gravity in the vessel's own axes: its right, its top and the way the Head
+	# points, so a roll swings the felt down round the Bore.
+	var gravity := Vector3.DOWN * _GRAVITY
+	var felt := Vector3(gravity.dot(vessel_right()), gravity.dot(vessel_top()), 0.0) \
+			+ TOWARD_HEAD * gravity.dot(_direction)
+	return felt + TOWARD_HEAD * shudder() * _plasma.shudder_phase()
 
 
 ## Where the ring of Stations and the Arm's rail are along the Habitat: 0 at
@@ -2354,11 +2401,9 @@ func beam_reach() -> float:
 
 
 ## Where the Beam is aimed off the vessel's axis, degrees (set_beam_aim()):
-## x toward the vessel's right, y toward its top, each within square across.
-## The vessel does not roll, so its top is its right (level, square to its
-## compass heading) turned square to the way the Head points: up travelling
-## level, onward along the compass heading diving. Zero, dead ahead, when a
-## dive starts.
+## x toward the vessel's right, y toward its top (vessel_right(),
+## vessel_top()), each within square across, so the aim rolls with the
+## vessel. Zero, dead ahead, when a dive starts.
 func beam_aim() -> Vector2:
 	return _beam.aim()
 
@@ -2368,20 +2413,45 @@ func beam_aim() -> Vector2:
 ## (beam_axis().dot(heading()) >= 0). The look-ahead never reads it: the
 ## Boundary countdown and STANDBY's guess look along heading().
 func beam_axis() -> Vector3:
-	return _beam.axis(_direction, _vessel_right(), _vessel_top())
+	return _beam.axis(_direction, vessel_right(), vessel_top())
 
 
-## The vessel's right in the world frame: level and square to its compass
-## heading (heading_degrees(), the last one it had while straight up or down).
-func _vessel_right() -> Vector3:
-	var bearing := deg_to_rad(_bearing)
-	return Vector3(cos(bearing), 0.0, sin(bearing))
+## The vessel's roll about its Bore, degrees -180..180, + to the right
+## (clockwise seen from behind, looking the way the Head points), from the
+## reference: its right level and square to its compass heading
+## (heading_degrees(), the last one straight up or down), its top that right
+## turned square to the way the Head points. Held upright to gravity by
+## default, which off vertical is 0; straight up or down, where gravity names
+## no top, upright is the top facing the Lean (straight up, the underside
+## does), so a pitch nudge toward the Lean pulls the Head the way the top
+## faces. It rolls toward where it is held at a limited rate. Constant work.
+func roll() -> float:
+	return _roll.roll(_direction, _bearing)
 
 
-## The vessel's top in the world frame: its right turned square to the way the
-## Head points.
-func _vessel_top() -> Vector3:
-	return _vessel_right().cross(_direction).normalized()
+## Whether the vessel's roll is held upright to gravity, the default
+## (nudge_roll() leaves it, hold_upright() puts it back).
+func held_upright() -> bool:
+	return _roll.held_upright()
+
+
+## How far one roll nudge rolls the vessel, degrees; see nudge_roll().
+func roll_nudge_degrees() -> float:
+	return VesselRoll.nudge_degrees()
+
+
+## The vessel's top in the world frame, unit length, square to heading():
+## the reference top (roll()) rolled by roll(). Up travelling level and
+## upright; onward along the compass heading diving straight down upright on
+## that heading.
+func vessel_top() -> Vector3:
+	return _roll.top(_direction, _bearing)
+
+
+## The vessel's right in the world frame, unit length: square to its top and
+## heading(). Level while upright off vertical.
+func vessel_right() -> Vector3:
+	return _roll.right(_direction, _bearing)
 
 
 ## Whether the Beam's switch is on: it pulses by itself as the vessel covers
@@ -2798,7 +2868,7 @@ func glided_stretches() -> PackedVector2Array:
 ## Glide melted it, from the Column already in the Bore as it began to where
 ## it reached. Every place while a Glide runs.
 func column_absent(behind_head: float) -> bool:
-	return _glide.column_gone(_distance - behind_head, _VESSEL_LENGTH_M)
+	return _glide.column_gone(_distance - behind_head, VESSEL_LENGTH_M)
 
 
 ## Heat a Glide's jet carried away aft in the last step, per second: it never
@@ -2859,7 +2929,7 @@ func assay() -> Assay:
 	if id < 0:
 		return null
 	var feature: ColumnFeature = _survey.features()[id]
-	var to_tail := _VESSEL_LENGTH_M - (_distance - feature.at)
+	var to_tail := VESSEL_LENGTH_M - (_distance - feature.at)
 	var seconds := to_tail / _speed if _speed > 0.0 else INF
 	return Assay.new(feature, _survey.alongside(_distance), maxf(seconds, 0.0))
 
@@ -3147,7 +3217,7 @@ func rescue_time() -> float:
 
 ## Metres from the Head back to the Tail, where the tunnel behind is made.
 func vessel_length() -> float:
-	return _VESSEL_LENGTH_M
+	return VESSEL_LENGTH_M
 
 
 ## The porosity below which the Medium the Tail leaves fills the tunnel in.
@@ -3590,7 +3660,7 @@ func _share_power() -> void:
 ## Records the observed feature for as much of this step as it spends between
 ## the Head and the Tail. The slower the vessel, the longer it stays.
 func _record_observed_feature(dt: float, travelled: float) -> void:
-	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), _VESSEL_LENGTH_M,
+	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), VESSEL_LENGTH_M,
 			_in_column)
 	if feature != null:
 		_end_assay(feature)
@@ -3600,7 +3670,7 @@ func _record_observed_feature(dt: float, travelled: float) -> void:
 ## Every assay read in part whose feature is now out through the Tail, the
 ## Head at `distance`, ends with what was read (#193).
 func _end_assays_at_tail(distance: float) -> void:
-	for ended in _survey.assays_out_through_tail(distance, _VESSEL_LENGTH_M):
+	for ended in _survey.assays_out_through_tail(distance, VESSEL_LENGTH_M):
 		_end_assay(ended)
 
 
@@ -3655,7 +3725,7 @@ func _find_targets(place_before: Vector3) -> void:
 
 func _in_column(feature: ColumnFeature) -> bool:
 	var behind := _distance - feature.at
-	return behind >= 0.0 and behind <= _VESSEL_LENGTH_M and not column_absent(behind)
+	return behind >= 0.0 and behind <= VESSEL_LENGTH_M and not column_absent(behind)
 
 
 # --- Boundaries -----------------------------------------------------------
@@ -3813,13 +3883,13 @@ func _update_calls() -> void:
 	for starved in [[STATION_THERMAL, thermal_supplied()], [STATION_NAVIGATION, navigation_supplied()]]:
 		if starved[1] < 1.0:
 			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1], planned_low_power())
-	var tail_to_go := _tunnel.seal_call(_distance, _VESSEL_LENGTH_M)
+	var tail_to_go := _tunnel.seal_call(_distance, VESSEL_LENGTH_M)
 	if not is_nan(tail_to_go):
 		StationCalls.offer(calls, STATION_COMMS, &"tunnel_about_to_seal", tail_to_go)
 	if _survey.observed() < 0:
 		for feature in _survey.features():
 			if not feature.is_recorded() and _in_column(feature):
-				var to_tail := (_distance - feature.at) / _VESSEL_LENGTH_M
+				var to_tail := (_distance - feature.at) / VESSEL_LENGTH_M
 				StationCalls.offer(calls, STATION_BORE, &"feature_in_column", to_tail)
 	_calls.settle(calls, _events, _self_destructing)
 
@@ -4094,7 +4164,7 @@ func _pay_for_repairs(rescue_seconds := 0.0) -> SurveyLink.Repairs:
 ## The Tail leaves the tunnel behind it (Tunnel.leave()): lined or rough in
 ## porous rock, as the Head crawled or glided there, filled in dense rock.
 func _update_tunnel() -> void:
-	var tail := _distance - _VESSEL_LENGTH_M
+	var tail := _distance - VESSEL_LENGTH_M
 	if tail > _tunnel.tail_at():
 		var was_sealed := _tunnel.sealed()
 		_tunnel.leave(tail, _medium_at_distance(tail).porosity, _glide.glided_within, _events)

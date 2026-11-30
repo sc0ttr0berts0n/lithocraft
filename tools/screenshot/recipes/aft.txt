@@ -29,3 +29,7 @@ after a Glide, bead again: --look crew --time 60 --tilt 80 --do "1 plot_glide 15
 # A climb in dense rock (debug_skip to it), looking down at the Tail cap: the tunnel sealed, a glowing melt
 # wall close behind the Tail and no bead.
 sealed tunnel climbing: --look Drive --time 607 --tilt -70 --do "0 start_below 800" --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true" --do "0 set_course 0 -90" --do "1 debug_skip 500"
+
+# One vessel length (#212): the Column ends at the Tail cap and the melt's slump begins there, no rock stub
+# beyond the cap; seen early in the Crawl from the floor.
+melt begins at the cap, no stub: --look crew --time 10 --tilt 80 --do "0 set_power 1"

@@ -3,33 +3,74 @@
 ## StationTheme and shown beside the Station's screen, which is the left panel
 ## (GimballedStation.show_pair()). Shared by every Station's pair of panels.
 ##
-## It has no frame of its own: the header strip, the status lines and the
-## footer are the left panel's (StationScreen). Like the screen, it reads no
-## simulation; its instrument does.
+## It has no header strip of its own: that, and the footer, are the left
+## panel's (StationScreen). It has the pair's frame (StationTheme.PAIR_FRAME:
+## the panel's ground, its edge and margin) and the pair's look
+## (StationTheme.pair_theme()). Like the screen, it reads no simulation; its
+## instrument does.
+##
+## Both panels of a pair are drawn sharp (sharpen()): laid out in their own
+## pixels, the size of the prototypes' CSS pixels, and drawn at RENDER_SCALE
+## times as many, so small type and hairlines stay crisp on the panel in the
+## room and in a flat render (tools/screenshot/flat.sh).
 class_name StationPanel
 extends SubViewport
 
+## How many pixels a pair's panels are drawn at for each of their own: twice,
+## like the prototypes on a high-density display.
+const RENDER_SCALE := 2.0
+
+var _frame := PanelContainer.new()
 var _instrument: Control
 
 
 func _init(pixels: Vector2i) -> void:
-	size = pixels
+	sharpen(self, pixels)
 	disable_3d = true
 	transparent_bg = false
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	backdrop(self)
+	_frame.theme = StationTheme.pair_theme()
+	_frame.theme_type_variation = StationTheme.PAIR_FRAME
+	_frame.position = Vector2.ZERO
+	_frame.size = Vector2(pixels)
+	add_child(_frame)
 
 
-## Puts the panel's instrument on it, filling it: any Control, laid out by
-## its own size. Replaces what was there.
+## Lays a pair's panel out in `pixels` of its own (its Controls' coordinates)
+## and draws it at RENDER_SCALE times as many, the text oversampled to match.
+static func sharpen(panel: SubViewport, pixels: Vector2i) -> void:
+	panel.size_2d_override = pixels
+	panel.size_2d_override_stretch = true
+	panel.size = Vector2i((Vector2(pixels) * RENDER_SCALE).round())
+
+
+## The dark behind a pair's panel, under everything on it, so its frame's
+## rounded corners show the screen's ground, not the viewport's clear colour.
+static func backdrop(panel: SubViewport) -> void:
+	var ground := ColorRect.new()
+	ground.color = StationTheme.SCREEN_COLOUR
+	ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(ground)
+	panel.move_child(ground, 0)
+
+
+## A viewport's size in its own pixels, where its Controls are laid out: as
+## sharpen() set it, else its size.
+static func layout_size(panel: SubViewport) -> Vector2:
+	return Vector2(panel.size_2d_override if panel.size_2d_override != Vector2i.ZERO else panel.size)
+
+
+## Puts the panel's instrument on it, filling it inside its frame: any
+## Control, laid out by its own size. Replaces what was there.
 func set_instrument(instrument: Control) -> void:
 	if _instrument:
-		remove_child(_instrument)
+		_frame.remove_child(_instrument)
 		_instrument.queue_free()
 	_instrument = instrument
-	instrument.theme = StationTheme.theme()
-	add_child(instrument)
-	instrument.position = Vector2.ZERO
-	instrument.size = Vector2(size)
+	instrument.theme = StationTheme.pair_theme()
+	_frame.add_child(instrument)
 
 
 func instrument() -> Control:

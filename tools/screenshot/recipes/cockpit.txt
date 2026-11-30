@@ -34,3 +34,7 @@ window, gliding, darkened: --look cockpit --time 5 --do "1 plot_glide 400" --do 
 window, Quiet Ship, open: --look crew --time 40 --tilt -50 --do "0 set_power 1" --do "20 set_quiet_ship true"
 # The aft window from the crew's place, looking down at the Tail cap: black (what it shows is #182).
 aft window, black: --look crew --time 5 --tilt 80 --do "0 set_power 0.5"
+
+# Straight down, a roll Nudge to the left (#204) turns the Lean and the vessel rolls with it: the ball's arrow
+# and the seat turned.
+straight down, roll turns the Lean: --look cockpit --do "5 set_attended drive true" --do "5 nudge_roll -1" --time 10

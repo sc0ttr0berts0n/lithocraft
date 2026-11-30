@@ -7,6 +7,7 @@
 # tuned values.
 extends GdUnitTestSuite
 
+const Habitat := preload("res://view/habitat.gd")
 const STEP := 0.1
 
 
@@ -54,6 +55,18 @@ func test_no_column_remains_behind_the_tail() -> void:
 	assert_bool(window.column_shown()).is_true()
 	assert_bool(window.column_behind_tail()).is_false()
 	assert_bool(AftLook.column_leaving(crawling.simulation())).is_true()
+
+
+func test_the_rooms_tail_end_cap_is_the_simulations_tail_and_the_melt_begins_there() -> void:
+	var crawling := _staged(10.0, ["0 set_power 1"])
+	var sim: DiveSimulation = crawling.simulation()
+	var tail_cap_z := Habitat.LENGTH / 2.0
+
+	# One Tail: the room's end cap stands where the simulation's Tail is, the
+	# Column in the Bore runs to it, and the Column's melt begins there.
+	assert_float(Habitat.behind_head_at(tail_cap_z)).is_equal_approx(sim.vessel_length(), 0.001)
+	assert_float(Habitat.column_z(sim.vessel_length())).is_equal_approx(tail_cap_z, 0.001)
+	assert_float(crawling.aft_window().melt_begins_z()).is_equal_approx(tail_cap_z, 0.001)
 
 
 func test_in_a_glide_there_is_no_column_at_the_tail_and_the_jet_shows() -> void:

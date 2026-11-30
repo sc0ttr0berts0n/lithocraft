@@ -109,3 +109,47 @@ func _area(outline: PackedVector2Array) -> float:
 		var b := outline[(i + 1) % outline.size()]
 		twice += a.x * b.y - b.x * a.y
 	return absf(twice) / 2.0
+
+
+# --- The roll (#204) ---------------------------------------------------------
+
+func test_rolled_the_head_s_direction_is_still_the_middle() -> void:
+	for roll: float in [-120.0, -30.0, 45.0, 180.0]:
+		var ball := AttitudeBall.new(20.0, 70.0, roll)
+
+		assert_vector(ball.place(70.0, 20.0)).is_equal_approx(Vector2.ZERO, Vector2(NEAR, NEAR))
+
+
+func test_rolled_right_the_horizon_rises_on_the_right_and_up_swings_left() -> void:
+	var ball := AttitudeBall.new(0.0, 0.0, 30.0)
+
+	# Level: the horizon right of the Head now lies above the middle line, and
+	# the way up the meridian toward the surface leans to the left.
+	assert_float(ball.place(60.0, 0.0).y).is_less(0.0)
+	assert_float(ball.place(300.0, 0.0).y).is_greater(0.0)
+	assert_float(ball.place(0.0, -40.0).x).is_less(0.0)
+	assert_float(AttitudeBall.new(0.0, 0.0, -30.0).place(0.0, -40.0).x).is_greater(0.0)
+
+
+func test_a_roll_turns_every_place_about_the_middle_keeping_its_distance() -> void:
+	var upright := AttitudeBall.new(35.0, 200.0)
+	var rolled := AttitudeBall.new(35.0, 200.0, 50.0)
+	for at: Vector2 in [Vector2(180.0, 10.0), Vector2(240.0, 60.0), Vector2(200.0, -20.0)]:
+		var before := upright.place(at.x, at.y)
+		var after := rolled.place(at.x, at.y)
+
+		assert_float(after.length()).is_equal_approx(before.length(), NEAR)
+		# Turned the other way from the roll on the screen (y down).
+		assert_float(wrapf(after.angle() - before.angle(), -PI, PI)).is_equal_approx(-deg_to_rad(50.0), NEAR)
+
+
+func test_the_surfaceward_part_turns_with_the_roll_and_keeps_its_size() -> void:
+	var upright := AttitudeBall.new(20.0, 0.0)
+	var rolled := AttitudeBall.new(20.0, 0.0, 90.0)
+
+	assert_float(_area(rolled.surfaceward())).is_equal_approx(_area(upright.surfaceward()), 0.001)
+	# Rolled a quarter turn right, the surface lies to the screen's left.
+	var mean := Vector2.ZERO
+	for at in rolled.surfaceward():
+		mean += at
+	assert_float(mean.x).is_less(0.0)

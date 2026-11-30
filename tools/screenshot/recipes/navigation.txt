@@ -158,3 +158,7 @@ moving map, density key and sandstone fill: --look Navigation --time 26 --do "0 
 transducer hot, past its mark: --look Navigation --time 5 --do "0 set_quiet_ship true" --do "1 pulse" --do "1.25 pulse" --do "1.5 pulse" --do "1.75 pulse" --do "2 pulse" --do "2.25 pulse" --do "2.5 pulse" --do "2.75 pulse" --do "3 pulse" --do "3.25 pulse"
 # Twenty: the transducer reaches the top at about the fourteenth, refusing pulses until it cools: "TRANSDUCER HOT: COOLING".
 transducer at the top, cooling: --look Navigation --time 8 --do "0 set_quiet_ship true" --do "1 pulse" --do "1.25 pulse" --do "1.5 pulse" --do "1.75 pulse" --do "2 pulse" --do "2.25 pulse" --do "2.5 pulse" --do "2.75 pulse" --do "3 pulse" --do "3.25 pulse" --do "3.5 pulse" --do "3.75 pulse" --do "4 pulse" --do "4.25 pulse" --do "4.5 pulse" --do "4.75 pulse" --do "5 pulse" --do "5.25 pulse" --do "5.5 pulse" --do "5.75 pulse"
+
+# Rolled 30 degrees right level (#204, debug_skip): the forward scope's plane and the Beam's cone fans turned
+# with the vessel's top.
+rolled 30 deg right, level: --look Navigation --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630

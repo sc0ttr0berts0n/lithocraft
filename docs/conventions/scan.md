@@ -24,18 +24,10 @@ A pulse is the Beam's: `Beam` (`sim/beam.gd`, a subsystem owned as `_beam`) hold
 All three widths send the same rays with the same energy, so `Beam.gain()` goes as one over the cone's solid angle and a narrower Beam's echoes are stronger and heard from further (`beam_reach()`); its noise is the vessel's, as a hand pulse's is.
 `_send_pulse()` casts `Beam.rays(beam_axis(), random, heading())` through `_echoes_along(origin, direction, gain, reach)`, which fades and hears each echo at the gain the tool hands it, and makes it a point by `_heard()`.
 How an echo fades and is heard is `Echoes` (`sim/echoes.gd`, static: `fading()`, `strength(gain, faded)`, `reach(gain)`, `gain_of(half_angle)`), shared by every tool.
-Only `_send_pulse()` reads the aim (#120, `beam_axis()`); the look-ahead, the scope's range and the Sweep keep to `heading()`.
+Only `_send_pulse()` reads the aim (#120, `beam_axis()`, in the rolled `vessel_right()` and `vessel_top()`, #204); the look-ahead, the scope's range and the Sweep keep to `heading()`.
 With the switch on, `_step()` hands the Beam the ground covered (`Beam.covered()`), and it pulses by itself once per stretch of it: by ground, never by the clock, so a halted vessel (Quiet Ship included) sends none.
 Every pulse, by hand or by itself, raises `&"pulse_sent"` with its `width` and `by_itself`, goes through `_add_point()` and `_take_in()`, and costs the same at every width.
 A new tool that sounds the rock is a class of its own beside `Beam` and `Sweep` that hands its rays, at its own gain, to the same `_echoes_along()`; a body that is not a Boundary (a target, #124) returns its echoes there too, so every tool hears it.
-
-**The Sweep.**
-`Sweep` (`sim/sweep.gd`, owned as `_sweep`) winds one narrow beam about the heading it began on, from the Beam's half-angle (`sweep_from_angle()`) out to 90 degrees, its angle rising evenly over `_TURNS` turns of equal time: rays per solid angle go as 1 / sine, none behind.
-Each ray listens 2 x range / `_LISTEN_SPEED_M_S` (`sweep_duration()` is its rays times that, so a longer range takes longer), out to the range or `Echoes.reach(Sweep.gain())`, whichever is nearer; a step casts only the rays now due (`Sweep.due()`).
-The smear is a picture drawn as if the scanner stood still: each ray leaves the Head as it is now (`Sweep.direction(index, heading())`) and is placed as if from where and how the Sweep began (`Sweep.where_placed()`).
-Its points wait in `_sweep_heard` and go in a batch every `_HAND_IN_S` (`_hand_in_sweep()`: one `_take_in()`, then the look-ahead), so the fit and the views never change every step.
-`start_sweep()` and `stop_sweep()` are readings; a Sweep cut short (`stop_sweep()`, or stranded) keeps what it heard; `&"sweep_started"` and `&"sweep_ended"` (`finished`) frame it.
-A deaf mode (the Glide, #123) ends it with `_end_sweep(false)` and refuses `start_sweep()`.
 
 **Drawing the scan.**
 Navigation's scan display (`ScanDisplay`) draws the cloud as one of three candidate views (see `docs/conventions/screen-navigation.md`, "Navigation's point cloud").
@@ -52,6 +44,7 @@ The survey is in the cloud before any pulse, so a view's first fetch (its `_revi
 `inferred_boundaries()` is the one query for the Boundaries as the scan suggests them: `BoundaryPatch`es fitted by `BoundaryFit.fit(points)` (`sim/boundary_fit.gd`), a static, plain function of `ScanPoint`s alone that never sees a Medium, the layout or the simulation (`boundary_fit_test.gd` checks its source).
 The fit grids the ground into square cells, splits each cell's points into layers at a height gap and fits a plane to each layer with enough points, so a patch's `confidence` rises with how many points support it and how confident they are, and its `returned_at` is its points' (confidence-weighted) mean, so it fades with them (`patch_age(patch)`).
 The simulation refits lazily, inside the query, only once `scan_revision()` has changed, so a view may call it every frame and the fit costs nothing per step.
+The fit is kept point by point in `BoundaryFit.Cells` (#211), which refits only the cells that changed: anything that adds or removes a point in `Scan`'s `_points` or `_soundings` tells `_fit` (`add()` / `remove()`), or the Inferred Boundaries go stale.
 Any view showing Boundaries as inferred (the point cloud, Navigation's moving map) reads this, never `MediumLayout.boundary_depths()`; `BoundaryPatch.corners()` gives each patch's four world corners.
 A test enforces it: `test_scan_side_code_never_names_the_layout` (`test/convention_test.gd`) keeps the list of scan-side files (`SCAN_SIDE`) and fails when one names the layout (`MediumLayout`, `_layout`, `medium_at`, `boundary_depth`, `next_meet`).
 It also fails when a file in `sim/` or `view/` that takes scan points or patches (`ScanPoint`, `BoundaryPatch`, `BoundaryFit`, `points()`, `inferred_boundaries()`) is not on the list.

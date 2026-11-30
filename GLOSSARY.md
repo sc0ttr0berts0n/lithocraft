@@ -146,8 +146,16 @@ The compass heading the Drive tilts toward when a pitch Nudge takes it off strai
 _Avoid_: Bias, yaw (for the Lean)
 
 **Pitch, yaw, roll**:
-The Cockpit's turns of the Lithocraft about its own axes: W / S pitch, A / D yaw, Q / E roll; yaw is a turn in heading, not the Lean.
+The Cockpit's turns of the Lithocraft: W / S pitch, A / D yaw (in the world's pitch and heading, the seat kept gravity-up), Q / E roll about its own Bore (a Roll Nudge); yaw is a turn in heading, not the Lean.
 _Avoid_: Elevator, rudder, aileron
+
+**Roll Nudge**:
+One small fixed step of the Lithocraft's roll about its Bore, the Drive's N / M or the Cockpit's Q / E; the first leaves Held upright, and the vessel then holds its roll in any attitude. Straight up or down outside a Glide it turns the Lean too, and the vessel rolls with it.
+_Avoid_: Twist
+
+**Held upright**:
+The roll's default: the vessel's top kept to gravity's up (straight up or down, facing the Lean), rolling there at a limited rate; the Drive's B, or engaging its autopilot, puts it back after a Roll Nudge.
+_Avoid_: Auto-level, self-righting
 
 **Deviation**:
 How far what the Drive steers for is off the Course, in pitch and in heading; nothing while the Drive follows the Course.

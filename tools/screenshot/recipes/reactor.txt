@@ -1,5 +1,6 @@
 # The Reactor's pair of panels (#184: PlasmaDisplay on the left, ReactorDetail on the right) in the states ticket #63 named.
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/reactor.txt
+# Flat beside the prototype (#218): tools/screenshot/flat.sh --scenario "Shift drill" --look Reactor --time 20 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
 # The Shift drill starts 40 m above the sandstone with one pulse sent under way.
 # Debug commands: debug_wear_head in "worn and hot" (a Head worn half through is many Boundaries away).
 

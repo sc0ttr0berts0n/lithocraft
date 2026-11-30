@@ -288,19 +288,25 @@ func test_in_the_cockpit_q_and_e_roll_straight_up_or_down_turning_the_lean() -> 
 		assert_bool(sim.steers_straight_up_or_down()).is_true()
 
 
-func test_in_the_cockpit_off_vertical_a_roll_steers_nothing_and_says_why() -> void:
-	var habitat := _in_the_cockpit()
-	var sim: DiveSimulation = habitat.simulation()
-	sim.set_course(sim.course_heading(), 30.0)
-	var heading := sim.steered_heading()
-	var pitch := sim.steered_pitch()
+func test_in_the_cockpit_off_vertical_q_and_e_roll_the_vessel_and_steer_nothing() -> void:
+	for index in 2:
+		var habitat := _in_the_cockpit()
+		var sim: DiveSimulation = habitat.simulation()
+		sim.set_course(sim.course_heading(), 30.0)
+		var heading := sim.steered_heading()
+		var pitch := sim.steered_pitch()
 
-	_press(habitat, &"cockpit_roll", 1)
+		_press(habitat, &"cockpit_roll", index)
 
-	assert_float(sim.steered_heading()).is_equal(heading)
-	assert_float(sim.steered_pitch()).is_equal(pitch)
-	assert_bool(habitat.notices().showing()).is_true()
-	assert_str(habitat.notices().text()).contains(KeyMap.label(&"cockpit_roll"))
+		assert_float(sim.steered_heading()).is_equal(heading)
+		assert_float(sim.steered_pitch()).is_equal(pitch)
+		assert_bool(sim.held_upright()).is_false()
+		for i in 120:
+			habitat._physics_process(STEP)
+		if index == 0:
+			assert_float(sim.roll()).is_less(0.0)
+		else:
+			assert_float(sim.roll()).is_greater(0.0)
 
 
 func test_in_the_cockpit_the_drive_autopilot_has_its_own_key() -> void:

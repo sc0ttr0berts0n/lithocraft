@@ -7,16 +7,12 @@ extends StationView
 ## How much one press moves the Drive's power and steering effort.
 const POWER_STEP := 0.1
 const EFFORT_STEP := 0.1
-## A roll key pressed where the vessel cannot roll: how long its notice shows.
-const ROLL_NOTICE_S := 4.0
 
 ## The Cockpit at the front window, which the Habitat places and the Arm
 ## holds; the Drive shows its flight display there too.
 var cockpit: Cockpit
 ## The Arm, which carries the crew into the Cockpit and out.
 var arm: Arm
-## The centre notice, for a roll the vessel cannot make.
-var notices: DiveNotices
 ## The Drive's settings: they hold when the crew walks away. The Course
 ## (Navigation's) and any override are read from the simulation.
 var power_setting := 0.0
@@ -43,7 +39,8 @@ func build(room: Node3D) -> void:
 ## power, grip and steering itself): the Course as Navigation's screen writes
 ## it (course_line()), then whether the Drive follows it or how far its
 ## nudges have taken it off (CourseDeviation, the words Navigation's screen
-## uses too), or how the dive ended. The Drive's autopilot may have moved its
+## uses too), or how the dive ended; following it rolled off upright, the
+## roll (roll_words()). The Drive's autopilot may have moved its
 ## power, so the copy follows it.
 func show(_at: bool) -> void:
 	power_setting = sim.power()
@@ -56,7 +53,18 @@ func show(_at: bool) -> void:
 	elif sim.overriding():
 		line = ["off Course: %s  %s back to the Course" % [CourseDeviation.of(sim),
 				KeyMap.label(&"end_override")], StationTheme.SELECTED]
+	elif not sim.held_upright():
+		line = ["Following the Course, %s  %s back upright" % [roll_words(sim.roll()),
+				KeyMap.label(&"hold_upright")], StationTheme.SELECTED]
 	station.show_lines([course_line(sim), line, _glide_drive_line(sim)])
+
+
+## The vessel's roll in words: "rolled 30 deg right", or "upright" within
+## half a degree.
+static func roll_words(roll_degrees: float) -> String:
+	if absf(roll_degrees) < 0.5:
+		return "upright"
+	return "rolled %d deg %s" % [roundi(absf(roll_degrees)), "right" if roll_degrees > 0.0 else "left"]
 
 
 ## The Drive's line for the Glide: what it is doing and the range left, or
@@ -158,18 +166,21 @@ func _key_cockpit_yaw(index: int) -> void:
 	sim.nudge_heading(minus_plus(index))
 
 
-## Cockpit: Q rolls left, E right. The Lithocraft rolls only where rolling
-## steers it: straight up or down, where a roll turns the lean (the way the
-## next pitch tilts), as the Drive's heading nudge does there. Anywhere else,
-## and in a Glide, the vessel does not roll (DiveSimulation.beam_aim()), and
-## the notice says so.
+## Cockpit: Q rolls left, E right (DiveSimulation.nudge_roll()), in any
+## attitude, in the Crawl and the Glide; straight up or down outside a Glide
+## the roll turns the lean, and the vessel rolls with it.
 func _key_cockpit_roll(index: int) -> void:
-	if sim.steers_straight_up_or_down() and not sim.gliding():
-		sim.nudge_heading(minus_plus(index))
-		return
-	notices.show([
-		"The Lithocraft rolls only steering straight up or down, where %s turns the lean" % KeyMap.label(&"cockpit_roll"),
-	], ROLL_NOTICE_S)
+	sim.nudge_roll(minus_plus(index))
+
+
+## The Drive's own roll keys: left / right, as the Cockpit's Q / E.
+func _key_roll(index: int) -> void:
+	sim.nudge_roll(minus_plus(index))
+
+
+## Back upright to gravity: the roll's default (DiveSimulation.hold_upright()).
+func _key_hold_upright(_index: int) -> void:
+	sim.hold_upright()
 
 
 ## Cockpit: the Drive's autopilot, its E taken by the roll there.
