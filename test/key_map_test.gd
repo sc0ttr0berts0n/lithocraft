@@ -57,15 +57,41 @@ func test_held_keys_are_read_while_held_not_run_on_a_press() -> void:
 		assert_str(String(KeyMap.find(code, [KeyMap.ANYWHERE]).get(&"action", &""))).is_not_equal("walk")
 
 
+## Every key runs `_key_<action>(index)`, found by name (Habitat.run_key()):
+## a Station's key on that Station's view logic (its StationView, the
+## Cockpit's on the Drive's), every other on the Habitat or a part of the room
+## it hands keys to; and no action is handled twice, so which one runs never
+## depends on the order they are asked in.
 func test_the_habitat_runs_every_action_on_the_map() -> void:
-	var methods := {}
-	for method in (load("res://view/habitat.gd") as Script).get_script_method_list():
-		methods[method.name] = true
+	var habitat := load("res://view/habitat.gd") as Script
+	var by_place := {}
+	for row in habitat.STATIONS:
+		if row[5] != null:
+			by_place[row[2]] = [row[5]]
+	if by_place.has(DiveSimulation.STATION_DRIVE):
+		by_place[KeyMap.COCKPIT] = by_place[DiveSimulation.STATION_DRIVE]
+	var room: Array = [habitat]
+	room.append_array(habitat.ROOM_KEY_HANDLERS)
+	var handlers: Array = room.duplicate()
+	for row in habitat.STATIONS:
+		if row[5] != null:
+			handlers.append(row[5])
 	for binding in KeyMap.bindings():
 		if binding.held:
 			continue
-		assert_bool(methods.has("_key_%s" % binding.action)).override_failure_message(
-				"habitat.gd has no _key_%s" % binding.action).is_true()
+		var method := "_key_%s" % binding.action
+		var owners: Array = by_place.get(binding.where, room).filter(func(s: Script) -> bool: return _has(s, method))
+		assert_int(owners.size()).override_failure_message(
+				"no handler of %s has %s" % [binding.where, method]).is_equal(1)
+		var all: Array = handlers.filter(func(s: Script) -> bool: return _has(s, method))
+		assert_int(all.size()).override_failure_message("%s is handled twice" % method).is_equal(1)
+
+
+func _has(script: Script, method: String) -> bool:
+	for found in script.get_script_method_list():
+		if found.name == method:
+			return true
+	return false
 
 
 func test_every_key_on_the_map_has_a_prompt() -> void:

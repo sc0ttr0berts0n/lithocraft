@@ -9,7 +9,6 @@ extends GdUnitTestSuite
 
 const ACTIVE := DiveSimulation.CHANNEL_ACTIVE
 const STANDBY := DiveSimulation.CHANNEL_STANDBY
-const _Habitat := preload("res://view/habitat.gd")
 
 
 ## Under way in one rock, the Wobble cancelled.
@@ -577,8 +576,8 @@ func test_tuning_steps_are_finer_than_the_guess_resolves() -> void:
 
 	# However well scanned, the guess spreads wider than one press tunes.
 	var share := sim.wobble_ahead_spread_frequency() / sim.wobble_ahead_frequency()
-	assert_float(_Habitat.FREQUENCY_STEP).is_less(share)
-	assert_float(_Habitat.AMPLITUDE_STEP).is_less(sim.wobble_ahead_spread_amplitude())
+	assert_float(ReactorStation.FREQUENCY_STEP).is_less(share)
+	assert_float(ReactorStation.AMPLITUDE_STEP).is_less(sim.wobble_ahead_spread_amplitude())
 
 
 # --- Under the lanes ---------------------------------------------------------

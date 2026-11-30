@@ -94,11 +94,11 @@ static func _tune_by_keys(sim: DiveSimulation, channel: StringName, target: Vect
 		return
 	for i in PRESSES_PER_LOOK:
 		var frequency := sim.counter_wave_frequency(channel)
-		if absf(log(target.x / frequency)) > log(1.0 + _Habitat.FREQUENCY_STEP) / 2.0:
-			sim.tune_frequency(frequency * (1.0 + _Habitat.FREQUENCY_STEP * signf(target.x - frequency)))
+		if absf(log(target.x / frequency)) > log(1.0 + ReactorStation.FREQUENCY_STEP) / 2.0:
+			sim.tune_frequency(frequency * (1.0 + ReactorStation.FREQUENCY_STEP * signf(target.x - frequency)))
 		var amplitude := sim.counter_wave_amplitude(channel)
-		if absf(target.y - amplitude) > _Habitat.AMPLITUDE_STEP / 2.0:
-			sim.tune_amplitude(amplitude + _Habitat.AMPLITUDE_STEP * signf(target.y - amplitude))
+		if absf(target.y - amplitude) > ReactorStation.AMPLITUDE_STEP / 2.0:
+			sim.tune_amplitude(amplitude + ReactorStation.AMPLITUDE_STEP * signf(target.y - amplitude))
 
 
 ## STANDBY tuned by its keys toward the scan's guess of the Wobble ahead,
