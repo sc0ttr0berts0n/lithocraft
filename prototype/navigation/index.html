@@ -1,0 +1,823 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navigation, one scope</title>
+<!-- PROTOTYPE, throwaway (#245, spec #238): Navigation as one big scope.
+     Never merged into dev. Made-up data shaped like the simulation.
+     Hash stages a situation for a screenshot: #near, #wrong, #off45, #glide, #arm, #rose, #3d, #z0..#z4, #ap0 -->
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#06080a; --panel:#0b1013; --panel-edge:#24313a; --glass:#081014;
+  --grid:#16242b; --grid-strong:#22363f;
+  --ink:#cfd8dd; --dim:#6f7f88; --faint:#3a4a53;
+  --wobble:#f3f6f7; --counter:#3fe0ff; --amber:#ffb02e; --band:#3ad16c; --red:#ff4a3d; --glide:#b48cff;
+  --btn:#141c21; --btn-edge:#35454f; --btn-hot:#1c2a31;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden}
+body{font:13px/1.35 var(--mono)}
+
+/* ---- framing: the 1600 x 900 screen, framed (contain, 5% margin) or seen from the Arm ---- */
+#stage{position:fixed;inset:0;overflow:hidden}
+#stage.arm{background:radial-gradient(ellipse at 30% 40%,#121a1f 0,#06080a 70%)}
+#stage.arm::before{content:"";position:absolute;left:8%;top:22%;width:30%;height:44%;border:1px solid #1a2329;border-radius:6px;background:#0a0f12;transform:perspective(900px) rotateY(30deg);opacity:.6}
+#screen{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;background:var(--panel);border:1px solid var(--panel-edge);border-radius:6px;box-shadow:0 18px 60px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.03)}
+#stage.arm #screen{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+#stage.framed #screen{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+
+.abs{position:absolute}
+canvas{display:block}
+.pane{background:var(--glass);border:1px solid var(--grid-strong);border-radius:3px;overflow:hidden}
+
+/* header */
+#hdr{left:16px;right:16px;top:10px;height:44px;display:flex;align-items:center;gap:22px}
+#hdr .nm{font-size:13px;letter-spacing:.18em;font-weight:600;color:var(--ink)}
+.lamp{font-size:10px;letter-spacing:.14em;padding:2px 6px;border:1px solid var(--faint);color:var(--faint);border-radius:2px}
+.lamp.on{color:var(--band);border-color:var(--band)}
+.lamp.am{color:var(--bg);background:var(--amber);border-color:var(--amber)}
+.lamp.gl{color:var(--bg);background:var(--glide);border-color:var(--glide)}
+.ro{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.ro .k{font-size:10px;letter-spacing:.16em;color:var(--dim)}
+.ro .v{font-size:19px;color:var(--wobble);letter-spacing:.03em;white-space:nowrap}
+.ro .v small{font-size:12px;color:var(--dim);margin-left:2px}
+.ro .v.am{color:var(--amber)}.ro .v.r{color:var(--red)}.ro .v.d{color:var(--faint)}
+.ro .v.gl{color:var(--glide)}
+#readouts{margin-left:auto;display:flex;gap:30px}
+
+/* docked controls */
+button{font:inherit;font-size:12px;color:var(--ink);background:linear-gradient(var(--btn-hot),var(--btn));border:1px solid var(--btn-edge);border-radius:4px;padding:7px 10px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 0 rgba(0,0,0,.6);letter-spacing:.08em;white-space:nowrap}
+button:hover{border-color:var(--counter);color:var(--wobble)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.35;cursor:not-allowed}
+button.sel{border-color:var(--counter);color:var(--counter)}
+button.on{border-color:var(--band);color:var(--band)}
+button.am{border-color:var(--amber);color:var(--bg);background:var(--amber)}
+button.hot{border-color:var(--red);color:var(--red)}
+kbd{font:10px var(--mono);color:var(--dim);border:1px solid var(--faint);border-radius:3px;padding:0 3px;margin-left:6px}
+.dock{display:flex;flex-direction:column;gap:6px}
+.dock .lbl,.blk .lbl{font-size:10px;letter-spacing:.18em;color:var(--dim);margin:6px 0 0}
+.dock button{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center}
+.heat{height:8px;border:1px solid var(--grid-strong);border-radius:2px;background:var(--glass);position:relative;overflow:hidden}
+.heat i{position:absolute;left:0;top:0;bottom:0;background:var(--counter);opacity:.7}
+.heat.hot i{background:var(--red)}
+.row{display:flex;gap:8px;align-items:center}
+.blk{display:flex;flex-direction:column;gap:6px}
+.fig{font-size:16px;color:var(--wobble)}
+.fig small{font-size:11px;color:var(--dim)}
+.dial{position:relative;text-align:center}
+.dial .lbl{text-align:center}
+
+/* the crude debug panel: deliberately not an instrument */
+#debug{position:fixed;left:8px;bottom:8px;z-index:9;background:#1b1b1b;color:#c8c8c8;border:1px dashed #555;border-radius:4px;font:12px/1.4 system-ui,sans-serif;max-width:min(560px,calc(100vw - 16px))}
+#debug summary{cursor:pointer;padding:5px 9px}
+#debug .rows{padding:0 9px 8px;display:grid;gap:4px}
+#debug .r{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#debug .r b{min-width:74px;font-weight:600;color:#999}
+#debug button{font:12px system-ui,sans-serif;background:#2a2a2a;color:#ddd;border:1px solid #555;border-radius:3px;padding:2px 7px;box-shadow:none;letter-spacing:0}
+#debug button:hover{background:#3a3a3a}
+#debug button.on{background:#555;color:#fff;border-color:#888}
+#debug pre{margin:4px 0 0;padding:5px;background:#111;font:11px/1.4 var(--mono);white-space:pre-wrap;max-height:120px;overflow:auto}
+</style>
+
+<div id="stage" class="framed">
+ <div id="screen">
+  <div id="hdr" class="abs">
+   <span class="nm">NAVIGATION</span>
+   <span class="lamp" id="lampAP">AUTOPILOT</span>
+   <span class="lamp" id="lampQS">QUIET SHIP</span>
+   <span class="lamp" id="lampGL">GLIDE</span>
+   <div id="readouts">
+    <div class="ro"><span class="k">SPEED</span><span class="v" id="roSpeed"></span></div>
+    <div class="ro"><span class="k">DEPTH</span><span class="v" id="roDepth"></span></div>
+    <div class="ro"><span class="k">NEXT BOUNDARY</span><span class="v" id="roBnd"></span></div>
+    <div class="ro"><span class="k">NEXT PULSE</span><span class="v" id="roPulse"></span></div>
+    <div class="ro"><span class="k">GLIDE ENDS</span><span class="v" id="roGlide"></span></div>
+   </div>
+  </div>
+
+  <!-- left edge: the Beam and the Sweep -->
+  <div class="abs dock" style="left:16px;top:66px;width:124px">
+   <div class="lbl">BEAM</div>
+   <button data-w="WIDE">WIDE</button>
+   <button data-w="MIDDLE">MIDDLE</button>
+   <button data-w="NARROW">NARROW</button>
+   <button id="bPulse" style="margin-top:6px">PULSE<kbd>P</kbd></button>
+   <button id="bAuto">EVERY 15 m</button>
+   <div class="lbl">TRANSDUCER</div>
+   <div class="heat" id="heat"><i></i></div>
+   <div class="lbl" style="margin-top:22px">PROSPECT</div>
+   <button id="bSweep">SWEEP<kbd>S</kbd></button>
+   <div class="lbl" style="margin-top:22px">SHIP</div>
+   <button id="bQuiet">QUIET SHIP<kbd>Q</kbd></button>
+  </div>
+
+  <!-- the scope: plan and section -->
+  <div class="abs pane" style="left:152px;top:66px;width:760px;height:760px"><canvas id="cvPlan"></canvas></div>
+  <div class="abs pane" style="left:924px;top:66px;width:660px;height:430px"><canvas id="cvSec"></canvas></div>
+
+  <!-- right foot: the Course -->
+  <div class="abs" style="left:924px;top:508px;width:660px;height:318px;display:grid;grid-template-columns:170px 170px 1fr;gap:14px">
+   <div class="dial"><canvas id="cvHdg"></canvas><div class="lbl">HEADING<kbd>J</kbd><kbd>L</kbd></div></div>
+   <div class="dial"><canvas id="cvPit"></canvas><div class="lbl">PITCH<kbd>Z</kbd><kbd>X</kbd></div></div>
+   <div class="blk">
+    <button id="bC2T" class="sel" style="padding:10px">COURSE TO TARGET<kbd>T</kbd></button>
+    <button id="bExec" style="padding:10px">EXEC<kbd>⌫</kbd></button>
+    <div class="lbl" style="margin-top:14px">GLIDE PLOT</div>
+    <div class="row"><button id="bGlMinus">−</button><span class="fig" id="glLen" style="flex:1;text-align:center"></span><button id="bGlPlus">+</button></div>
+    <div class="row" style="justify-content:space-between;font-size:11px;color:var(--dim);letter-spacing:.1em"><span>REACH</span><span id="glReach"></span></div>
+   </div>
+  </div>
+
+  <!-- bottom edge: the view, the Target -->
+  <div class="abs row" style="left:152px;top:840px;width:1432px;gap:10px">
+   <button id="bZoomOut">−</button>
+   <span class="fig" id="zoomLbl" style="min-width:86px;text-align:center"></span>
+   <button id="bZoomIn">+</button>
+   <span style="font-size:10px;color:var(--dim)"><kbd>C</kbd><kbd>⇧C</kbd></span>
+   <button id="bArc" style="margin-left:14px">ARC<kbd>R</kbd></button>
+   <button id="b3d">3D VIEW<kbd>G</kbd></button>
+   <span style="margin-left:auto" class="row">
+    <span class="lbl" style="font-size:10px;letter-spacing:.18em;color:var(--dim)">TARGET</span>
+    <button id="bTPrev">‹</button><span class="fig" id="tName" style="min-width:20px;text-align:center"></span><button id="bTNext">›<kbd>Y</kbd></button>
+    <span class="ro" style="margin-left:10px"><span class="k">RANGE</span><span class="v" id="tRange" style="font-size:15px"></span></span>
+    <span class="ro" style="margin-left:10px"><span class="k">OFF NOSE</span><span class="v" id="tOff" style="font-size:15px"></span></span>
+   </span>
+  </div>
+ </div>
+</div>
+
+<details id="debug" open>
+ <summary>debug (prototype only) · right click the screen: frame / unframe</summary>
+ <div class="rows">
+  <div class="r"><b>situation</b><button data-s="cruise">cruise</button><button data-s="near">near a Boundary</button><button data-s="wrong">Beam set wrong</button><button data-s="off45">Target 45° off</button><button data-s="glide">gliding</button></div>
+  <div class="r"><b>Drive</b><button id="dAP">autopilot</button><button id="dGlide">glide</button><button id="dClear">clear echoes</button></div>
+  <div class="r"><b>zoom</b><button data-z="0">100 m</button><button data-z="1">250 m</button><button data-z="2">500 m</button><button data-z="3">2 km</button><button data-z="4">10 km</button></div>
+  <div class="r"><b>view</b><button id="dFramed">framed</button><button id="dArm">from the Arm</button></div>
+  <div class="r"><b>time</b><button data-t="0">pause</button><button data-t="1">×1</button><button data-t="10">×10</button><button data-t="40">×40</button></div>
+  <pre id="dState"></pre>
+ </div>
+</details>
+
+<script>
+"use strict";
+// ---------------- constants (made up, shaped like the simulation) ----------------
+const SPAN = [100, 250, 500, 2000, 10000], VE = [1, 1, 2, 5, 10];
+const WIDTHS = { WIDE: { half: 55, reach: 700 }, MIDDLE: { half: 35, reach: 1200 }, NARROW: { half: 15, reach: 2000 } };
+const WORDER = ["WIDE", "MIDDLE", "NARROW"];
+const DENS = ["#413b1b", "#69491b", "#8b5536", "#a9645f", "#bb7892", "#bf93c4", "#bcb2e7", "#c2d2fb"];
+const C = { bg: "#06080a", glass: "#081014", grid: "#16242b", gridS: "#22363f", ink: "#cfd8dd", dim: "#6f7f88", faint: "#3a4a53",
+  white: "#f3f6f7", cyan: "#3fe0ff", amber: "#ffb02e", green: "#3ad16c", red: "#ff4a3d", glide: "#b48cff", listen: "#e6eeff" };
+const DEG = Math.PI / 180, TAU = Math.PI * 2, GOLDEN = 137.50776 * DEG;
+const PULSE_EVERY = 15, LISTEN_M = 150, CRUISE = 1.6, GLIDE_SPEED = 40;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrap360 = h => ((h % 360) + 360) % 360;
+const sdeg = d => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(Math.round(d)) + "°";
+const mmss = s => !isFinite(s) ? "—" : Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const metres = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 0 : 1) + " km" : Math.round(m) + " m";
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+const dir3 = (h, p) => ({ x: Math.sin(h * DEG) * Math.cos(p * DEG), y: Math.cos(h * DEG) * Math.cos(p * DEG), z: Math.sin(p * DEG) });
+const add = (a, b, k = 1) => ({ x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k });
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const norm = a => { const l = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const angleOf = d => ({ h: wrap360(Math.atan2(d.x, d.y) / DEG), p: Math.asin(clamp(d.z, -1, 1)) / DEG });
+
+// ---------------- the rock: Boundaries as wavy surfaces, layers by density ----------------
+const BND = [
+  { base: 470, w: [[9, .021, .013], [4, -.05, .031], [2, .09, -.07]] },
+  { base: 575, w: [[14, .011, -.017], [5, .04, .044], [2, -.08, .1]] },
+  { base: 720, w: [[22, .006, .009], [8, -.025, .02], [3, .07, .05]] },
+  { base: 905, w: [[30, -.004, .007], [10, .018, -.022], [4, .05, .06]] },
+  { base: 1240, w: [[45, .003, -.002], [12, -.012, .015], [5, .03, -.04]] },
+];
+const LAYER_DENS = [2, 4, 3, 6, 5, 7];   // above BND[0], between, ..., below the last
+const depthAt = (i, x, y) => BND[i].base + BND[i].w.reduce((s, [a, kx, ky]) => s + a * Math.sin(kx * x + ky * y + i), 0);
+const layerAt = p => BND.reduce((n, b, i) => n + (-p.z > depthAt(i, p.x, p.y) ? 1 : 0), 0);
+const ORDERS_DEPTH = 900;
+
+// ---------------- the state ----------------
+const S = {
+  head: { x: 0, y: 0, z: -420 }, nose: { h: 40, p: -20 }, course: { h: 40, p: -20 }, pending: null,
+  autopilot: true, quiet: false, glide: { on: false, len: 300, left: 0 },
+  beam: { w: "MIDDLE", az: 0, el: 0, auto: true, ground: 0, heat: .12 },
+  pts: [], sweep: null, flash: null,
+  zoom: 2, arc: true, view3d: false, orbit: null,
+  targets: [{ n: 1, p: { x: 900, y: 1500, z: -820 }, r: 30 }, { n: 2, p: { x: -300, y: 1100, z: -640 }, r: 25 }, { n: 3, p: { x: 5200, y: 2600, z: -1500 }, r: 40 }],
+  tsel: 0, track: [], t: 0, rate: 1,
+};
+const speed = () => S.glide.on ? GLIDE_SPEED : S.quiet ? 0 : CRUISE;
+const cutting = () => !S.glide.on && !S.quiet && speed() > 0;
+const noseDir = () => dir3(S.nose.h, S.nose.p);
+const beamAngles = () => ({ h: wrap360(S.nose.h + S.beam.az), p: clamp(S.nose.p + S.beam.el, -90, 90) });
+const beamDir = () => { const a = beamAngles(); return dir3(a.h, a.p); };
+
+// first Boundary the projected path crosses
+function nextCrossing(from = S.head, d = noseDir(), max = 2500){
+  const f = (i, s) => (from.z + d.z * s) + depthAt(i, from.x + d.x * s, from.y + d.y * s);
+  const s0 = BND.map((_, i) => Math.sign(f(i, 0)));
+  for (let s = 1; s <= max; s += 1){
+    for (let i = 0; i < BND.length; i++){
+      if (Math.sign(f(i, s)) !== s0[i]){
+        const a = f(i, s - 1), b = f(i, s), ss = s - 1 + a / (a - b);
+        return { s: ss, i, p: add(from, d, ss) };
+      }
+    }
+  }
+  return null;
+}
+
+// a ray through the rock: the first Boundary (or Target) it meets within reach
+function castRay(from, d, reach){
+  let prev = BND.map((_, i) => Math.sign(from.z + depthAt(i, from.x, from.y)));
+  for (let s = 3; s <= reach; s += 3){
+    const p = add(from, d, s);
+    for (const t of S.targets) if (dist(p, t.p) < t.r) return { p, i: -1, t: t.n };
+    for (let i = 0; i < BND.length; i++){
+      const sg = Math.sign(p.z + depthAt(i, p.x, p.y));
+      if (sg !== prev[i]) return { p, i, s };
+    }
+  }
+  return null;
+}
+function basisAbout(a){ const up = Math.abs(a.z) > .9 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 0, z: 1 }; const u = norm(cross(a, up)); return [u, cross(u, a)]; }
+function rayInCone(a, half){
+  const [u, v] = basisAbout(a), c = 1 - Math.random() * (1 - Math.cos(half * DEG)), s = Math.sqrt(1 - c * c), ph = Math.random() * TAU;
+  return norm({ x: a.x * c + (u.x * Math.cos(ph) + v.x * Math.sin(ph)) * s, y: a.y * c + (u.y * Math.cos(ph) + v.y * Math.sin(ph)) * s, z: a.z * c + (u.z * Math.cos(ph) + v.z * Math.sin(ph)) * s });
+}
+function echo(hit, born){
+  const jit = S.quiet ? .6 : cutting() ? 4 : 1.6, j = () => (Math.random() - .5) * 2 * jit;
+  S.pts.push({ x: hit.p.x + j(), y: hit.p.y + j(), z: hit.p.z + j(), i: hit.i, t: hit.t || 0, born });
+}
+function pulse(auto){
+  if (S.glide.on || S.beam.heat >= 1) return;
+  const w = WIDTHS[S.beam.w], a = beamDir(), heard = S.quiet ? 1 : .55;
+  for (let k = 0; k < 300; k++){
+    const h = castRay(S.head, rayInCone(a, w.half), w.reach);
+    if (h && Math.random() < heard) echo(h, S.t);
+  }
+  S.beam.heat = Math.min(1, S.beam.heat + .08); S.beam.ground = 0;
+  S.flash = { t: S.t, auto };
+  if (S.pts.length > 9000) S.pts.splice(0, S.pts.length - 9000);
+}
+function startSweep(){
+  if (S.glide.on || S.sweep || S.beam.heat >= .9) return;
+  S.sweep = { i: 0, n: 180, t0: S.t, edge: WIDTHS[S.beam.w].half };
+}
+function sweepStep(){
+  const sw = S.sweep, a = noseDir(), [u, v] = basisAbout(a), c0 = Math.cos(sw.edge * DEG);
+  const per = Math.max(1, Math.round(sw.n / 8 / 30));   // ~8 s at 30 frames a second
+  for (let k = 0; k < per && sw.i < sw.n; k++, sw.i++){
+    const c = c0 - c0 * (sw.i + .5) / sw.n, s = Math.sqrt(1 - c * c), ph = sw.i * GOLDEN;   // equal area: cos uniform, golden-angle turns
+    const d = norm({ x: a.x * c + (u.x * Math.cos(ph) + v.x * Math.sin(ph)) * s, y: a.y * c + (u.y * Math.cos(ph) + v.y * Math.sin(ph)) * s, z: a.z * c + (u.z * Math.cos(ph) + v.z * Math.sin(ph)) * s });
+    sw.ray = d;
+    for (let r = 0; r < 3; r++){ const h = castRay(S.head, rayInCone(d, 2), 1500); if (h && Math.random() < (S.quiet ? 1 : .6)) echo(h, S.t); }
+    S.beam.heat = Math.min(1, S.beam.heat + .004);
+  }
+  if (sw.i >= sw.n) S.sweep = null;
+}
+
+// ---------------- the Course ----------------
+const shownCourse = () => S.pending || S.course;
+function setCourse(h, p){
+  const c = { h: wrap360(Math.round(h)), p: clamp(Math.round(p), -90, 90) };
+  if (S.autopilot){ S.pending = (c.h === S.course.h && c.p === S.course.p) ? null : c; }
+  else { S.course = c; S.pending = null; }
+}
+function exec(){ if (S.pending){ S.course = S.pending; S.pending = null; } }
+function courseToTarget(){ const t = S.targets[S.tsel]; const a = angleOf(norm(add(t.p, S.head, -1))); setCourse(a.h, a.p); }
+
+// ---------------- time ----------------
+function step(dt){
+  S.t += dt;
+  // the Drive steers the nose toward the live Course
+  const turn = (S.glide.on ? 0.4 : 1.2) * dt;
+  let dh = ((S.course.h - S.nose.h + 540) % 360) - 180;
+  S.nose.h = wrap360(S.nose.h + clamp(dh, -turn, turn));
+  S.nose.p += clamp(S.course.p - S.nose.p, -turn, turn);
+  const v = speed(), ds = v * dt;
+  if (ds > 0){
+    S.head = add(S.head, noseDir(), ds);
+    const last = S.track[S.track.length - 1];
+    if (!last || dist(last, S.head) > 2) S.track.push({ ...S.head });
+  }
+  if (S.glide.on){ S.glide.left -= ds; if (S.glide.left <= 0) S.glide.on = false; }
+  else if (S.beam.auto && ds > 0){ S.beam.ground += ds; if (S.beam.ground >= PULSE_EVERY) pulse(true); }
+  if (S.sweep) sweepStep();
+  S.beam.heat = Math.max(0, S.beam.heat - .006 * dt);
+  if (!S.orbit?.held && S.view3d && S.orbit){ S.orbit.yaw *= .9; S.orbit.pitch *= .9; }
+}
+
+// ---------------- canvases ----------------
+const DPR = 2;
+function mk(id, w, h){ const c = document.getElementById(id); c.width = w * DPR; c.height = h * DPR; c.style.width = w + "px"; c.style.height = h + "px"; const x = c.getContext("2d"); x.scale(DPR, DPR); return { c, x, w, h }; }
+const PL = mk("cvPlan", 758, 758), SE = mk("cvSec", 658, 428), HD = mk("cvHdg", 170, 170), PT = mk("cvPit", 170, 170);
+function line(x, pts, col, lw = 1, dash){ if (pts.length < 2) return; x.strokeStyle = col; x.lineWidth = lw; x.setLineDash(dash || []); x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (const p of pts) x.lineTo(p[0], p[1]); x.stroke(); x.setLineDash([]); }
+function text(x, s, px, py, col = C.dim, size = 11, align = "left", base = "alphabetic"){ x.font = `${size}px ui-monospace,Menlo,Consolas,monospace`; x.fillStyle = col; x.textAlign = align; x.textBaseline = base; x.fillText(s, px, py); }
+function hull(ps){ ps = ps.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = []; for (const p of ps){ while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); } for (const p of ps.slice().reverse()){ while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); } return lo.slice(0, -1).concat(up.slice(0, -1)); }
+function inPoly(pt, poly){ let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++){ const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; }
+function coneRim(a, half, reach, n = 40){ const [u, v] = basisAbout(a), c = Math.cos(half * DEG), s = Math.sin(half * DEG), out = []; for (let k = 0; k < n; k++){ const ph = k / n * TAU; out.push(add(S.head, { x: a.x * c + (u.x * Math.cos(ph) + v.x * Math.sin(ph)) * s, y: a.y * c + (u.y * Math.cos(ph) + v.y * Math.sin(ph)) * s, z: a.z * c + (u.z * Math.cos(ph) + v.z * Math.sin(ph)) * s }, reach)); } return out; }
+
+// ---- the plan: north up; the vessel set back opposite its nose (ARC) or centred (ROSE) ----
+function planT(){
+  const { w, h } = PL, span = SPAN[S.zoom], k = w / span;
+  const hd = { x: Math.sin(S.nose.h * DEG), y: -Math.cos(S.nose.h * DEG) };
+  const v = S.arc ? [w / 2 - hd.x * .36 * w, h / 2 - hd.y * .36 * h] : [w / 2, h / 2];
+  return { k, v, P: p => [v[0] + (p.x - S.head.x) * k, v[1] - (p.y - S.head.y) * k] };
+}
+// ---- the section: sliced along the live Course's heading, exaggerated vertically ----
+function secT(){
+  const { w, h } = SE, span = SPAN[S.zoom], k = w / span, ve = VE[S.zoom];
+  const hd = { x: Math.sin(S.course.h * DEG), y: Math.cos(S.course.h * DEG) };
+  const nd = noseDir(), na = nd.x * hd.x + nd.y * hd.y, nz = nd.z * ve, l = Math.hypot(na, nz) || 1;
+  const v = S.arc ? [w / 2 - na / l * .36 * w, h / 2 + nz / l * .36 * h] : [w / 2, h / 2];
+  const along = p => (p.x - S.head.x) * hd.x + (p.y - S.head.y) * hd.y;
+  const off = p => (p.x - S.head.x) * hd.y - (p.y - S.head.y) * hd.x;
+  return { k, ve, v, hd, along, off, P: p => [v[0] + along(p) * k, v[1] - (p.z - S.head.z) * k * ve] };
+}
+function niceStep(span){ const raw = span / 6, m = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(f => f * m).find(s => s >= raw); }
+
+function drawPlan(){
+  const { x, w, h } = PL, T = planT(), span = SPAN[S.zoom];
+  x.fillStyle = C.glass; x.fillRect(0, 0, w, h);
+  // grid fixed to the ground, north up
+  const g = niceStep(span); x.strokeStyle = C.grid; x.lineWidth = 1; x.beginPath();
+  for (let gx = Math.floor((S.head.x - span) / g) * g; gx < S.head.x + span; gx += g){ const sx = T.P({ x: gx, y: 0 })[0]; x.moveTo(sx, 0); x.lineTo(sx, h); }
+  for (let gy = Math.floor((S.head.y - span) / g) * g; gy < S.head.y + span; gy += g){ const sy = T.P({ x: 0, y: gy })[1]; x.moveTo(0, sy); x.lineTo(w, sy); }
+  x.stroke();
+  if (S.view3d){ draw3d(); return; }
+  // remembered track
+  line(x, S.track.slice(-4000).map(T.P), rgba(C.dim, .5), 1);
+  // echoes, coloured by the rock beyond
+  const nc = nextCrossing(); drawEchoes(x, T.P, p => p.i < 0 || (nc && p.i === nc.i) ? 1 : .35);
+  // Listening
+  drawListenPlan(x, T);
+  // the Beam's cone
+  drawConePlan(x, T);
+  // compass and range rings round the vessel
+  const R = .4 * w, [vx, vy] = T.v;
+  x.strokeStyle = rgba(C.ink, .22); x.setLineDash([2, 5]); x.beginPath(); x.arc(vx, vy, R / 2, 0, TAU); x.stroke(); x.setLineDash([]);
+  x.strokeStyle = rgba(C.ink, .3); x.beginPath(); x.arc(vx, vy, R, 0, TAU); x.stroke();
+  for (let d = 0; d < 360; d += 5){
+    const a = d * DEG, l = d % 30 ? 6 : 12, sx = Math.sin(a), sy = -Math.cos(a);
+    line(x, [[vx + sx * R, vy + sy * R], [vx + sx * (R - l), vy + sy * (R - l)]], rgba(C.ink, d % 30 ? .3 : .6), 1);
+    if (d % 30 === 0){ const lb = { 0: "N", 90: "E", 180: "S", 270: "W" }[d] || String(d / 10); text(x, lb, vx + sx * (R - 24), vy + sy * (R - 24) + 4, d % 90 ? C.dim : C.ink, 11, "center"); }
+  }
+  text(x, metres(span * .2), vx + R / 2 * .72 + 4, vy + R / 2 * .72 + 12, C.dim, 10);
+  text(x, metres(span * .4), vx + R * .72 + 4, vy + R * .72 + 12, C.dim, 10);
+  // heading bug: the Course (pending amber)
+  const bug = (hh, col) => { const a = hh * DEG, sx = Math.sin(a), sy = -Math.cos(a), px = sx * R, py = sy * R; x.fillStyle = col; x.beginPath(); x.moveTo(vx + px, vy + py); x.lineTo(vx + px - sy * 7 + sx * 10, vy + py + sx * 7 + sy * 10); x.lineTo(vx + px + sy * 7 + sx * 10, vy + py - sx * 7 + sy * 10); x.fill(); };
+  bug(S.course.h, C.cyan); if (S.pending) bug(S.pending.h, C.amber);
+  // Course, pending, Glide plot, projected path, next pulse tick
+  const far = span * 1.5;
+  line(x, [T.P(S.head), T.P(add(S.head, dir3(S.course.h, S.course.p), far))], C.cyan, 1.5);
+  if (S.pending) line(x, [T.P(S.head), T.P(add(S.head, dir3(S.pending.h, S.pending.p), far))], C.amber, 1.5, [8, 6]);
+  drawGlide(x, T.P);
+  line(x, [T.P(S.head), T.P(add(S.head, noseDir(), far))], rgba(C.white, .8), 1.2, [4, 5]);
+  drawPulseTick(x, T.P);
+  drawSweepRay(x, T.P);
+  drawTargets(x, T.P, () => 1);
+  // the vessel
+  const a = S.nose.h * DEG, sx = Math.sin(a), sy = -Math.cos(a);
+  x.fillStyle = C.white; x.beginPath(); x.moveTo(vx + sx * 11, vy + sy * 11); x.lineTo(vx - sx * 6 - sy * 6, vy - sy * 6 + sx * 6); x.lineTo(vx - sx * 6 + sy * 6, vy - sy * 6 - sx * 6); x.fill();
+  // density key
+  DENS.forEach((c, i) => { x.fillStyle = c; x.fillRect(w - 14 - (DENS.length - i) * 14, 12, 12, 8); });
+  text(x, "DENSITY", w - 14 - DENS.length * 14, 34, C.dim, 10);
+  text(x, S.arc ? "ARC" : "ROSE", 12, 22, C.dim, 11);
+}
+
+function drawEchoes(x, P, alphaOf){
+  for (const p of S.pts){
+    const al = alphaOf(p); if (al <= 0) continue;
+    const age = S.t - p.born, fresh = age < 1.2;
+    const col = p.i < 0 ? C.cyan : DENS[LAYER_DENS[p.i + 1]];
+    const [sx, sy] = P(p); if (sx < -4 || sy < -4 || sx > 2000 || sy > 2000) continue;
+    x.fillStyle = fresh ? rgba(C.white, al) : col; x.globalAlpha = fresh ? 1 : al * (age < 60 ? 1 : .6);
+    const s = p.i < 0 ? 3 : 2; x.fillRect(sx - s / 2, sy - s / 2, s, s);
+  }
+  x.globalAlpha = 1;
+}
+function drawTargets(x, P, alphaOf){
+  S.targets.forEach((t, i) => {
+    const [sx, sy] = P(t.p), al = alphaOf(t.p), sel = i === S.tsel, s = sel ? 9 : 7;
+    x.globalAlpha = al; x.strokeStyle = sel ? C.cyan : C.ink; x.lineWidth = sel ? 2 : 1.2;
+    x.beginPath(); x.moveTo(sx, sy - s); x.lineTo(sx + s, sy); x.lineTo(sx, sy + s); x.lineTo(sx - s, sy); x.closePath(); x.stroke();
+    text(x, String(t.n), sx + s + 4, sy + 4, sel ? C.cyan : C.ink, 12);
+    x.globalAlpha = 1;
+  });
+}
+function drawGlide(x, P){
+  const L = S.glide.on ? S.glide.left : S.glide.len, c = S.course;
+  line(x, [P(S.head), P(add(S.head, dir3(c.h, c.p), L))], rgba(C.glide, S.glide.on ? .95 : .45), S.glide.on ? 4 : 2.5);
+  const e = P(add(S.head, dir3(c.h, c.p), L)); x.fillStyle = C.glide; x.beginPath(); x.arc(e[0], e[1], 3.5, 0, TAU); x.fill();
+}
+function drawPulseTick(x, P){
+  if (!S.beam.auto || S.glide.on) return;
+  const d = noseDir(), at = add(S.head, d, PULSE_EVERY - S.beam.ground), a = P(at), b = P(add(at, d, 1));
+  const ux = b[0] - a[0], uy = b[1] - a[1], l = Math.hypot(ux, uy) || 1;
+  line(x, [[a[0] - uy / l * 8, a[1] + ux / l * 8], [a[0] + uy / l * 8, a[1] - ux / l * 8]], C.white, 2);
+}
+function drawSweepRay(x, P){
+  if (!S.sweep?.ray) return;
+  line(x, [P(S.head), P(add(S.head, S.sweep.ray, 1500))], rgba(C.cyan, .7), 1);
+}
+function coneHandles(T){
+  const a = beamDir(), w = WIDTHS[S.beam.w], span = SPAN[S.zoom], r = Math.min(w.reach, span * .32);
+  const tip = T.P(add(S.head, a, r));
+  const [u] = basisAbout(a), c = Math.cos(w.half * DEG), s = Math.sin(w.half * DEG);
+  const edge = T.P(add(S.head, norm({ x: a.x * c + u.x * s, y: a.y * c + u.y * s, z: a.z * c + u.z * s }), r * .8));
+  return { tip, edge };
+}
+function coneHull(T){ const w = WIDTHS[S.beam.w]; return hull([T.P(S.head), ...coneRim(beamDir(), w.half, w.reach).map(T.P)]); }
+function drawConeShape(x, poly, rimPts, flash){
+  x.fillStyle = rgba(C.ink, flash ? .16 : .06); x.strokeStyle = rgba(C.ink, .55); x.lineWidth = 1;
+  x.beginPath(); poly.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill(); x.stroke();
+  line(x, rimPts.concat([rimPts[0]]), rgba(C.ink, .35), 1, [2, 3]);
+}
+function flashing(){ return S.flash && S.t - S.flash.t < .35 && !S.flash.auto; }
+function drawConePlan(x, T){
+  const w = WIDTHS[S.beam.w];
+  drawConeShape(x, coneHull(T), coneRim(beamDir(), w.half, w.reach).map(T.P), flashing());
+  const hd = coneHandles(T);
+  line(x, [T.P(S.head), hd.tip], rgba(C.ink, .7), 1);
+  x.fillStyle = C.ink; x.beginPath(); x.arc(hd.tip[0], hd.tip[1], 6, 0, TAU); x.fill();
+  x.strokeStyle = C.ink; x.lineWidth = 1.5; x.beginPath(); x.arc(hd.edge[0], hd.edge[1], 5, 0, TAU); x.stroke();
+  text(x, S.beam.w, hd.tip[0] + 10, hd.tip[1] - 8, C.ink, 11);
+}
+
+// ---- Listening: the Head's own noise heard back off the next Boundary ----
+function listening(){
+  if (!cutting()) return null;
+  const cr = nextCrossing(); if (!cr) return null;
+  const range = LISTEN_M * (.75 + .25 * LAYER_DENS[layerAt(S.head)] / 7);
+  if (cr.s > range) return null;
+  const spread = 3 + 17 * clamp((cr.s - 30) / (range - 30), 0, 1);
+  const err = Math.sin(S.t * .7) * spread * .55;      // where it hears it, the truth always inside
+  const shape = 1 - clamp((cr.s - 30) / (range - 30), 0, 1) * .85;   // the shape firms as it nears
+  return { cr, spread, err, shape, fade: clamp((range - cr.s) / 20, 0, 1) };
+}
+function listenSurface(L, x0, y0){   // depth of the heard surface: the true one, flattened far off
+  const i = L.cr.i, mid = depthAt(i, L.cr.p.x, L.cr.p.y);
+  return mid + (depthAt(i, x0, y0) - mid) * L.shape - L.err * (-noseDir().z || .3);
+}
+function drawListenPlan(x, T){
+  const L = listening(); if (!L) return;
+  const c = L.cr.p, d = noseDir(), hz = Math.hypot(d.x, d.y) || .001;
+  const sp = Math.max(L.spread / Math.max(Math.abs(d.z), .25), 2), n = norm({ x: d.y, y: -d.x, z: 0 }), u = norm({ x: d.x, y: d.y, z: 0 });
+  const half = 30 + L.cr.s * .3;
+  x.save();
+  for (let k = -3; k <= 3; k++){
+    const o = k / 3 * sp, al = .16 * (1 - Math.abs(k) / 3.6) * L.fade;
+    const a = T.P(add(add(c, u, o + L.err), n, -half)), b = T.P(add(add(c, u, o + L.err), n, half));
+    const gr = x.createLinearGradient(a[0], a[1], b[0], b[1]); gr.addColorStop(0, rgba(C.listen, 0)); gr.addColorStop(.5, rgba(C.listen, al)); gr.addColorStop(1, rgba(C.listen, 0));
+    x.strokeStyle = gr; x.lineWidth = Math.max(2, sp * T.k / 3); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+  }
+  // ripples drifting through the band
+  for (let r = 0; r < 3; r++){
+    const ph = ((S.t * .5 + r / 3) % 1) * 2 - 1, o = ph * sp + L.err;
+    const a = T.P(add(add(c, u, o), n, -half * .7)), b = T.P(add(add(c, u, o), n, half * .7));
+    line(x, [a, b], rgba(C.listen, .25 * (1 - Math.abs(ph)) * L.fade), 1);
+  }
+  x.restore();
+}
+function drawListenSec(x, T){
+  const L = listening(); if (!L) return;
+  const c = L.cr.p, half = 30 + L.cr.s * .3, top = [], bot = [], mid = [];
+  for (let s = -half; s <= half; s += 2){
+    const px = c.x + T.hd.x * s, py = c.y + T.hd.y * s, z = -listenSurface(L, px, py);
+    top.push(T.P({ x: px, y: py, z: z + L.spread })); bot.push(T.P({ x: px, y: py, z: z - L.spread })); mid.push(T.P({ x: px, y: py, z }));
+  }
+  const xa = mid[0][0], xb = mid[mid.length - 1][0];
+  const gx = x.createLinearGradient(xa, 0, xb, 0); gx.addColorStop(0, rgba(C.listen, 0)); gx.addColorStop(.25, rgba(C.listen, .14 * L.fade)); gx.addColorStop(.75, rgba(C.listen, .14 * L.fade)); gx.addColorStop(1, rgba(C.listen, 0));
+  x.fillStyle = gx; x.beginPath(); top.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); bot.reverse().forEach(p => x.lineTo(p[0], p[1])); x.closePath(); x.fill();
+  for (let r = 0; r < 4; r++){
+    const ph = ((S.t * .5 + r / 4) % 1) * 2 - 1;
+    line(x, mid.map(p => [p[0], p[1] - ph * L.spread * T.k * T.ve]), rgba(C.listen, .3 * (1 - Math.abs(ph)) * L.fade), 1);
+  }
+}
+
+function drawSection(){
+  const { x, w, h } = SE, T = secT(), span = SPAN[S.zoom], ve = T.ve;
+  x.fillStyle = C.glass; x.fillRect(0, 0, w, h);
+  // grid: depth lines labelled, distance lines
+  const g = niceStep(span), gz = niceStep(span / ve * h / w);
+  x.strokeStyle = C.grid; x.lineWidth = 1; x.beginPath();
+  for (let s = -span; s <= span * 2; s += g){ const sx = T.v[0] + s * T.k; x.moveTo(sx, 0); x.lineTo(sx, h); }
+  const zTop = S.head.z + T.v[1] / (T.k * ve), zBot = S.head.z - (h - T.v[1]) / (T.k * ve);
+  for (let z = Math.floor(zTop / gz) * gz; z >= zBot - gz; z -= gz){ const sy = T.v[1] - (z - S.head.z) * T.k * ve; x.moveTo(0, sy); x.lineTo(w, sy); }
+  x.stroke();
+  for (let z = Math.floor(zTop / gz) * gz; z >= zBot; z -= gz){ const sy = T.v[1] - (z - S.head.z) * T.k * ve; if (sy > 14 && sy < h - 20 && z < 0) text(x, String(-z), 6, sy - 3, C.faint, 10); }
+  // the surface
+  if (zTop > 0){ const sy = T.v[1] + S.head.z * T.k * ve; line(x, [[0, sy], [w, sy]], rgba(C.amber, .7), 1); text(x, "SURFACE", w - 8, sy - 4, C.amber, 10, "right"); }
+  else text(x, "SURFACE " + Math.round(-S.head.z) + " m ↑", w - 8, 16, C.amber, 11, "right");
+  // Orders' depth
+  { const sy = T.v[1] - (-ORDERS_DEPTH - S.head.z) * T.k * ve;
+    if (sy > 0 && sy < h){ line(x, [[0, sy], [w, sy]], rgba(C.cyan, .6), 1, [6, 5]); text(x, "ORDERS' DEPTH " + ORDERS_DEPTH + " m", w - 8, sy - 4, C.cyan, 10, "right"); }
+    else text(x, "ORDERS' DEPTH " + ORDERS_DEPTH + " m " + (sy >= h ? "↓" : "↑"), w - 8, sy >= h ? h - 26 : 30, C.cyan, 10, "right"); }
+  // inferred Boundaries from the echoes in the slice: rock coloured by density
+  const slice = Math.max(span * .06, 6), bin = span / 45, bins = {};
+  for (const p of S.pts){ if (p.i < 0 || Math.abs(T.off(p)) > slice) continue; const key = p.i + ":" + Math.floor(T.along(p) / bin); (bins[key] ||= { n: 0, z: 0 }); bins[key].n++; bins[key].z += p.z; }
+  for (let i = 0; i < BND.length; i++){
+    const runs = []; let run = [];
+    for (let b = Math.floor((-T.v[0] / T.k) / bin) - 1; b <= Math.ceil(((w - T.v[0]) / T.k) / bin) + 1; b++){
+      const e = bins[i + ":" + b];
+      if (e){ run.push([T.v[0] + (b + .5) * bin * T.k, T.v[1] - (e.z / e.n - S.head.z) * T.k * ve]); } else if (run.length){ runs.push(run); run = []; }
+    }
+    if (run.length) runs.push(run);
+    for (const r0 of runs){
+      if (r0.length < 3) continue;
+      const r = r0.map((p, j) => [p[0], (r0[Math.max(0, j - 1)][1] + p[1] * 2 + r0[Math.min(r0.length - 1, j + 1)][1]) / 4]);
+      const col = DENS[LAYER_DENS[i + 1]];
+      if (r.length > 1){
+        const gr = x.createLinearGradient(0, Math.min(...r.map(p => p[1])), 0, Math.min(...r.map(p => p[1])) + 60);
+        gr.addColorStop(0, rgba(col, .35)); gr.addColorStop(1, rgba(col, 0));
+        x.fillStyle = gr; x.beginPath(); x.moveTo(r[0][0], r[0][1]); r.forEach(p => x.lineTo(p[0], p[1])); x.lineTo(r[r.length - 1][0], r[r.length - 1][1] + 60); x.lineTo(r[0][0], r[0][1] + 60); x.closePath(); x.fill();
+      }
+      line(x, r, rgba(col, .9), 1.4);
+    }
+  }
+  // echoes near the slice, faint with distance off it
+  drawEchoes(x, T.P, p => { const o = Math.abs(T.off(p)); return o > slice * 2 ? 0 : 1 - o / (slice * 2.2); });
+  drawListenSec(x, T);
+  // the Beam's cone, swung in the section
+  const wd = WIDTHS[S.beam.w], rim = coneRim(beamDir(), wd.half, wd.reach).map(T.P);
+  drawConeShape(x, hull([T.P(S.head), ...rim]), rim, flashing());
+  const ht = T.P(add(S.head, beamDir(), Math.min(wd.reach, span * .3)));
+  line(x, [T.P(S.head), ht], rgba(C.ink, .7), 1);
+  x.fillStyle = C.ink; x.beginPath(); x.arc(ht[0], ht[1], 6, 0, TAU); x.fill();
+  // Course, pending, Glide, path, tick
+  const far = span * 1.5;
+  line(x, [T.P(S.head), T.P(add(S.head, dir3(S.course.h, S.course.p), far))], C.cyan, 1.5);
+  if (S.pending) line(x, [T.P(S.head), T.P(add(S.head, dir3(S.pending.h, S.pending.p), far))], C.amber, 1.5, [8, 6]);
+  drawGlide(x, T.P);
+  line(x, [T.P(S.head), T.P(add(S.head, noseDir(), far))], rgba(C.white, .8), 1.2, [4, 5]);
+  drawPulseTick(x, T.P);
+  drawSweepRay(x, T.P);
+  drawTargets(x, T.P, p => clamp(1 - Math.abs(T.off(p)) / (span * .8), .25, 1));
+  const [vx, vy] = T.v; x.fillStyle = C.white; x.beginPath(); x.arc(vx, vy, 4.5, 0, TAU); x.fill();
+  // the Course's true pitch on its line; V.E.
+  const lp = T.P(add(S.head, dir3(S.course.h, S.course.p), span * .22));
+  text(x, sdeg(S.course.p) + (ve > 1 ? " TRUE" : ""), lp[0] + 8, lp[1] - 8, C.cyan, 12);
+  if (ve > 1) text(x, "V.E. ×" + ve, w - 8, h - 10, C.amber, 11, "right");
+  text(x, "SECTION " + String(Math.round(S.course.h)).padStart(3, "0") + "°", 10, h - 10, C.dim, 10);
+}
+
+// ---- the 3D view (G): looking, not plotting; drag to orbit, springs back ----
+function draw3d(){
+  const { x, w, h } = PL, span = SPAN[S.zoom], k = w / span * .8, o = S.orbit || { yaw: 0, pitch: 0 };
+  const yaw = (S.nose.h + 60 + o.yaw) * DEG, pit = (28 + o.pitch) * DEG;
+  const cen = add(S.head, noseDir(), span * .3);
+  const P = p => { const dx = p.x - cen.x, dy = p.y - cen.y, dz = p.z - cen.z;
+    const rx = dx * Math.cos(yaw) - dy * Math.sin(yaw), ry = dx * Math.sin(yaw) + dy * Math.cos(yaw);
+    return [w / 2 + rx * k, h / 2 - (dz * Math.cos(pit) - ry * Math.sin(pit)) * k]; };
+  const cr = nextCrossing(), n = 14;
+  for (let i = 0; i < BND.length; i++){
+    if (Math.abs(-depthAt(i, cen.x, cen.y) - cen.z) > span) continue;
+    const col = rgba(DENS[LAYER_DENS[i + 1]], cr && cr.i === i ? .7 : .35);
+    for (let a = 0; a <= n; a++){
+      const r1 = [], r2 = [];
+      for (let b = 0; b <= n; b++){
+        const px = cen.x + (a / n - .5) * span, py = cen.y + (b / n - .5) * span; r1.push(P({ x: px, y: py, z: -depthAt(i, px, py) }));
+        const qx = cen.x + (b / n - .5) * span, qy = cen.y + (a / n - .5) * span; r2.push(P({ x: qx, y: qy, z: -depthAt(i, qx, qy) }));
+      }
+      line(x, r1, col, 1); line(x, r2, col, 1);
+    }
+  }
+  line(x, S.track.slice(-4000).map(P), rgba(C.dim, .7), 1);
+  drawEchoes(x, P, () => 1);
+  const wd = WIDTHS[S.beam.w], rim = coneRim(beamDir(), wd.half, Math.min(wd.reach, span * .5)).map(P);
+  rim.forEach((p, i) => { if (i % 8 === 0) line(x, [P(S.head), p], rgba(C.ink, .45), 1); });
+  line(x, rim.concat([rim[0]]), rgba(C.ink, .45), 1, [2, 3]);
+  line(x, [P(S.head), P(add(S.head, dir3(S.course.h, S.course.p), span))], C.cyan, 1.5);
+  if (S.pending) line(x, [P(S.head), P(add(S.head, dir3(S.pending.h, S.pending.p), span))], C.amber, 1.5, [8, 6]);
+  drawGlide(x, P);
+  drawTargets(x, P, () => 1);
+  const [vx, vy] = P(S.head); x.fillStyle = C.white; x.beginPath(); x.arc(vx, vy, 5, 0, TAU); x.fill();
+  text(x, "3D", 12, 22, C.dim, 11);
+}
+
+// ---- the dials ----
+function drawHeading(){
+  const { x, w, h } = HD, cx = w / 2, cy = h / 2, R = 70; x.clearRect(0, 0, w, h);
+  x.strokeStyle = C.faint; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, R, 0, TAU); x.stroke();
+  for (let d = 0; d < 360; d += 10){ const a = d * DEG, l = d % 30 ? 5 : 10; line(x, [[cx + Math.sin(a) * R, cy - Math.cos(a) * R], [cx + Math.sin(a) * (R - l), cy - Math.cos(a) * (R - l)]], d % 90 ? C.faint : C.dim, 1); }
+  ["N", "E", "S", "W"].forEach((l, i) => text(x, l, cx + Math.sin(i * 90 * DEG) * (R - 20), cy - Math.cos(i * 90 * DEG) * (R - 20) + 4, C.dim, 11, "center"));
+  const nd = S.nose.h * DEG; line(x, [[cx, cy], [cx + Math.sin(nd) * (R - 4), cy - Math.cos(nd) * (R - 4)]], rgba(C.white, .5), 1.5);
+  const c = shownCourse(), col = S.pending ? C.amber : C.cyan, a = c.h * DEG;
+  line(x, [[cx, cy], [cx + Math.sin(a) * (R - 2), cy - Math.cos(a) * (R - 2)]], col, 2.5);
+  x.fillStyle = C.glass; x.fillRect(cx - 32, cy - 13, 64, 24);
+  text(x, String(Math.round(c.h)).padStart(3, "0") + "°", cx, cy + 6, col, 17, "center");
+}
+function drawPitch(){
+  const { x, w, h } = PT, cx = w / 2 - 20, cy = h / 2, R = 68; x.clearRect(0, 0, w, h);
+  x.strokeStyle = C.faint; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, R, -Math.PI / 2, Math.PI / 2); x.stroke();
+  for (let d = -90; d <= 90; d += 15){ const a = -d * DEG, l = d % 45 ? 5 : 10; line(x, [[cx + Math.cos(a) * R, cy + Math.sin(a) * R], [cx + Math.cos(a) * (R - l), cy + Math.sin(a) * (R - l)]], d % 45 ? C.faint : C.dim, 1); }
+  text(x, "0", cx + R + 6, cy + 4, C.dim, 10); text(x, "+90", cx, cy - R - 6, C.dim, 10, "center"); text(x, "−90", cx, cy + R + 14, C.dim, 10, "center");
+  const na = -S.nose.p * DEG; line(x, [[cx, cy], [cx + Math.cos(na) * (R - 4), cy + Math.sin(na) * (R - 4)]], rgba(C.white, .5), 1.5);
+  const c = shownCourse(), col = S.pending ? C.amber : C.cyan, a = -c.p * DEG;
+  line(x, [[cx, cy], [cx + Math.cos(a) * (R - 2), cy + Math.sin(a) * (R - 2)]], col, 2.5);
+  x.fillStyle = col; x.beginPath(); x.arc(cx, cy, 3.5, 0, TAU); x.fill();
+  text(x, sdeg(c.p), cx - 12, cy + 6, col, 17, "right");
+}
+
+// ---------------- the docked controls ----------------
+const $ = id => document.getElementById(id);
+function refresh(){
+  const v = speed(), cr = nextCrossing(), L = listening();
+  $("lampAP").className = "lamp" + (S.autopilot ? " on" : "");
+  $("lampQS").className = "lamp" + (S.quiet ? " on" : "");
+  $("lampGL").className = "lamp" + (S.glide.on ? " gl" : "");
+  $("roSpeed").innerHTML = v.toFixed(1) + "<small>m/s</small>";
+  $("roDepth").innerHTML = Math.round(-S.head.z) + "<small>m</small>";
+  // the next Boundary: known once heard or echoed near where the path crosses it
+  const known = cr && (L || S.pts.some(p => p.i === cr.i && dist(p, cr.p) < 25));
+  if (known && !S.glide.on){
+    const tt = cr.s / v, el = $("roBnd");
+    el.innerHTML = Math.round(cr.s) + "<small>m</small> " + (v > 0 ? mmss(tt) : "—");
+    el.className = "v" + (v > 0 && tt < 5 ? " r" : v > 0 && tt < 30 ? " am" : "");
+  } else { $("roBnd").textContent = "—"; $("roBnd").className = "v d"; }
+  if (S.beam.auto && !S.glide.on && v > 0){ const m = PULSE_EVERY - S.beam.ground; $("roPulse").innerHTML = Math.ceil(m) + "<small>m</small> " + mmss(m / v); $("roPulse").className = "v"; }
+  else { $("roPulse").textContent = "—"; $("roPulse").className = "v d"; }
+  if (S.glide.on){ $("roGlide").textContent = mmss(S.glide.left / v); $("roGlide").className = "v gl"; } else { $("roGlide").textContent = "—"; $("roGlide").className = "v d"; }
+  document.querySelectorAll("[data-w]").forEach(b => b.classList.toggle("sel", b.dataset.w === S.beam.w));
+  const hot = S.beam.heat >= 1; $("bPulse").disabled = hot || S.glide.on; $("bPulse").classList.toggle("hot", hot);
+  $("bAuto").classList.toggle("on", S.beam.auto);
+  $("heat").firstChild.style.width = (S.beam.heat * 100) + "%"; $("heat").classList.toggle("hot", S.beam.heat > .8);
+  $("bSweep").disabled = S.glide.on || S.beam.heat >= .9; $("bSweep").classList.toggle("on", !!S.sweep);
+  $("bQuiet").classList.toggle("on", S.quiet);
+  $("bExec").className = S.pending ? "am" : ""; $("bExec").disabled = !S.pending;
+  $("glLen").innerHTML = S.glide.len + "<small> m</small>";
+  $("glReach").textContent = "420 m";
+  $("zoomLbl").textContent = metres(SPAN[S.zoom]);
+  $("bArc").firstChild.textContent = S.arc ? "ARC" : "ROSE"; $("b3d").classList.toggle("on", S.view3d);
+  const t = S.targets[S.tsel], tv = add(t.p, S.head, -1), tr = Math.hypot(tv.x, tv.y, tv.z);
+  $("tName").textContent = t.n; $("tRange").textContent = metres(tr);
+  $("tOff").textContent = Math.round(Math.acos(clamp(dot(norm(tv), noseDir()), -1, 1)) / DEG) + "°";
+  // debug
+  document.querySelectorAll("[data-z]").forEach(b => b.classList.toggle("on", +b.dataset.z === S.zoom));
+  document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", +b.dataset.t === S.rate));
+  $("dAP").classList.toggle("on", S.autopilot); $("dGlide").classList.toggle("on", S.glide.on);
+  $("dFramed").classList.toggle("on", framed); $("dArm").classList.toggle("on", !framed);
+  $("dState").textContent = `nose ${sdeg(S.nose.p)} / ${Math.round(S.nose.h)}°  course ${sdeg(S.course.p)} / ${S.course.h}°${S.pending ? `  pending ${sdeg(S.pending.p)} / ${S.pending.h}°` : ""}
+beam ${S.beam.w} aim ${sdeg(S.beam.az)} across, ${sdeg(S.beam.el)} up  heat ${(S.beam.heat * 100) | 0}%  echoes ${S.pts.length}
+next crossing ${cr ? Math.round(cr.s) + " m (Boundary " + (cr.i + 1) + ")" : "none"}  listening ${L ? "±" + L.spread.toFixed(1) + " m" : "off"}  layer ${layerAt(S.head)}`;
+}
+
+function dialStep(which, sign, coarse){
+  const c = shownCourse();
+  if (which === "h") setCourse(c.h + sign * (coarse ? 15 : 1), c.p);
+  else setCourse(c.h, c.p + sign * (coarse ? 5 : 1));
+}
+function wireDial(cv, which){
+  cv.addEventListener("wheel", e => { e.preventDefault(); dialStep(which, (e.deltaY < 0 || e.deltaX > 0) ? 1 : -1, e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)); }, { passive: false });
+  let drag = null;
+  cv.addEventListener("pointerdown", e => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, acc: 0 }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", e => { if (!drag) return; const d = (e.clientX - drag.x) - (e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; drag.acc += d; const per = e.shiftKey ? 10 : 5; while (Math.abs(drag.acc) >= per){ dialStep(which, Math.sign(drag.acc), e.shiftKey); drag.acc -= Math.sign(drag.acc) * per; } });
+  cv.addEventListener("pointerup", () => drag = null);
+}
+wireDial($("cvHdg"), "h"); wireDial($("cvPit"), "p");
+
+// direct manipulation on the scope: the cone's tip swings it, its edge widens it, a Target's mark selects it
+function local(cv, e, W){ return [e.offsetX * W / cv.clientWidth, e.offsetY * W / cv.clientWidth]; }
+function nearestWidth(deg){ return WORDER.reduce((b, k) => Math.abs(WIDTHS[k].half - deg) < Math.abs(WIDTHS[b].half - deg) ? k : b, "MIDDLE"); }
+let grab = null;
+$("cvPlan").addEventListener("pointerdown", e => {
+  if (e.button) return; const m = local(PL.c, e, PL.w), cv = PL.c; cv.setPointerCapture(e.pointerId);
+  if (S.view3d){ S.orbit = { yaw: S.orbit?.yaw || 0, pitch: S.orbit?.pitch || 0, held: true, x: e.clientX, y: e.clientY }; grab = "orbit"; return; }
+  const T = planT();
+  const ti = S.targets.findIndex(t => Math.hypot(...T.P(t.p).map((v, i) => v - m[i])) < 12);
+  if (ti >= 0){ S.tsel = ti; return; }
+  const hd = coneHandles(T);
+  if (Math.hypot(hd.edge[0] - m[0], hd.edge[1] - m[1]) < 10) grab = "planWidth";
+  else if (Math.hypot(hd.tip[0] - m[0], hd.tip[1] - m[1]) < 12 || inPoly(m, coneHull(T))) grab = "planAim";
+  movePlan(m);
+});
+function movePlan(m){
+  const T = planT(), bearing = wrap360(Math.atan2(m[0] - T.v[0], -(m[1] - T.v[1])) / DEG);
+  if (grab === "planAim") S.beam.az = clamp(((bearing - S.nose.h + 540) % 360) - 180, -90, 90);
+  if (grab === "planWidth"){ const ax = wrap360(S.nose.h + S.beam.az); S.beam.w = nearestWidth(Math.abs(((bearing - ax + 540) % 360) - 180) / .8); }
+}
+$("cvPlan").addEventListener("pointermove", e => {
+  const m = local(PL.c, e, PL.w);
+  if (grab === "orbit"){ S.orbit.yaw += (e.clientX - S.orbit.x) * .4; S.orbit.pitch = clamp(S.orbit.pitch + (e.clientY - S.orbit.y) * .3, -25, 60); S.orbit.x = e.clientX; S.orbit.y = e.clientY; return; }
+  if (grab) return movePlan(m);
+  if (S.view3d) { PL.c.style.cursor = "grab"; return; }
+  const T = planT(), hd = coneHandles(T);
+  PL.c.style.cursor = S.targets.some(t => Math.hypot(...T.P(t.p).map((v, i) => v - m[i])) < 12) ? "pointer" : Math.hypot(hd.edge[0] - m[0], hd.edge[1] - m[1]) < 10 ? "ew-resize" : (Math.hypot(hd.tip[0] - m[0], hd.tip[1] - m[1]) < 12 || inPoly(m, coneHull(T))) ? "grab" : "crosshair";
+});
+$("cvSec").addEventListener("pointerdown", e => {
+  if (e.button) return; const m = local(SE.c, e, SE.w), T = secT(); SE.c.setPointerCapture(e.pointerId);
+  const ti = S.targets.findIndex(t => Math.hypot(...T.P(t.p).map((v, i) => v - m[i])) < 12);
+  if (ti >= 0){ S.tsel = ti; return; }
+  const wd = WIDTHS[S.beam.w], rim = coneRim(beamDir(), wd.half, wd.reach).map(T.P), ht = T.P(add(S.head, beamDir(), Math.min(wd.reach, SPAN[S.zoom] * .3)));
+  if (Math.hypot(ht[0] - m[0], ht[1] - m[1]) < 12 || inPoly(m, hull([T.P(S.head), ...rim]))){ grab = "secAim"; moveSec(m); }
+});
+function moveSec(m){
+  const T = secT(), dx = (m[0] - T.v[0]) / T.k, dz = -(m[1] - T.v[1]) / (T.k * T.ve);
+  // which way along the slice the cone points: flip the elevation when it points back along the slice
+  const ad = beamDir(), back = (ad.x * T.hd.x + ad.y * T.hd.y) < -0.05;
+  const el = Math.atan2(dz, Math.abs(dx)) / DEG;
+  if ((dx < 0) !== back && Math.abs(dx) > 2) S.beam.el = clamp(Math.sign(dz || 1) * 90 - S.nose.p, -90, 90);
+  else S.beam.el = clamp(el - S.nose.p, -90, 90);
+}
+$("cvSec").addEventListener("pointermove", e => {
+  const m = local(SE.c, e, SE.w);
+  if (grab === "secAim") return moveSec(m);
+  const T = secT(), wd = WIDTHS[S.beam.w], rim = coneRim(beamDir(), wd.half, wd.reach).map(T.P);
+  SE.c.style.cursor = S.targets.some(t => Math.hypot(...T.P(t.p).map((v, i) => v - m[i])) < 12) ? "pointer" : inPoly(m, hull([T.P(S.head), ...rim])) ? "grab" : "crosshair";
+});
+addEventListener("pointerup", () => { grab = null; if (S.orbit) S.orbit.held = false; });
+// the wheel over the cone widens or narrows it
+for (const [cv, get] of [[PL, () => coneHull(planT())], [SE, () => { const T = secT(), wd = WIDTHS[S.beam.w]; return hull([T.P(S.head), ...coneRim(beamDir(), wd.half, wd.reach).map(T.P)]); }]]){
+  cv.c.addEventListener("wheel", e => { if (S.view3d && cv === PL) return; const m = local(cv.c, e, cv.w); if (!inPoly(m, get())) return; e.preventDefault(); const i = WORDER.indexOf(S.beam.w); S.beam.w = WORDER[clamp(i + (e.deltaY > 0 ? -1 : 1), 0, 2)]; }, { passive: false });
+}
+
+document.querySelectorAll("[data-w]").forEach(b => b.onclick = () => S.beam.w = b.dataset.w);
+$("bPulse").onclick = () => pulse(false);
+$("bAuto").onclick = () => S.beam.auto = !S.beam.auto;
+$("bSweep").onclick = startSweep;
+$("bQuiet").onclick = () => S.quiet = !S.quiet;
+$("bC2T").onclick = courseToTarget;
+$("bExec").onclick = exec;
+$("bGlMinus").onclick = () => S.glide.len = Math.max(50, S.glide.len - 50);
+$("bGlPlus").onclick = () => S.glide.len = Math.min(420, S.glide.len + 50);
+const zoom = d => S.zoom = clamp(S.zoom + d, 0, SPAN.length - 1);
+$("bZoomOut").onclick = () => zoom(1); $("bZoomIn").onclick = () => zoom(-1);
+$("bArc").onclick = () => S.arc = !S.arc;
+$("b3d").onclick = () => { S.view3d = !S.view3d; S.orbit = null; };
+$("bTPrev").onclick = () => S.tsel = (S.tsel + S.targets.length - 1) % S.targets.length;
+$("bTNext").onclick = () => S.tsel = (S.tsel + 1) % S.targets.length;
+addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("#debug") && e.key === " ") return;
+  const k = e.key.toLowerCase();
+  if (k === "c") zoom(e.shiftKey ? -1 : 1);
+  else if (k === "r") S.arc = !S.arc;
+  else if (k === "g"){ S.view3d = !S.view3d; S.orbit = null; }
+  else if (k === "p") pulse(false);
+  else if (k === "s") startSweep();
+  else if (k === "q") S.quiet = !S.quiet;
+  else if (k === "t") courseToTarget();
+  else if (k === "y") S.tsel = (S.tsel + 1) % S.targets.length;
+  else if (k === "backspace"){ e.preventDefault(); exec(); }
+  else if (k === "j" || k === "l") dialStep("h", k === "l" ? 1 : -1, e.shiftKey);
+  else if (k === "z" || k === "x") dialStep("p", k === "x" ? 1 : -1, e.shiftKey);
+  else return;
+});
+
+// ---------------- framing: framed (contain, ~5% margin) or seen unframed from the Arm ----------------
+let framed = true;
+function layout(){
+  const W = innerWidth, H = innerHeight, sc = $("screen"), st = $("stage");
+  st.className = framed ? "framed" : "arm";
+  if (framed){ const s = Math.min(W * .9 / 1600, H * .9 / 900); sc.style.transform = `translate(${(W - 1600 * s) / 2}px,${(H - 900 * s) / 2}px) scale(${s})`; }
+  else { const s = Math.min(W / 1600, H / 900) * .46; sc.style.transform = `translate(${W * .52}px,${H * .3}px) perspective(${2200}px) rotateY(-38deg) rotateX(7deg) scale(${s})`; }
+}
+addEventListener("resize", layout);
+$("screen").addEventListener("contextmenu", e => { e.preventDefault(); framed = !framed; layout(); });
+$("stage").addEventListener("contextmenu", e => { e.preventDefault(); if (!framed){ framed = true; layout(); } });
+$("dFramed").onclick = () => { framed = true; layout(); };
+$("dArm").onclick = () => { framed = false; layout(); };
+
+// ---------------- the debug panel's situations ----------------
+function seed(){
+  // the dive so far: the vessel came along its nose, pulsing every 15 m
+  S.pts = []; S.track = []; const d = noseDir(), end = { ...S.head };
+  S.head = add(end, d, -260);
+  for (let s = 0; s <= 260; s += 2){ S.track.push({ ...S.head }); if (s % 30 === 0){ pulse(true); S.pts.forEach(p => p.born = -100); } S.head = add(S.head, d, 2); }
+  S.head = end; S.beam.heat = .12; S.flash = null;
+}
+function situation(name){
+  Object.assign(S, { head: { x: 0, y: 0, z: -420 }, nose: { h: 40, p: -20 }, course: { h: 40, p: -20 }, pending: null, quiet: false, sweep: null });
+  S.glide.on = false; Object.assign(S.beam, { w: "MIDDLE", az: 0, el: 0, auto: true, ground: 4 });
+  S.targets[1].p = { x: -300, y: 1100, z: -640 }; S.tsel = 0;
+  if (name === "near"){ const cr = nextCrossing(); S.head = add(S.head, noseDir(), cr.s - 38); S.zoom = 1; }
+  seed();
+  if (name === "wrong"){ S.beam.w = "NARROW"; S.beam.az = 70; S.beam.el = 35; S.pts = S.pts.filter(p => p.i !== 0); const cr = nextCrossing(); S.head = add(S.head, noseDir(), cr.s - 90); S.pts = S.pts.filter(p => p.i !== 0); }
+  if (name === "off45"){ const d = dir3(S.nose.h + 45, S.nose.p - 10); S.targets[1].p = add(S.head, d, 420); S.tsel = 1; S.zoom = 3; }
+  if (name === "glide"){ S.glide.on = true; S.glide.left = S.glide.len * .7; }
+}
+document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => situation(b.dataset.s));
+document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => S.zoom = +b.dataset.z);
+document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => S.rate = +b.dataset.t);
+$("dAP").onclick = () => { S.autopilot = !S.autopilot; if (!S.autopilot) exec(); };
+$("dGlide").onclick = () => { S.glide.on = !S.glide.on; S.glide.left = S.glide.len; };
+$("dClear").onclick = () => S.pts = [];
+
+// hash: stage a situation for a screenshot
+const tags = location.hash.slice(1).split(",").filter(Boolean);
+situation(tags.find(t => ["near", "wrong", "off45", "glide"].includes(t)) || "cruise");
+for (const t of tags){ if (/^z\d$/.test(t)) S.zoom = +t[1]; if (t === "rose") S.arc = false; if (t === "3d") S.view3d = true; if (t === "arm") framed = false; if (t === "ap0") S.autopilot = false; if (t === "pend") setCourse(S.course.h + 45, S.course.p - 10); if (t === "nodebug") $("debug").open = false; }
+layout();
+
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  const steps = Math.max(1, Math.ceil(S.rate * dt / .1));
+  for (let i = 0; i < steps; i++) step(S.rate * dt / steps);
+  drawPlan(); drawSection(); drawHeading(); drawPitch(); refresh();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
