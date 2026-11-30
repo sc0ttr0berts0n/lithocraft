@@ -45,7 +45,7 @@ const _GAP_PX := 12.0
 const _BOTTOM_PX := 40.0
 const _DIALS_PX := 118.0
 const _DIAL_PX := 78.0
-const _READOUT_PX := 112.0
+const _READOUT_PX := 150.0
 const _ROW_PX := 40.0
 const _GROUP_PX := 18.0
 
@@ -230,7 +230,7 @@ func _init() -> void:
 		add_child(button)
 		_controls[each[0]] = button
 	for name: String in ["BEAM", "TRANSDUCER", "PROSPECT", "GLIDE PLOT", "REACH", "HEADING", "PITCH",
-			"TARGET", "RANGE", "OFF HEADING", "SPAN"]:
+			"TARGET", "RANGE", "OFF HEADING"]:
 		var label := PanelButton.group_name(name)
 		add_child(label)
 		_words["legend " + name] = label
@@ -238,7 +238,7 @@ func _init() -> void:
 		var legend := PanelButton.group_name(name)
 		add_child(legend)
 		_words["legend " + name] = legend
-		_own(name, StationTheme.PANEL_FONT_SIZE + 5)
+		_own(name, StationTheme.PANEL_FONT_SIZE + 3)
 	for name: String in ["reach", "span", "target", "range", "off heading"]:
 		_own(name, StationTheme.PANEL_FONT_SIZE)
 	for name: String in ["QUIET SHIP", "GLIDE"]:
@@ -432,7 +432,7 @@ func _place_left(y: float) -> void:
 	y = _full(&"sweep", y, wide)
 	y = _full(&"quiet_ship", y + 6.0, wide)
 	y = _legend("GLIDE PLOT", y + 6.0)
-	var small := 30.0
+	var small := maxf(_controls[&"shorter"].get_minimum_size().x, _controls[&"longer"].get_minimum_size().x)
 	_controls[&"shorter"].position = Vector2(0.0, y)
 	_controls[&"shorter"].size = Vector2(small, PanelButton.HEIGHT_PX)
 	_controls[&"plotted"].position = Vector2(small + 4.0, y)
