@@ -44,7 +44,7 @@ const STATION_HANG := 0.85
 ## the StationView that holds its view logic (null for the empty mount).
 const STATIONS := [
 	["Reactor", Color("ff7a45"), DiveSimulation.STATION_REACTOR, 220.0, 1, preload("res://view/reactor_station.gd")],
-	["Drive", Color("ffd24a"), DiveSimulation.STATION_DRIVE, 294.0, 2, null],
+	["Drive", Color("ffd24a"), DiveSimulation.STATION_DRIVE, 294.0, 2, preload("res://view/drive_station.gd")],
 	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1, null],
 	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3, null],
 	["", Color.GRAY, &"", 0.0, 0, null],
@@ -62,8 +62,6 @@ const HEADING_STEP := 15.0
 const AIM_STEP := 15.0
 ## The Course's pitch for dive, level and climb (the keys 1, 2, 3).
 const PITCHES: Array[float] = [90.0, 0.0, -90.0]
-const POWER_STEP := 0.1
-const EFFORT_STEP := 0.1
 ## The Arm's rail runs round the Bore this far out from its glass.
 const RAIL_GAP := 0.15
 ## Running along the Bore to the crew member, the rail stops this short of an
@@ -87,8 +85,6 @@ const COCKPIT_ANGLE := -PI / 2.0
 const WINDOW_INNER := BORE_RADIUS + 0.15
 const WINDOW_OUTER := 2.75
 const LETTERING_RADIUS := 3.05
-## A roll key pressed where the vessel cannot roll: how long its notice shows.
-const ROLL_NOTICE_S := 4.0
 ## How quickly the look settles onto a Station's screen while carried, per second.
 const LOOK_SETTLE_RATE := 4.0
 ## The centre dot's size in pixels, and how bright it is off a reading and on one.
@@ -157,15 +153,11 @@ const START_MENU := "res://view/start_menu.tscn"
 ## tree; the First dive when the Habitat is run on its own.
 var scenario: Scenario = null
 var _sim: DiveSimulation
-## Drive Station settings: they hold when the crew walks away. The Course
-## (Navigation's) and any override are read from the simulation.
-var _power_setting := 0.0
-var _effort_setting := 1.0
 var _stations: Array[GimballedStation] = []
 ## Each Station place's strut from the outer wall, which slides with it.
 var _struts: Array[MeshInstance3D] = []
 var _reactor: ReactorStation
-var _drive: GimballedStation
+var _drive: DriveStation
 var _bore_station: GimballedStation
 var _comms: GimballedStation
 ## A ring on the Bore glass that rides along with the feature being observed.
@@ -237,8 +229,6 @@ func _ready() -> void:
 	_sim = scenario.start()
 	# The Scenario set the Stations up (a drill may start under way): the
 	# Habitat's copies of their settings follow the simulation's.
-	_power_setting = _sim.power()
-	_effort_setting = _sim.steering_effort()
 	_heat_split = _sim.heat_split()
 	_dive_view.attach(_sim)
 	# Nothing is drawn over the crew's view (story 52): the overlay is a
@@ -389,7 +379,7 @@ static func cockpit_eye() -> Vector3:
 ## has carried them there from the Drive. For a tool (tools/screenshot), as
 ## seat_at().
 func seat_in_cockpit() -> void:
-	_arm.seat(_in_use.find(_drive), _cockpit.pose(), true)
+	_arm.seat(_drive.stop, _cockpit.pose(), true)
 	_crew.hold(_cockpit.pose(), Cockpit.LOOK, 1.0)
 
 
@@ -596,47 +586,6 @@ func _key_next_station(index: int) -> void:
 	_arm.shift(roundi(_minus_plus(index)))
 
 
-## Drive: the Arm carries the crew into the Cockpit (from the Drive, or
-## catching them first if they stand at it).
-func _key_enter_cockpit(_index: int) -> void:
-	_arm.sit(_in_use.find(_drive))
-
-
-## Cockpit: the Arm carries the crew out, back to the Drive.
-func _key_leave_cockpit(_index: int) -> void:
-	_arm.stand()
-
-
-## Cockpit: W pitches down (toward diving), S up, as a stick pushed and pulled;
-## the Drive's own nudge, so a Glide turns finely as at the Drive.
-func _key_cockpit_pitch(index: int) -> void:
-	_sim.nudge_pitch(-_minus_plus(index))
-
-
-## Cockpit: A yaws left, D right (the Drive's heading nudge).
-func _key_cockpit_yaw(index: int) -> void:
-	_sim.nudge_heading(_minus_plus(index))
-
-
-## Cockpit: Q rolls left, E right. The Lithocraft rolls only where rolling
-## steers it: straight up or down, where a roll turns the lean (the way the
-## next pitch tilts), as the Drive's heading nudge does there. Anywhere else,
-## and in a Glide, the vessel does not roll (DiveSimulation.beam_aim()), and
-## the notice says so.
-func _key_cockpit_roll(index: int) -> void:
-	if _sim.steers_straight_up_or_down() and not _sim.gliding():
-		_sim.nudge_heading(_minus_plus(index))
-		return
-	_notices.show([
-		"The Lithocraft rolls only steering straight up or down, where %s turns the lean" % KeyMap.label(&"cockpit_roll"),
-	], ROLL_NOTICE_S)
-
-
-## Cockpit: the Drive's autopilot, its E taken by the roll there.
-func _key_autopilot_cockpit(_index: int) -> void:
-	_switch_autopilot(DiveSimulation.STATION_DRIVE)
-
-
 func _key_time_faster(_index: int) -> void:
 	_sim.set_time_rate(_sim.time_rate() * TIME_RATE_STEP)
 
@@ -807,37 +756,6 @@ static func glide_plot_all(sim: DiveSimulation) -> float:
 	return minf(shows, sim.glide_reach()) if shows > 0.0 else sim.glide_reach()
 
 
-## What a refused Glide's reason (DiveSimulation.glide_refusal()) says on the
-## Stations' screens, in words that name the real reason.
-static func glide_refusal_words(refusal: StringName) -> String:
-	match refusal:
-		&"dive_over":
-			return "the dive is over"
-		&"stranded":
-			return "stranded"
-		&"plasma_lost":
-			return "the plasma is lost"
-		&"gliding":
-			return "a Glide runs"
-		&"not_plotted":
-			return "none plotted"
-		&"quiet_ship":
-			return "Quiet Ship is on"
-		&"off_the_course":
-			return "not straight on the Course"
-		&"head_too_hot":
-			return "the Head is at its heat limit: let it cool"
-		&"near_the_surface":
-			return "too near the surface to climb"
-	return String(refusal).replace("_", " ")
-
-
-## Drive: start the plotted Glide, or drop out of the running one.
-func _key_glide(_index: int) -> void:
-	if _sim.glide_state() == DiveSimulation.GLIDE_GLIDING:
-		_sim.drop_out_of_glide()
-	else:
-		_sim.start_glide()
 ## Navigation: start a Sweep (V), or cut the running one short.
 func _key_sweep(_index: int) -> void:
 	if _sim.sweep_running():
@@ -872,36 +790,11 @@ func _key_beam_aim_ahead(_index: int) -> void:
 	_sim.set_beam_aim(0.0, 0.0)
 
 
-## Drive: power up (T) / down (G).
-func _key_power_step(index: int) -> void:
-	_set_power(_power_setting - _minus_plus(index) * POWER_STEP)
-
-
-## Drive: steering effort up (Y) / down (H).
-func _key_effort_step(index: int) -> void:
-	_set_effort(_effort_setting - _minus_plus(index) * EFFORT_STEP)
-
-
-## Drive: the Course keys override the Course, starting from what the Drive
-## steers toward now.
-func _key_nudge_pitch(index: int) -> void:
-	_sim.nudge_pitch(_minus_plus(index))
-
-
-func _key_nudge_heading(index: int) -> void:
-	_sim.nudge_heading(_minus_plus(index))
-
-
-## Drive: give up the override and steer toward the Course again.
-func _key_end_override(_index: int) -> void:
-	_sim.end_override()
-
-
 ## Bore Station: the Drive halt, to stop and look. The Drive's throttle is
 ## the simulation's now, so the Habitat's copy follows it.
 func _key_drive_halt(_index: int) -> void:
 	_sim.halt_drive()
-	_power_setting = _sim.power()
+	_drive.follow_power()
 
 
 ## Comms: which survey goes up the link first.
@@ -921,10 +814,6 @@ func _key_heat_split(index: int) -> void:
 
 
 ## E at each Station: its autopilot's switch, on / off.
-func _key_autopilot_drive(_index: int) -> void:
-	_switch_autopilot(DiveSimulation.STATION_DRIVE)
-
-
 func _key_autopilot_thermal(_index: int) -> void:
 	_switch_autopilot(DiveSimulation.STATION_THERMAL)
 
@@ -1022,11 +911,10 @@ func _physics_process(delta: float) -> void:
 		_shake_m = _sim.shudder() * SHUDDER_SHAKE_M + _sim.slip() * SLIP_SHAKE_M \
 				+ _hull_feel.shake_metres() + _sim.glide_thrust() * GLIDE_SHAKE_M
 	_crew.shake(_shake_m)
-	_drive.set_supplied(_sim.drive_supplied())
 	_thermal.set_supplied(_sim.thermal_supplied())
 	_navigation.set_supplied(_sim.navigation_supplied())
 	_reactor.show(_at(_reactor.station))
-	_show_drive()
+	_drive.show(_at(_drive.station))
 	_bore_station.show_lines(_bore_reading())
 	_comms.show_lines(comms_reading(_sim))
 	_place_feature_ring()
@@ -1114,26 +1002,13 @@ func _at(station: GimballedStation) -> bool:
 	return _crew.position.distance_to(station.position) <= STATION_REACH
 
 
-## Drive Station: how hard to steer toward the Course.
-func _set_effort(effort: float) -> void:
-	_effort_setting = clampf(snappedf(effort, EFFORT_STEP), 0.0, 1.0)
-	_sim.set_steering_effort(_effort_setting)
-
-
-## Drive Station: share of power sent to advancing.
-func _set_power(power: float) -> void:
-	_power_setting = clampf(snappedf(power, POWER_STEP), 0.0, 1.0)
-	_sim.set_power(_power_setting)
-
-
 ## Each Station calls with its own tone and light as urgently as the
 ## simulation says, and every screen's header strip shows its autopilot and
 ## its Caution lamps (CautionLamps), its footer the time rate and, while any
-## call sounds, the master acknowledge's key. Thermal's autopilot may have moved the heat split, and the Drive's its
-## power, so the Habitat's copies follow them.
+## call sounds, the master acknowledge's key. Thermal's autopilot may have
+## moved the heat split, so the Habitat's copy follows it.
 func _show_calls() -> void:
 	_heat_split = _sim.heat_split()
-	_power_setting = _sim.power()
 	var rate := _sim.time_rate()
 	var footer := "Time x%d  %s faster %s normal" % [roundi(rate), KeyMap.label(&"time_faster"),
 			KeyMap.label(&"time_normal")] if rate > 1.0 \
@@ -1150,46 +1025,6 @@ func _show_calls() -> void:
 		station.show_lamps(CautionLamps.of(_sim, _sim_names[station]))
 
 
-## The Drive Station's status lines, under its primary flight display
-## (FlightDisplay, which reads depth, speed, attitude, heading, the Course,
-## power, grip and steering itself): the Course as Navigation's screen writes
-## it (_course_line()), then whether the Drive follows it or how far its
-## nudges have taken it off (CourseDeviation, the words Navigation's screen
-## uses too), or how the dive ended.
-func _show_drive() -> void:
-	var line: Variant = ["Following the Course", StationTheme.ENGAGED]
-	if _sim.surfaced():
-		line = "SURFACED  %s start menu" % KeyMap.label(&"new_dive")
-	elif _sim.dead():
-		line = ["%s  %s start menu" % [_death_headline(), KeyMap.label(&"new_dive")], StationTheme.WARNING]
-	elif _sim.overriding():
-		line = ["off Course: %s  %s back to the Course" % [CourseDeviation.of(_sim),
-				KeyMap.label(&"end_override")], StationTheme.SELECTED]
-	_drive.show_lines([_course_line(), line, _glide_drive_line(_sim)])
-
-
-## The Drive's line for the Glide: what it is doing and the range left, or
-## the plot waiting for the Drive's key, or why it cannot start.
-static func _glide_drive_line(sim: DiveSimulation) -> Array:
-	match sim.glide_state():
-		DiveSimulation.GLIDE_GLIDING:
-			return ["GLIDE  %d m left  %s drop out" % [roundi(sim.glide_range_left()),
-					KeyMap.label(&"glide")], StationTheme.ENGAGED]
-		DiveSimulation.GLIDE_DROPPING_OUT:
-			return ["GLIDE DROPPING OUT  %d m left" % roundi(sim.glide_range_left()),
-					StationTheme.CAUTION]
-		DiveSimulation.GLIDE_IDLE:
-			return ["HEAD AT IDLE after the Glide: Shift at the Reactor", StationTheme.CAUTION]
-	if sim.glide_plotted() <= 0.0:
-		return ["No Glide plotted", StationTheme.LEGEND]
-	var refusal := sim.glide_refusal()
-	if refusal.is_empty():
-		return ["Glide %d m plotted  %s glide" % [roundi(sim.glide_plotted()), KeyMap.label(&"glide")],
-				StationTheme.SELECTED]
-	return ["Glide %d m plotted: %s" % [roundi(sim.glide_plotted()), glide_refusal_words(refusal)],
-			StationTheme.LEGEND]
-
-
 ## Navigation's line for the Glide: the one plotted against the reach the
 ## Head's heat allows and how far the scan shows the way along the Course,
 ## or the range left while one runs, or why none can be plotted.
@@ -1198,7 +1033,7 @@ static func _glide_plot_line(sim: DiveSimulation) -> Array:
 		return ["GLIDING  %d m left" % roundi(sim.glide_range_left()), StationTheme.ENGAGED]
 	if sim.glide_reach() <= 0.0:
 		var why := &"head_too_hot" if sim.head_heat() >= 1.0 else &"near_the_surface"
-		return ["Glide: %s" % glide_refusal_words(why), StationTheme.LEGEND]
+		return ["Glide: %s" % StationView.glide_refusal_words(why), StationTheme.LEGEND]
 	var reach := "heat %s  scan %s" % [glide_metres(sim.glide_reach()), glide_metres(sim.glide_scan_shows())]
 	if sim.glide_plotted() <= 0.0:
 		return ["Glide: none plotted  %s  %s %s" % [reach, KeyMap.label(&"plot_glide_step"),
@@ -1704,6 +1539,11 @@ func _build_stations() -> void:
 			_in_use.append(station)
 			_sim_names[station] = STATIONS[i][2]
 			station.show_keys(KeyMap.bindings_at(STATIONS[i][2]))
+		if view is DriveStation:
+			_cockpit.position = cockpit_eye()
+			view.cockpit = _cockpit
+			view.arm = _arm
+			view.notices = _notices
 		if view != null:
 			view.sim = _sim
 			view.station = station
@@ -1713,11 +1553,8 @@ func _build_stations() -> void:
 			_views.append(view)
 		if view is ReactorStation:
 			_reactor = view
-		elif station.station_name == "Drive":
-			_drive = station
-			var flight := _flight_display()
-			_drive.show_display(flight, FlightDisplay.instrument_shares())
-			_build_cockpit(flight)
+		elif view is DriveStation:
+			_drive = view
 		elif station.station_name == "Bore Station":
 			_bore_station = station
 			_bore_station.screen().set_instrument(_bore_instrument())
@@ -1731,22 +1568,6 @@ func _build_stations() -> void:
 			_navigation = station
 			var navigation_displays: Array[Texture2D] = [_scan_display(), _moving_map()]
 			_navigation.show_displays(navigation_displays)
-
-
-## The Cockpit at the front window, facing the Head, showing the Drive's
-## flight display (the same picture as the Drive's screen).
-func _build_cockpit(flight: Texture2D) -> void:
-	_cockpit.position = cockpit_eye()
-	add_child(_cockpit)
-	_cockpit.show_display(flight)
-
-
-## The Drive's primary flight display, shown on the Drive Station's screen.
-func _flight_display() -> Texture2D:
-	var display := FlightDisplay.new()
-	display.sim = _sim
-	add_child(display)
-	return display.get_texture()
 
 
 ## Navigation's scan display (the point cloud, as one of its candidate
