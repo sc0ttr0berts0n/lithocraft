@@ -1,6 +1,6 @@
 # The view
 
-- `habitat.gd` owns the `DiveSimulation`, sets each Station's attendance from `_at(station)`, calls `advance(delta)` in `_physics_process`, then takes events.
+- `habitat.gd` (parts: `habitat-parts.md`) owns the `DiveSimulation`, sets each Station's attendance from `_at(station)`, calls `advance(delta)` in `_physics_process`, then takes events.
   Child views get the sim handed to them (`DiveView.attach(sim)`, or a public `sim` var on a `Control`).
   A tool that drives a dive from outside (`tools/screenshot`) gets the sim from `simulation()` and sends it commands only, seats the crew with `seat_at(station)` (`Arm.seat()`: held at once, as after a carry), and steps the Habitat by calling `_physics_process(step)` itself with its physics processing off.
 - A Station's tint (`habitat.gd::STATIONS`) is allowed only on objects in the room: its call light and its gimbal's bob. Never on a reading (a screen, the checklist, a notice): readings use the five colours of `StationTheme`, held by `station_theme_test.gd`'s source check, which reads `checklist_panel.gd` too.
@@ -9,15 +9,15 @@
   Every Station key is gated by `_at` of its Station, once, in the key map's dispatch (see Key map); a `_key_` handler need not check it.
 - Nothing is drawn over the crew's view (story 52).
   What the crew must know goes on a Station screen, into the Bore, or into shake and sound.
-  The one mark drawn over it is the centre dot (`habitat.gd::_build_dot`), shown only while the mouse is captured, brighter over a reading.
-  The only screen-space text is the centre notice (`_show_notice(lines, seconds)`, 0 = until replaced), the F1 controls (`ControlsPanel`, hidden by default), the Tab checklist (`ChecklistPanel`, upper left, hidden by default; reads the simulation, and opening it sends `read_orders()`), the F3 `DiveView` debug overlay (upper right:
+  The one mark drawn over it is the centre dot (`CentreDot`), shown only while the mouse is captured, brighter over a reading.
+  The only screen-space text is the centre notice (`DiveNotices.show(lines, seconds)`, 0 = until replaced), the F1 controls (`ControlsPanel`, hidden by default), the Tab checklist (`ChecklistPanel`, upper left, hidden by default; reads the simulation, and opening it sends `read_orders()`), the F3 `DiveView` debug overlay (upper right:
   its readings left of the survey and tunnel panels and the Column strip; hidden by default; reads only, sends no commands) and the numpad debug menu (`DebugPanel`, `view/debug_panel.gd`, hidden by default, drawn over the notice; it reads the simulation, and its keys, dispatched by the Habitat, send debug commands).
   The debug menu and F1 share the lower left: opening one closes the other.
   Keep Medium names off anything always on screen: the Medium is recognised by its look in the Bore.
 - Mouse look goes through `CrewMember.look(relative)`, on foot and in the Arm alike.
   Held, the Arm sets the pose each frame and the look is kept as a turn in the harness on top of it; while carried, the look eases to the new screen unless the mouse has moved during the carry.
   `CrewMember.view()` is where the eyes look, the centre dot along its -Z.
-- Pointing: `habitat.gd::under_dot()` returns the Station and the index of the reading under the centre dot (or -1 between readings, `{}` for no screen, and the Column in the Bore hides the screens across it).
+- Pointing: `Habitat.under_dot()` (`CentreDot.under()`) returns the Station and the index of the reading under the centre dot (or -1 between readings, `{}` for no screen, and the Column in the Bore hides the screens across it).
   The geometry is `Pointing.under()` over each Station's `GimballedStation.face()`, whose readings are its screen's text top to bottom (the header strip with the name first, each status line, the footer), then its displays left to right, then a lone display's instruments, then the readings inside an instrument made of Controls;
   `reading(index)` gives a line's text, `is_display(index)` whether it is a display and `display_index(index)` which one, counting from the crew's left (Navigation shows two: the point cloud, then the moving map), `instrument(index)` an instrument's name.
   A display's instruments are passed to `show_display(texture, instruments)` as `{name: Rect2}` in shares of the picture (0 to 1, x across, y down), as `FlightDisplay.instrument_shares()` gives the Drive's.
@@ -54,7 +54,7 @@
   Its mouse sensitivity slider (#173, x0.2 to x2.0, x1.00 the old feel) is kept in `user://settings.cfg` by `PlayerSettings` (`view/player_settings.gd`), whose calls take the file's path so tests use their own.
   Its keys (1 to 9, main keys or keypad) are its own, outside the key map, and Enter does nothing there, so the Enter that ended a dive cannot start another.
   Enter at a dive's end changes scene back to the menu, so every dive is a fresh `DiveSimulation` from its Scenario (`new_dive()` stays on the simulation, but the view no longer calls it).
-  The Habitat reads its copies of the Station settings (power, effort, heat split) from the simulation at `_ready`, never sends its own, since a Scenario may start with them set.
+  A Station's class reads its copies of its settings from the simulation as it builds, never sends its own: a Scenario may start with them set.
 - The end of a dive (`OutcomeScreen`): once `surfaced()` or `dead()`, the crew's shake is only the end lurch, `OutcomeScreen.step()`, started by `_end_dive()` from the shake of the frame before and settling to exactly 0; the notice that was up goes as it starts, and the outcome sentence (`OutcomeScreen.sentence(_sim.outcome())`) with the breakdown under it shows once `still()`.
   Both endings' handlers (`_on_hull_failed`, `_on_paid`) hand their breakdown lines to `_end_dive()`; a new ending's breakdown does the same.
 - Hull damage is felt, never drawn (`view/hull_feel.gd`, `HullFeel`): while `hull_taking_damage()` sparks spit from the outer wall (more emitters the faster it creeps) and `shake_metres()` adds to the crew's shake;

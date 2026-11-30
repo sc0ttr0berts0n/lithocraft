@@ -39,4 +39,4 @@ A new per-dive variable needs nothing.
 A variable that must survive (what was paid, where the crew is) goes in that list; a test in `stranding_test.gd` checks the list against the script's variables.
 The subsystems (`_heat`, `_plasma`, `_stranding`) are replaced whole by a fresh simulation's, so a new variable inside one starts over with no work; one that must survive into the next dive lives on `DiveSimulation`, not in the subsystem.
 The exception is `SurveyLink` (`_link`), kept whole because what was paid is kept; its per-dive part starts over in `begin_dive()`, which `_start_fresh()` calls.
-Station settings return to their start, and the view never re-sends its own: the dive over, its key goes back to the start menu (`habitat.gd::_key_new_dive`), and a fresh Habitat reads its copies of the settings from the simulation as it starts (`_ready()`).
+Station settings return to their start, and the view never re-sends its own: the dive over, its key goes back to the start menu (`habitat.gd::_key_new_dive`), and a fresh Habitat's Station classes read their copies of the settings from the simulation as they build.

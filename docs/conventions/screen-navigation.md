@@ -13,7 +13,7 @@
   So a mark of the scan's own changes only with what `_marks_stale()` watches; anything that moves by itself goes under or over it.
   Each point's look is worked out as the cloud is fetched (`_look_up_marks()`), and the whole cloud and every patch's corners go through the view at once (`_world_to_pane()`, the view's `place` as one transform, exact since every `place` is linear in the offset): no `place.call()` a point.
 - The Beam shows in every view as its cone (faint cyan fans out to `beam_reach()`) and the label `beam_label()` ("BEAM NARROW 30 deg") on the strip under the views; Navigation's status lines give it a line of its own (width, cone, reach, and "pulses as it goes" or "by hand only"), so the screen had six lines with the rock's.
-  It has seven with the Glide's after it (`NAVIGATION_LINES`): the plot against what the scan shows, or the range left (`habitat.gd::_glide_plot_line()`).
+  It has seven with the Glide's after it (`NAVIGATION_LINES`): the plot against what the scan shows, or the range left (`NavigationStation._glide_plot_line()`).
   Aimed off the vessel's axis (#120) the cone is drawn about `beam_axis()`, a small hollow cyan diamond sits a fixed few pixels along the aim (`AIM_MARK_AT_PX`; on the Head when seen end-on), and the label and the Beam line add the aim in `ScanDisplay.aim_words()` ("AIM R45 U15"); dead ahead, none of these show; `navigation.txt`'s "Beam aimed" tiles show them.
 - A target the Orders name shows in every view as a fuzzy cyan region, denser toward its middle, "TARGET A" beside it, narrowing as its points come in (`ScanDisplay._draw_targets()`, `region_outline()`; `targets.md`); `navigation.txt`'s "target before / after prospecting" tiles show it.
 - A running Sweep shows in every view as a faint green band each side of its axis, in the Beam's two planes, from the Beam's edge out to where its spiral has reached, and a faint ring round its axis between the two at its range, so a view looking along the axis (the plan, diving) still shows it (#159).
@@ -41,8 +41,8 @@
   The ring is drawn only when it is whole in the pane (`ScanDisplay.surface_ring()`), never clipped (#201).
   World-up's "N" tries its old places, then a grid out to 80 px nearest first, clear of the marks, and only then is placed by force (#201).
 - **The Beam's countdown (#171):** `ScanDisplay.beam_label()` adds "PULSE IN N m" (rounded up) while `beam_next_pulse_in()` (`Beam.to_next_pulse()`; INF while the switch is off) is finite, falling as the vessel covers ground.
-  `tool_labels()` drops that part (`beam_label(false)`) only when the label will not fit at `FONT_SIZE_LEAST`. Navigation's status line (`habitat.gd::_beam_line()`) says "next pulse in N m" while pulsing, else "by hand only" (#201).
+  `tool_labels()` drops that part (`beam_label(false)`) only when the label will not fit at `FONT_SIZE_LEAST`. Navigation's status line (`NavigationStation._beam_line()`) says "next pulse in N m" while pulsing, else "by hand only" (#201).
 
-**The Glide's heat reach** (#172): Navigation's Glide line shows the heat reach and the scan's extent, PAST SCAN when the plot runs beyond the scan, and the scan view draws the reach as a cap line (`habitat.gd::_glide_plot_line`, `glide_metres()`, `glide_refusal_words()`).
+**The Glide's heat reach** (#172): Navigation's Glide line shows the heat reach and the scan's extent, PAST SCAN when the plot runs beyond the scan, and the scan view draws the reach as a cap line (`NavigationStation._glide_plot_line`, `glide_metres()`, `StationView.glide_refusal_words()`).
 
-**The transducer's heat (#192)** is on Navigation's third status line beside the noise (`habitat.gd::_listening_line()`): its heat in percent, amber past its mark, "TRANSDUCER HOT: COOLING" while it refuses pulses.
+**The transducer's heat (#192)** is on Navigation's third status line beside the noise (`NavigationStation._listening_line()`): its heat in percent, amber past its mark, "TRANSDUCER HOT: COOLING" while it refuses pulses.

@@ -14,7 +14,7 @@ Priorities reset each dive (`set_power_priority(system, p)`; the Reactor stays 1
 `noise_floor()` is that sum and is what every pulse is heard against; `noise()` keeps its old meaning, the moving Head's part alone (0 at idle).
 `Scan` is handed the heard noise, `Echoes.heard_noise(noise_floor, grade)`, and a pulse's clarity is `Echoes.clarity(strength, heard)` (`echo_clarity(strength)`); each pulse module grade (1 to 3, `fit_pulse_module(grade)`, kept between dives in `_KEPT_BETWEEN_DIVES`) lowers the margin a pulse needs, and grade 1 hears exactly as before #176.
 #192's transducer heat raises that margin in `Echoes.heard_noise()`.
-Its screen shows `habitat.gd::_power_line(request, draw)` (the Drive's flight display draws the same from `PowerLine.percent()` and `PowerLine.starved()`): `PowerLine` reads set point against actual as shares of `reactor_full_output()` (the Reactor screen uses the same scale), with "starved" only when the actual as shown is below the set point.
+Its screen shows `StationView.power_line(sim, request, draw)` (the Drive's flight display draws the same from `PowerLine.percent()` and `PowerLine.starved()`): `PowerLine` reads set point against actual as shares of `reactor_full_output()` (the Reactor screen uses the same scale), with "starved" only when the actual as shown is below the set point.
 
 **Reactor output.**
 `reactor_output()` scales with `Plasma.stability()`; anything that unsteadies the plasma lowers that (in `Plasma.tend()`), and it flows through the budget with no other change.

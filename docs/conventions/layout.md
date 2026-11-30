@@ -8,6 +8,7 @@
   `TargetBody` is a target's body, the layout's truth, and `TargetRegion` where the scan has it, scan side (see `targets.md`).
 - `view/`: scenes and view logic.
   `view/start_menu.tscn` (`StartMenu`) is the main scene; it starts `view/habitat.tscn` with the chosen Scenario.
+  `view/habitat.gd` owns its parts, each a file of its own: a `StationView` per Station (`view/<name>_station.gd`), `ArmRiding`, `CentreDot`, `HabitatRoom` and `DiveNotices` (`habitat-parts.md`).
   `Arm` (`view/arm.gd`), `HullGroans` (`view/hull_groans.gd`), `KeyMap` (`view/key_map.gd`), `PowerLine` (`view/power_line.gd`), `ChecklistPanel` (`view/checklist_panel.gd`; `ChecklistPanel.text_of()` is the Tab panel's text, tested directly), `KeyPrompt` (`view/key_prompt.gd`;
   `KeyPrompt.rect()` builds a screen-space prompt for the F1 controls and the debug menu) `OutcomeScreen` (`view/outcome_screen.gd`), `FlightTape` (`view/flight_tape.gd`, a tape of the Drive's flight display)
   `AttitudeBall` (`view/attitude_ball.gd`, its attitude ball's geometry) and `Pointing` (`view/pointing.gd`, what lies under the centre dot) are view logic as plain `RefCounted`s, tested directly (plain transforms; a seeded RNG; plain data).

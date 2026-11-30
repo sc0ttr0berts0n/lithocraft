@@ -15,6 +15,12 @@ Agreed with the developer on 28 November 2026, after round 4 spent about 8 milli
 
 A **wave** is a set of tickets whose owned files do not overlap, built in parallel from one base commit of `dev`.
 
+## Time limits
+
+Every test and tool run goes under `timeout` with a limit (`timeout 1200 ./test.sh`, `timeout 300` for a few suites or a smoke check, `timeout 900` for a sheet or the cost budget).
+A run past its limit is a hang to find, never one to wait on.
+Agreed with the developer on 29 November 2026, with the two rules below (hand-back suites, starting early), after #216.
+
 ## Orchestrator
 
 1. Cut the wave. For each ticket name the files it owns. Two tickets that own the same file go in different waves. A ticket that must change `sim/dive_simulation.gd` beyond wiring a subsystem in runs alone.
@@ -22,6 +28,7 @@ A **wave** is a set of tickets whose owned files do not overlap, built in parall
 3. When every implementer has handed back, start the integrator with the hand-back notes and the branch names.
 4. If any hand-back names states worth a picture, start the looker after the wave has landed.
 5. Report the wave to the developer in one message, then cut the next wave from the new `dev`.
+   The next wave need not wait for the merge: once the integrator's whole suite passes locally, its implementers start from the integrator's branch while it finishes the paperwork, CI and the merge, and a late CI failure is fixed forward on `dev`.
 
 Name a model on every agent.
 
@@ -36,7 +43,7 @@ Stop only when the definition of done cannot be met without contradicting the sp
 - Write code and tests in the files you own, test-first at the simulation's interface.
 - Stay on your base commit. Other tickets' work reaches `dev` through the integrator.
 - Leave shared files to the integrator: `docs/`, `GLOSSARY.md`, the key map, the screenshot recipes, the cost budget's conditions, the issue's checkboxes. Where you need a line in `sim/dive_simulation.gd` to wire your class in, make it and say so.
-- Run the suites for your code as you go, and the lint once at the end. The whole suite is the integrator's.
+- Run the suites for your code as you go, and at hand-back the `convention` and `station_theme` suites and the lint (`./test.sh convention station_theme`): they read every file in `view/`, so a moved comment or a new file breaks them where the ticket's own suites do not look. The whole suite is the integrator's.
 - Push your branch and hand back. Done is: your tests pass, the lint is clean, the branch is pushed.
 
 The **hand-back** is this note and nothing longer:
