@@ -849,9 +849,9 @@ static func stranded_in_the_granite() -> Scenario:
 
 	var still_dark := Phase.new("Still dark", _relight(false))
 	still_dark.steps = [
-		Step.new(&"link", "Send the most valuable survey up the link first, on the store",
-				DiveSimulation.STATION_COMMS, &"upload_priority", when(func(sim: DiveSimulation) -> bool:
-					return sim.uploading() and sim.upload_priority() == DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST)),
+		Step.new(&"link", "Sort the queue most valuable first: it goes up the link first, on the store",
+				DiveSimulation.STATION_COMMS, &"sort_queue", when(func(sim: DiveSimulation) -> bool:
+					return sim.uploading() and sim.last_upload_sort() == DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST)),
 		Step.new(&"cool", "Run Thermal's pumps on the store to cool the hull", DiveSimulation.STATION_THERMAL,
 				&"heat_split", when(func(sim: DiveSimulation) -> bool: return sim.stranded() and sim.heat_split() > 0.0)),
 	]

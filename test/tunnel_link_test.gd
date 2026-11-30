@@ -145,12 +145,12 @@ func _first_sent_with(priority: StringName) -> Array:
 	for stretch in sim.survey():
 		if not already_up.has(stretch):
 			waiting.append(stretch)
-	sim.set_upload_priority(priority)
+	sim.sort_upload_queue(priority)
 	_advance_until(sim, func() -> bool: return sim.uploaded_survey().size() > already_up.size(), 1000000.0)
 	return [sim.uploaded_survey()[already_up.size()], waiting]
 
 
-func test_the_chosen_upload_priority_decides_which_stretches_go_up_first() -> void:
+func test_the_chosen_sort_decides_which_stretches_go_up_first() -> void:
 	var oldest: Array = _first_sent_with(DiveSimulation.UPLOAD_OLDEST_FIRST)
 	var newest: Array = _first_sent_with(DiveSimulation.UPLOAD_NEWEST_FIRST)
 	var best: Array = _first_sent_with(DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST)

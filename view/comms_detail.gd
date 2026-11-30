@@ -7,12 +7,13 @@
 ##                 goes, the last (outlined green) the one that pays; how
 ##                 much has gone as a share, the rate and the time to go,
 ##                 speed-test style; for a few seconds after a record is
-##                 paid, "PAID · its name" in green. LINK STOP / START and
-##                 the autopilot.
+##                 paid, "PAID · its name" in green. LINK STOP / START
+##                 (Comms has no autopilot, #229).
 ##   QUEUE         every record waiting, in the order the link sends them,
 ##                 the first marked; click one to select it for MOVE, and
 ##                 drag it to where it should go (CommsStation.follow_drag());
-##                 ORDER cycles the priorities, which re-sort it.
+##                 always the crew's order; SORT sorts it once, by the
+##                 sort named, and it holds that order after.
 ##   LINK          the porosity the Tail is heading into and the tunnel left
 ##                 behind (TunnelPanel, without its lines); its mode, never
 ##                 chosen, its rate and why, the metres until the tunnel
@@ -69,11 +70,10 @@ var _message_head := Label.new()
 var _message := Label.new()
 var _others: Array[Dictionary] = []
 var _link := PanelButton.for_key("LINK STOP / START", &"link")
-var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_comms")
 var _move_name := PanelButton.group_name("MOVE")
 var _move_up := PanelButton.for_key("↑", &"queue_move", 0)
 var _move_down := PanelButton.for_key("↓", &"queue_move", 1)
-var _order := PanelButton.for_key("ORDER", &"upload_priority")
+var _sort := PanelButton.for_key("SORT", &"sort_queue")
 var _read := PanelButton.for_key("READ", &"read_message")
 ## The MOVE group's box, as last placed.
 var _group := Rect2()
@@ -159,11 +159,9 @@ func paid_words() -> String:
 	return "PAID · %s" % CommsStation.record_name(record) if record else ""
 
 
-## QUEUE's caption: the order in force and what has been paid.
+## QUEUE's caption: whose order it is and what has been paid.
 func queue_caption() -> String:
-	var order: String = "the crew's order" if sim.upload_priority() == DiveSimulation.UPLOAD_CREW_ORDER \
-			else TunnelPanel.PRIORITY_NAMES.get(sim.upload_priority(), "?")
-	return "%s · click a record to select it · paid %.0f" % [order, sim.paid()]
+	return "the crew's order · click a record to select it · paid %.0f" % sim.paid()
 
 
 ## The whole message shown, as its words; "" with none arrived.
@@ -207,7 +205,7 @@ func buttons() -> Array[PanelButton]:
 		all.append(row.pick)
 	for row in _others:
 		all.append(row.pick)
-	all.append_array([_link, _autopilot, _move_up, _move_down, _order, _read])
+	all.append_array([_link, _move_up, _move_down, _sort, _read])
 	return all
 
 
@@ -377,8 +375,6 @@ func _write() -> void:
 	_write_messages(strip == CommsStation.MESSAGES)
 	_link.visible = strip in [CommsStation.TRANSMISSION, CommsStation.LINK, CommsStation.STORE]
 	_link.set_state(true, sim.uploading(), StationTheme.ENGAGED)
-	_autopilot.visible = strip == CommsStation.TRANSMISSION
-	_autopilot.set_state(true, sim.autopilot(DiveSimulation.STATION_COMMS), StationTheme.ENGAGED)
 	var queue_on := strip == CommsStation.QUEUE
 	_move_name.visible = queue_on
 	_mean(_move_name, StationTheme.LEGEND)
@@ -387,10 +383,9 @@ func _write() -> void:
 	_move_down.visible = queue_on
 	_move_up.set_state(place > 0, false)
 	_move_down.set_state(place >= 0 and place < sim.upload_queue().size() - 1, false)
-	_order.visible = queue_on
-	var order: String = "CREW'S" if sim.upload_priority() == DiveSimulation.UPLOAD_CREW_ORDER \
-			else TunnelPanel.PRIORITY_NAMES.get(sim.upload_priority(), "?").to_upper()
-	_order.set_words("ORDER: %s" % order, KeyMap.label(&"upload_priority"))
+	_sort.visible = queue_on
+	_sort.set_words("SORT: %s" % TunnelPanel.PRIORITY_NAMES.get(CommsStation.next_sort(sim), "?").to_upper(),
+			KeyMap.label(&"sort_queue"))
 	_read.visible = strip == CommsStation.MESSAGES
 	_read.set_state(comms.unread() > 0, comms.unread() > 0)
 
@@ -587,7 +582,7 @@ func message_height() -> float:
 
 func _place_controls(top: float) -> void:
 	var x := 0.0
-	for button: PanelButton in [_link, _autopilot, _order, _read]:
+	for button: PanelButton in [_link, _sort, _read]:
 		if not button.visible:
 			continue
 		# Its lit words may be wider than its unlit: placed again to fit.
