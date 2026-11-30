@@ -58,13 +58,11 @@ const _SURE := 0.8
 ## The Wobbles the odds are counted over: a grid this many a side across the
 ## spread, each as likely as another.
 const _ODDS_GRID := 9
-## The Wobbles drawn for the spread, as shares of it either way: frequency,
-## then amplitude. Its corners, the furthest the truth can be, and its middle:
-## few, as each is a wave the Reactor's screen draws every frame.
-const _DRAWN: Array[Vector2] = [
-	Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(0.0, 0.0),
-	Vector2(-1.0, 1.0), Vector2(1.0, 1.0),
-]
+## The Wobbles drawn for the spread: a grid this many a side across it,
+## corners (the furthest the truth can be) and middle among them, so the
+## Reactor's panels draw the spread as many fine lines (#218); each is a wave
+## the Reactor's screen draws every frame.
+const _DRAWN_SIDE := 5
 
 ## The true component as the scan places it: Vector2(frequency in hertz,
 ## amplitude), off the truth by the guess's error. NAN in both parts when
@@ -175,8 +173,9 @@ func allowed(at: Vector2) -> Vector2:
 func drawn() -> Array[Vector2]:
 	var wobbles: Array[Vector2] = []
 	if has_wobble():
-		for at in _DRAWN:
-			wobbles.append(allowed(at))
+		for i in _DRAWN_SIDE:
+			for j in _DRAWN_SIDE:
+				wobbles.append(allowed(Vector2(i, j) * 2.0 / (_DRAWN_SIDE - 1) - Vector2.ONE))
 	return wobbles
 
 

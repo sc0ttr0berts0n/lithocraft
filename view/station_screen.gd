@@ -40,8 +40,12 @@ const OVERRUN_ELLIPSIS := 3 as TextServer.OverrunBehavior
 
 var _root := PanelContainer.new()
 var _header := PanelContainer.new()
+var _strip := HBoxContainer.new()
 var _name := Label.new()
 var _autopilot := Label.new()
+## The autopilot's word sits in a box, drawn only on a pair's left panel.
+var _autopilot_box := PanelContainer.new()
+var _column := VBoxContainer.new()
 var _lamps := HFlowContainer.new()
 var _body := Control.new()
 var _status := VBoxContainer.new()
@@ -58,6 +62,7 @@ var _pictures: Array[TextureRect] = []
 ## The status lines as last shown: each [text, meaning, most lines it wraps to,
 ## or 0 for shown whole].
 var _lines: Array = []
+var _pair := false
 
 
 func _init() -> void:
@@ -68,20 +73,21 @@ func _init() -> void:
 	_root.theme = StationTheme.theme()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
-	var column := VBoxContainer.new()
+	var column := _column
 	column.add_theme_constant_override(&"separation", int(GAP_PX))
 	_root.add_child(column)
 
 	_header.theme_type_variation = StationTheme.HEADER
 	_header.custom_minimum_size.y = HEADER_PX
 	column.add_child(_header)
-	var strip := HBoxContainer.new()
+	var strip := _strip
 	strip.add_theme_constant_override(&"separation", 18)
 	_header.add_child(strip)
 	_name.theme_type_variation = StationTheme.HEADER_TEXT
 	strip.add_child(_name)
-	_autopilot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	strip.add_child(_autopilot)
+	_autopilot_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_autopilot_box.add_child(_autopilot)
+	strip.add_child(_autopilot_box)
 	_lamps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lamps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_lamps.alignment = FlowContainer.ALIGNMENT_END
@@ -116,6 +122,37 @@ func _init() -> void:
 	set_autopilot("", StationTheme.NOW)
 
 
+## Makes this the left panel of a pair (#184, #218): the pair's look
+## (StationTheme.pair_theme()) and frame, its header strip as small as the
+## panel prototypes' (the name in capitals, the autopilot's word boxed like a
+## lamp), and the footer a dim line under the instrument. Laid out in the
+## pair's pixels (StationPanel.sharpen()).
+func set_pair() -> void:
+	_pair = true
+	StationPanel.backdrop(self)
+	_root.theme = StationTheme.pair_theme()
+	_root.theme_type_variation = StationTheme.PAIR_FRAME
+	_column.add_theme_constant_override(&"separation", 8)
+	_header.custom_minimum_size.y = 0.0
+	_strip.add_theme_constant_override(&"separation", 10)
+	_name.uppercase = true
+	_autopilot_box.theme_type_variation = StationTheme.AUTOPILOT_BOX
+	_autopilot.add_theme_font_size_override(&"font_size", StationTheme.PANEL_FONT_TINY)
+	_autopilot.add_theme_font_override(&"font", StationTheme.font(false, StationTheme.TRACKING))
+	_lamps.add_theme_constant_override(&"h_separation", 4)
+	_footer.add_theme_font_size_override(&"font_size", StationTheme.PANEL_FONT_TINY)
+	_footer.custom_minimum_size.y = 0.0
+	for side: StringName in [&"margin_left", &"margin_right"]:
+		_footer_row.add_theme_constant_override(side, 0)
+		_status_margin.add_theme_constant_override(side, 0)
+	_fit_status()
+
+
+## Whether this is a pair's left panel (set_pair()).
+func is_pair() -> bool:
+	return _pair
+
+
 # --- What the Station shows ----------------------------------------------
 
 ## The Station's name, at the left of the header strip.
@@ -127,7 +164,11 @@ func set_station_name(station_name: String) -> void:
 ## (green engaged, amber as it lets go, white off).
 func set_autopilot(caption: String, meaning: StringName) -> void:
 	_autopilot.text = caption
-	_autopilot.theme_type_variation = StationTheme.variation(meaning)
+	var variation := StationTheme.variation(meaning)
+	if _pair and _autopilot.theme_type_variation != variation:
+		# On a pair its box is edged in the word's colour, faint while off.
+		_autopilot_box.add_theme_stylebox_override(&"panel", StationTheme.word_box(meaning))
+	_autopilot.theme_type_variation = variation
 
 
 ## The Station's Caution lamps at the right of the header strip, left to
@@ -346,7 +387,8 @@ func _lamp_labels(only_lit: bool) -> PackedStringArray:
 ## up to its most.
 func _fit_status() -> void:
 	# As wide as this screen is: a pair's left panel is narrower than SIZE.
-	var room := Vector2(size.x - 2.0 * MARGIN_PX, status_room(_body.visible, _footer_row.visible))
+	var room := Vector2(StationPanel.layout_size(self).x - 2.0 * MARGIN_PX,
+			status_room(_body.visible, _footer_row.visible))
 	var texts := PackedStringArray()
 	var most := PackedInt32Array()
 	for line in _lines:

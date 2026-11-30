@@ -480,7 +480,7 @@ func test_standbys_verdict_follows_the_scan() -> void:
 # --- The numbers beside the lines --------------------------------------------
 
 func test_a_wave_reads_its_frequency_and_amplitude_and_a_dash_with_no_scan() -> void:
-	assert_str(PlasmaDisplay.wave_text(1.234, 0.567)).is_equal("1.23 Hz x0.57")
+	assert_str(PlasmaDisplay.wave_text(1.234, 0.567)).is_equal("1.23 Hz · 0.57")
 	assert_str(PlasmaDisplay.wave_text(NAN, NAN)).is_equal("—")
 
 
@@ -686,11 +686,17 @@ func test_a_lost_plasma_shows_no_lanes_and_says_so() -> void:
 
 
 func test_the_plus_or_minus_draws_in_the_screens_font() -> void:
-	assert_bool(ThemeDB.fallback_font.has_char("±".unicode_at(0))).is_true()
+	assert_bool(StationTheme.font().has_char("±".unicode_at(0))).is_true()
 
 
 func test_the_dash_draws_in_the_screens_font() -> void:
-	assert_bool(ThemeDB.fallback_font.has_char("—".unicode_at(0))).is_true()
+	assert_bool(StationTheme.font().has_char("—".unicode_at(0))).is_true()
+
+
+func test_every_mark_the_panels_write_draws_in_their_font() -> void:
+	for mark in ["·", "›", "−", "±", "—"]:
+		assert_bool(StationTheme.font().has_char(mark.unicode_at(0))).override_failure_message(
+				"'%s' is not in the panels' font" % mark).is_true()
 
 
 func test_with_no_wobble_on_the_plasma_activess_residual_reads_as_none() -> void:

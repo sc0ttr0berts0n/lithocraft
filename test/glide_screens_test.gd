@@ -15,8 +15,14 @@ func _staged(look: String, seconds: float, commands: Array) -> Node:
 	return habitat
 
 
+## Every word a Station writes: its screen's, and a pair's right panel's
+## (the Reactor's power lines are there, #218).
 func _written(habitat: Node, station_name: String) -> String:
-	return "\n".join(DiveTestKit.station(habitat, station_name).screen().texts())
+	var station := DiveTestKit.station(habitat, station_name)
+	var words := station.screen().texts()
+	if station.right_panel() and station.right_panel().instrument().has_method(&"texts"):
+		words.append_array(station.right_panel().instrument().call(&"texts"))
+	return "\n".join(words)
 
 
 func test_a_plotted_glide_shows_on_navigation_and_the_drive() -> void:

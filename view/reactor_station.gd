@@ -8,6 +8,10 @@ extends StationView
 const FREQUENCY_STEP := 0.02
 const AMPLITUDE_STEP := 0.02
 
+## The right panel, which shows the Reactor's power lines until its POWER tab
+## (#194) does.
+var _detail: ReactorDetail
+
 
 func paired() -> bool:
 	return true
@@ -27,10 +31,12 @@ func build(_room: Node3D) -> void:
 	display.detail = detail
 	station.screen().set_instrument(display)
 	station.right_panel().set_instrument(detail)
+	_detail = detail
 
 
-## The Reactor Station's status lines, under its instrument (which shows the
-## Residual, the Band, the Boundary and the Head's wear): how steady the
+## The Reactor Station's power lines, on its right panel under the Band and
+## the Head's wear (ReactorDetail.show_power(): off the left panel, so the
+## lanes have its room, #218, until the POWER tab, #194): how steady the
 ## plasma is, the power it supplies against what the Stations draw (shares of
 ## its full output, as each Station reads its own), one bar per Station on one
 ## line, its request outlined and what it gets filled, so a starved Station
@@ -68,7 +74,8 @@ func show(at: bool) -> void:
 			StationTheme.NOW if starved.is_empty() else StationTheme.CAUTION])
 	if sim.plasma_lost():
 		lines.append(_relight_line())
-	station.show_lines(lines)
+	if _detail:
+		_detail.show_power(lines)
 
 
 ## How the Head runs, as the Reactor's first line says it: in a Glide no

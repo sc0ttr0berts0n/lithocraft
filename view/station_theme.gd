@@ -19,9 +19,18 @@
 ##
 ## Beside the six there are only the screen's own neutrals, which say
 ## nothing: its background, the grey of a legend (a title, a unit, a scale)
-## and the darker grey of a rule or an unlit lamp; two backdrops for a
-## picture of the world (toward the surface, toward the rock); and the
-## density palette's chips, a picture of the rock (DENSITY_COLOURS).
+## and the darker grey of a rule or an unlit lamp; a pair of panels' ground,
+## the glass of its plots, their grid and the faces and edges of its controls
+## (#218); two backdrops for a picture of the world (toward the surface,
+## toward the rock); and the density palette's chips, a picture of the rock
+## (DENSITY_COLOURS).
+##
+## A pair of panels (#184) has its own look, the panel prototypes' (#183,
+## #189; #218): pair_theme(), this Theme in a small, light monospace (font())
+## with wide tracking on its titles, the legends dim so the instruments
+## dominate, hairline traces over a faint grid, and controls quieter than the
+## instruments. Every Station's pair takes it from StationScreen.set_pair(),
+## StationPanel and PanelButton, so a new pair looks like the Reactor's.
 ##
 ## This is the only script that writes a Station screen's colours
 ## (station_theme_test.gd fails any other that does). A screen built of
@@ -50,8 +59,21 @@ const PLANNED_COLOUR := Color("4f7cff")
 
 ## The screen's neutrals.
 const SCREEN_COLOUR := Color("05080a")
-const LEGEND_COLOUR := Color("93a1ad")
+## The panel prototypes' dim: a legend reads, but under every reading.
+const LEGEND_COLOUR := Color("6f7f88")
 const RULE_COLOUR := Color("3c4852")
+## A pair of panels' neutrals (#218), the panel prototypes': the panel's
+## ground and edge, the glass a plot is drawn on, its grid and its stronger
+## lines (the plot's frame, its middle, a lane's edge), and a control's face,
+## lit edge (its top) and edge.
+const PANEL_COLOUR := Color("0b1013")
+const PANEL_EDGE_COLOUR := Color("24313a")
+const GLASS_COLOUR := Color("081014")
+const GRID_COLOUR := Color("16242b")
+const GRID_STRONG_COLOUR := Color("22363f")
+const BUTTON_COLOUR := Color("141c21")
+const BUTTON_TOP_COLOUR := Color("1c2a31")
+const BUTTON_EDGE_COLOUR := Color("35454f")
 ## The projected path, on Navigation's scan display and its moving map: cyan,
 ## as what the crew has selected is.
 const PROJECTED_PATH_COLOUR := SELECTED_COLOUR
@@ -71,6 +93,25 @@ const FONT_SIZE := 26
 const FONT_SIZE_HEADER := 30
 const FONT_SIZE_SMALL := 20
 
+## Text sizes on a pair's panels, in their pixels (GimballedStation.PAIR_LEFT_PX),
+## which are the panel prototypes' CSS pixels near enough one for one: a
+## reading and a control's words; a title, a name or a legend; a key or a
+## plot's caption; a tag (TUNING) or a lamp; a big figure and its unit.
+const PANEL_FONT_SIZE := 13
+const PANEL_FONT_SMALL := 11
+const PANEL_FONT_TINY := 10
+const PANEL_FONT_TAG := 9
+const PANEL_FONT_FIGURE := 44
+const PANEL_FONT_UNIT := 14
+## Letter spacing on a pair's panels, in its pixels: a title's or a name's
+## wide tracking (the prototypes' 0.14 em at 11 px) and a control's.
+const TRACKING_WIDE := 2
+const TRACKING := 1
+## The panels' type (assets/fonts/README.md): JetBrains Mono, its Medium for
+## the prototypes' weight 600.
+const FONT_REGULAR := "res://assets/fonts/JetBrainsMono-Regular.ttf"
+const FONT_MEDIUM := "res://assets/fonts/JetBrainsMono-Medium.ttf"
+
 ## Type variations beyond the meanings': the header strip's panel, a Caution
 ## lamp lit and unlit (a PanelContainer and the Label in it), and a rule.
 const HEADER := &"StationHeader"
@@ -81,8 +122,19 @@ const LAMP_UNLIT := &"CautionLampUnlit"
 const LAMP_LIT_TEXT := &"CautionLampLitText"
 const LAMP_UNLIT_TEXT := &"CautionLampUnlitText"
 const HEADER_TEXT := &"StationHeaderText"
+## A pair's panel: its ground, edge and margin (StationScreen.set_pair(),
+## StationPanel).
+const PAIR_FRAME := &"PairFrame"
+## A pair's autopilot word in the header strip, boxed like a lamp, and the
+## same lit (engaged, or letting go).
+const AUTOPILOT_BOX := &"AutopilotBox"
+## A pair's panel's margin, in its pixels: the prototypes' padding.
+const PAIR_MARGIN := 12
 
 static var _theme: Theme
+static var _pair_theme: Theme
+## The panels' fonts as made, by weight and tracking.
+static var _fonts := {}
 
 
 ## The colour of a meaning (or of LEGEND).
@@ -110,7 +162,9 @@ static func faded(of: Color, alpha: float) -> Color:
 ## Whether a colour is one of the Theme's, at any alpha.
 static func has(candidate: Color) -> bool:
 	for own: Color in [NOW_COLOUR, SELECTED_COLOUR, ENGAGED_COLOUR, CAUTION_COLOUR, WARNING_COLOUR,
-			PLANNED_COLOUR, SCREEN_COLOUR, LEGEND_COLOUR, RULE_COLOUR, SURFACEWARD_COLOUR, ROCKWARD_COLOUR] \
+			PLANNED_COLOUR, SCREEN_COLOUR, LEGEND_COLOUR, RULE_COLOUR, SURFACEWARD_COLOUR, ROCKWARD_COLOUR,
+			PANEL_COLOUR, PANEL_EDGE_COLOUR, GLASS_COLOUR, GRID_COLOUR, GRID_STRONG_COLOUR, BUTTON_COLOUR,
+			BUTTON_TOP_COLOUR, BUTTON_EDGE_COLOUR] \
 			+ DENSITY_COLOURS:
 		if is_equal_approx(own.r, candidate.r) and is_equal_approx(own.g, candidate.g) \
 				and is_equal_approx(own.b, candidate.b):
@@ -163,6 +217,99 @@ static func theme() -> Theme:
 	t.set_font_size(&"font_size", LAMP_UNLIT_TEXT, FONT_SIZE_SMALL)
 	_theme = t
 	return t
+
+
+## The Theme of a pair's panels (#218): theme() in the panels' font and
+## sizes, a panel's frame (PAIR_FRAME), and a header strip and Caution lamps
+## as small as the panel prototypes', so a pair's left panel (its screen) and
+## right panel read as one design. Built once.
+static func pair_theme() -> Theme:
+	if _pair_theme != null:
+		return _pair_theme
+	var t := theme().duplicate() as Theme
+	t.default_font = font()
+	t.default_font_size = PANEL_FONT_SIZE
+	var frame := _box(PANEL_COLOUR, PANEL_EDGE_COLOUR, 1, PAIR_MARGIN)
+	frame.content_margin_top = PAIR_MARGIN
+	frame.content_margin_bottom = PAIR_MARGIN
+	frame.set_corner_radius_all(4)
+	frame.corner_radius_bottom_left = 10
+	frame.corner_radius_bottom_right = 10
+	frame.anti_aliasing = true
+	t.set_type_variation(PAIR_FRAME, &"PanelContainer")
+	t.set_stylebox(&"panel", PAIR_FRAME, frame)
+
+	# The header strip: the name strong and tracked, no rule under it.
+	var header := _box(PANEL_COLOUR, PANEL_COLOUR, 0, 0)
+	header.content_margin_bottom = 2
+	t.set_stylebox(&"panel", HEADER, header)
+	t.set_font_size(&"font_size", HEADER_TEXT, PANEL_FONT_SMALL)
+	t.set_font(&"font", HEADER_TEXT, font(true, TRACKING_WIDE))
+
+	# Lamps and the autopilot's box: small, a faint outline and faint
+	# lettering unlit; lit, filled with dark lettering.
+	for lamp: Array in [[LAMP_LIT, CAUTION_COLOUR, CAUTION_COLOUR], [LAMP_PLANNED, PLANNED_COLOUR, PLANNED_COLOUR],
+			[LAMP_UNLIT, PANEL_COLOUR, RULE_COLOUR], [AUTOPILOT_BOX, PANEL_COLOUR, RULE_COLOUR]]:
+		var box := _box(lamp[1], lamp[2], 1, 4)
+		box.content_margin_top = 1
+		box.content_margin_bottom = 1
+		box.set_corner_radius_all(2)
+		t.set_type_variation(lamp[0], &"PanelContainer")
+		t.set_stylebox(&"panel", lamp[0], box)
+	for text: StringName in [LAMP_LIT_TEXT, LAMP_UNLIT_TEXT]:
+		t.set_font_size(&"font_size", text, PANEL_FONT_TAG)
+		t.set_font(&"font", text, font(false, TRACKING))
+	_pair_theme = t
+	return t
+
+
+## The panels' font (#218): Regular, or Medium where the panel prototypes
+## write weight 600 (`strong`), with `tracking` pixels between letters.
+## Made once each.
+static func font(strong := false, tracking := 0) -> Font:
+	var key := "%s %d" % [strong, tracking]
+	if not _fonts.has(key):
+		var base := load(FONT_MEDIUM if strong else FONT_REGULAR) as Font
+		if tracking == 0:
+			_fonts[key] = base
+		else:
+			var spaced := FontVariation.new()
+			spaced.base_font = base
+			spaced.spacing_glyph = tracking
+			_fonts[key] = spaced
+	return _fonts[key]
+
+
+## Dresses a Label on a pair's panels: its meaning's colour (or LEGEND's),
+## its size and its font, `strong` and `tracking` as font() takes them.
+static func dress(label: Label, meaning: StringName, font_size: int, strong := false, tracking := 0) -> void:
+	label.theme_type_variation = variation(meaning)
+	label.add_theme_font_size_override(&"font_size", font_size)
+	label.add_theme_font_override(&"font", font(strong, tracking))
+
+
+## A box on a pair's panels, as a StyleBoxFlat to draw (CanvasItem.draw_style_box):
+## filled with `fill` (none if its alpha is 0), edged `edge_px` wide in `edge`,
+## its corners rounded `radius`.
+static func panel_box(fill: Color, edge: Color, edge_px := 1, radius := 4) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.draw_center = fill.a > 0.0
+	box.border_color = edge
+	box.set_border_width_all(edge_px)
+	box.set_corner_radius_all(radius)
+	box.anti_aliasing = true
+	return box
+
+
+## The box round a word on a pair's header strip (the autopilot's): edged in
+## its meaning's colour, a faint rule for what is only happening now.
+static func word_box(meaning: StringName) -> StyleBoxFlat:
+	var box := _box(PANEL_COLOUR, RULE_COLOUR if meaning == NOW else colour(meaning), 1, 4)
+	box.content_margin_top = 1
+	box.content_margin_bottom = 1
+	box.set_corner_radius_all(2)
+	return box
 
 
 static func _box(fill: Color, border: Color, border_px: int, margin_x: int) -> StyleBoxFlat:
