@@ -10,6 +10,8 @@
 - **EXEC at Navigation** (Backspace, `exec_navigation`): amber while a set is pending, and a pending Course or Glide is drawn dashed amber; `course_to_target(label)` pends under the Drive's autopilot, as a dialled Course does.
 - A click or drag on the scope goes through `NavigationStation.hover()` and the keyless `plot_click` and `scope_orbit`; the 3D drag is tested through `hover()` and `dot_on()` only.
 - PROSPECT: `SweepSpiral` draws the Sweep, `BeamAim` the Beam's aim on BEAM, and TARGET looks down the projected path (`DownThePath`, `offset_of()`, `outer_ring()`).
+  `SweepSpiral` (#242) draws each ray sent as a dot on an equal-area (Lambert) disc (`share_out()`), the latest green; dots, not a line, since the golden angle jumps 137.5 degrees a ray.
+- **Listening's band** (#243, `ListeningBand`, `view/listening_band.gd`, placed with `place`): drawn under the scan in `ScanDisplay._draw_under_scan()`, five nested outline-free white fills where the heard Boundary may lie, narrowing as it closes; harder or softer is a query field only, not drawn.
   The dive's track behind is `remembered_track()`, one dim line.
 - Status lines are `NavigationStation._lines()`, split per close-up by `NavigationDetail.LINES`, at each close-up's foot.
 - F4 (`debug_next_scan_view`) still stages the 3D view for a shot; the recipes reach the tabs, strips and zoom with `--key`.

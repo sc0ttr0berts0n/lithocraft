@@ -206,3 +206,15 @@ SCOPE, the Orders' depth on the section: --look Navigation --time 6 --do "0 star
 # amber "MISSES THE CROSSING".
 BEAM, cone in section aimed up 45: --scenario "Shift drill" --look Navigation --time 10 --do "0 set_beam_width narrow" --do "0 set_beam_aim 0 45" --do "4 pulse" --do "8 pulse" --key "1 navigation_strip 1"
 BEAM, cone in section dead ahead: --scenario "Shift drill" --look Navigation --time 10 --do "4 pulse" --do "8 pulse" --key "1 navigation_strip 1"
+
+# The equal-area Sweep (#242): a 100 m Sweep (60 s) at Quiet Ship on SWEEP's close-up, half-way and near its end:
+# dots spread evenly over the Lambert disc from the Beam's edge out, the latest green, not thickest in the middle.
+PROSPECT, equal-area Sweep half-way: --scenario "Prospecting drill" --look Navigation --time 36 --do "0 set_quiet_ship true" --do "0 set_sweep_range 100" --do "6 start_sweep" --key "1 navigation_strip 3"
+PROSPECT, equal-area Sweep near its end: --scenario "Prospecting drill" --look Navigation --time 63 --do "0 set_quiet_ship true" --do "0 set_sweep_range 100" --do "6 start_sweep" --key "1 navigation_strip 3"
+
+# Listening (#243): full power at 575 m, the Head cutting, zoomed to 10 km and back round to 100 m: a soft white band
+# where the next Boundary may lie, narrow this near; ~60 m off (540 m) a wider band (it may lie below the section pane
+# at 100 m); Quiet Ship at 30 s: nothing heard, no band.
+SCOPE, listening near a Boundary: --look Navigation --time 10 --do "0 start_below 575" --do "0 set_power 1" --do "1 set_course 90 30" --key "2 scope_zoom" --key "2 scope_zoom" --key "2 scope_zoom"
+SCOPE, listening about 60 m off: --look Navigation --time 15 --do "0 start_below 540" --do "0 set_power 1" --do "1 set_course 90 30" --key "2 scope_zoom" --key "2 scope_zoom" --key "2 scope_zoom"
+SCOPE, Quiet Ship hears nothing: --look Navigation --time 30 --do "0 start_below 575" --do "0 set_power 1" --do "1 set_course 90 30" --do "5 set_quiet_ship true" --key "2 scope_zoom" --key "2 scope_zoom" --key "2 scope_zoom"

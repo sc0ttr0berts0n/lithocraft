@@ -12,7 +12,7 @@
   Its six waves come from one `waves(channel, span, steps)` call a lane, which looks the Wobble and the guess up once; never draw them from `wobble_wave()` point by point, which cost the quiet frame half its time (#96).
 
 **The countdown track** (#170) is logarithmic toward NOW: `track_place()` (`TRACK_NEAR_S`, `TRACK_MARKS_S`), 10 s at the middle.
-**The shift lights** (#184, `ShiftLights`) take the track's place for about the last 10 s on a fresh Head: filling white from the outside in from 40 confinement times before the window, all green inside the confinement time either side, an amber flash for a miss; a worn Head's come later and stay green for less; `on_time_span()` is gone.
+**The shift lights** (#184, `ShiftLights`) take the track's place for about the last 5 s on a fresh Head (#241): filling white from the outside in from 20 confinement times (`ShiftLights.LEAD`) before the window, the first pair at `LEAD`, all green inside the confinement time either side, an amber flash for a miss; a worn Head's come later and stay green for less; `on_time_span()` is gone.
 
 **The pair** (#184, variant A, Two lanes; `station-screens.md`, "A pair of panels"): the left panel (624x480 px) is `PlasmaDisplay` with its controls TUNING [C], FREQ [Left]/[Right], AMP [Down]/[Up] (#194, `PanelButton.for_arrow(direction, action, index)`, since JetBrains Mono has no arrow glyphs), SHIFT [R]; STANDBY shows faint candidate Wobbles under its Counter-wave and "PREDICTED n% IN >".
 STANDBY's lane holds the transducer's heat bar (amber mark at `transducer_mark()`, Navigation's percent and words: TRANSDUCER COOL, TRANSDUCER HOT: ECHOES BLUR, TRANSDUCER HOT: COOLING) with PULSE [P] beside it, the spot shot (#194).

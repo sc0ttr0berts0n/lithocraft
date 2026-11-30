@@ -207,7 +207,7 @@ The Reactor's own pulse, aimed by itself where the projected path crosses the ne
 _Avoid_: Reactor ping, targeted pulse
 
 **Sweep**:
-Navigation's prospecting scan: a narrow beam wound in a spiral from the edge of the Beam's cone out to square across the vessel, each turn taking the same time, so it sees the forward hemisphere thickest ahead and nothing behind, its points arriving as it goes; a train of pulses, each heating the transducer.
+Navigation's prospecting scan: a narrow beam wound in a spiral from the edge of the Beam's cone out to square across the vessel, spaced for equal area (a golden-angle spiral), so rock off the axis gets as many echoes as rock ahead and nothing behind is seen, its points arriving as it goes; a train of pulses, each heating the transducer.
 _Avoid_: General scanner, all-round, ultrasound (for the tool), radar
 
 **Target**:

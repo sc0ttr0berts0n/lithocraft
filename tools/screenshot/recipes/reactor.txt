@@ -39,11 +39,13 @@ gliding: --look Reactor --time 3 --do "1 plot_glide 300" --do "1 start_glide"
 # lane reads against the rock round the vessel.
 out at idle: --look Reactor --time 8 --do "1 plot_glide 150" --do "1 start_glide"
 
-# The shift lights (#184): STANDBY tuned for the rock ahead, the Boundary about 6 s off: the lights have taken the
-# track's place (the track reads the approach until about 10 s off), filling from the outside toward the middle.
-shift lights filling: --scenario "Shift drill" --look Reactor --time 61 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+# The shift lights (#184, #241): STANDBY tuned for the rock ahead, the Boundary about 6 s off: the track still reads
+# the approach (the lights take over about 5 s off on a fresh Head since #241).
+shift lights, track still showing: --scenario "Shift drill" --look Reactor --time 61 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+# The Boundary about 4 s off: the lights have taken the track's place, filling from the outside toward the middle.
+shift lights filling: --scenario "Shift drill" --look Reactor --time 63 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
 # The same with the Head half worn: its shorter confinement time lights later, so fewer lights are lit.
-shift lights, Head half worn: --scenario "Shift drill" --look Reactor --time 61 --do "1 debug_wear_head 0.5" --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+shift lights, Head half worn: --scenario "Shift drill" --look Reactor --time 63 --do "1 debug_wear_head 0.5" --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
 
 # The Head just past the Boundary, no swap made, the confinement time run out: the lights flash a miss (amber in
 # their on half), BOUNDARY CROSSED and the swap's key beside it.

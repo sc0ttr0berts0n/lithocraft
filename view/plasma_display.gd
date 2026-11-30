@@ -568,7 +568,7 @@ func refresh() -> void:
 
 ## Whether the shift lights show in the track's place now: from the first
 ## pair lit before a Boundary (ShiftLights.LEAD confinement times before its
-## window, about the last 10 s on a fresh Head) through the window and a miss
+## window, about the last 5 s on a fresh Head) through the window and a miss
 ## after; the track the rest of the approach.
 func lights_take_over() -> bool:
 	return not sim.plasma_lost() and ShiftLights.takes_over(shift_lights())
