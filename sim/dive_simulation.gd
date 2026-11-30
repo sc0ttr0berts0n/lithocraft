@@ -66,8 +66,10 @@ const LINK_SOUND := Tunnel.LINK_SOUND
 const _GRAVITY := 9.81
 
 ## Length of the Lithocraft from Head to Tail, in metres: how far behind the
-## Head the tunnel is made. Tuned for play (ADR 0001).
-const _VESSEL_LENGTH_M := 12.0
+## Head the Column ends and the tunnel is made. The one account of it: the
+## Habitat's room is built from it (its Head section and its own length end at
+## the Tail end cap, #212). Tuned for play (ADR 0001).
+const VESSEL_LENGTH_M := 12.6
 
 ## How fast the Head spins down to idle under Quiet Ship, and back up after,
 ## as a share of full running per second. The vessel coasts while it spins
@@ -2798,7 +2800,7 @@ func glided_stretches() -> PackedVector2Array:
 ## Glide melted it, from the Column already in the Bore as it began to where
 ## it reached. Every place while a Glide runs.
 func column_absent(behind_head: float) -> bool:
-	return _glide.column_gone(_distance - behind_head, _VESSEL_LENGTH_M)
+	return _glide.column_gone(_distance - behind_head, VESSEL_LENGTH_M)
 
 
 ## Heat a Glide's jet carried away aft in the last step, per second: it never
@@ -2859,7 +2861,7 @@ func assay() -> Assay:
 	if id < 0:
 		return null
 	var feature: ColumnFeature = _survey.features()[id]
-	var to_tail := _VESSEL_LENGTH_M - (_distance - feature.at)
+	var to_tail := VESSEL_LENGTH_M - (_distance - feature.at)
 	var seconds := to_tail / _speed if _speed > 0.0 else INF
 	return Assay.new(feature, _survey.alongside(_distance), maxf(seconds, 0.0))
 
@@ -3147,7 +3149,7 @@ func rescue_time() -> float:
 
 ## Metres from the Head back to the Tail, where the tunnel behind is made.
 func vessel_length() -> float:
-	return _VESSEL_LENGTH_M
+	return VESSEL_LENGTH_M
 
 
 ## The porosity below which the Medium the Tail leaves fills the tunnel in.
@@ -3590,7 +3592,7 @@ func _share_power() -> void:
 ## Records the observed feature for as much of this step as it spends between
 ## the Head and the Tail. The slower the vessel, the longer it stays.
 func _record_observed_feature(dt: float, travelled: float) -> void:
-	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), _VESSEL_LENGTH_M,
+	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), VESSEL_LENGTH_M,
 			_in_column)
 	if feature != null:
 		_end_assay(feature)
@@ -3600,7 +3602,7 @@ func _record_observed_feature(dt: float, travelled: float) -> void:
 ## Every assay read in part whose feature is now out through the Tail, the
 ## Head at `distance`, ends with what was read (#193).
 func _end_assays_at_tail(distance: float) -> void:
-	for ended in _survey.assays_out_through_tail(distance, _VESSEL_LENGTH_M):
+	for ended in _survey.assays_out_through_tail(distance, VESSEL_LENGTH_M):
 		_end_assay(ended)
 
 
@@ -3655,7 +3657,7 @@ func _find_targets(place_before: Vector3) -> void:
 
 func _in_column(feature: ColumnFeature) -> bool:
 	var behind := _distance - feature.at
-	return behind >= 0.0 and behind <= _VESSEL_LENGTH_M and not column_absent(behind)
+	return behind >= 0.0 and behind <= VESSEL_LENGTH_M and not column_absent(behind)
 
 
 # --- Boundaries -----------------------------------------------------------
@@ -3813,13 +3815,13 @@ func _update_calls() -> void:
 	for starved in [[STATION_THERMAL, thermal_supplied()], [STATION_NAVIGATION, navigation_supplied()]]:
 		if starved[1] < 1.0:
 			StationCalls.offer(calls, starved[0], &"starved", 1.0 - starved[1], planned_low_power())
-	var tail_to_go := _tunnel.seal_call(_distance, _VESSEL_LENGTH_M)
+	var tail_to_go := _tunnel.seal_call(_distance, VESSEL_LENGTH_M)
 	if not is_nan(tail_to_go):
 		StationCalls.offer(calls, STATION_COMMS, &"tunnel_about_to_seal", tail_to_go)
 	if _survey.observed() < 0:
 		for feature in _survey.features():
 			if not feature.is_recorded() and _in_column(feature):
-				var to_tail := (_distance - feature.at) / _VESSEL_LENGTH_M
+				var to_tail := (_distance - feature.at) / VESSEL_LENGTH_M
 				StationCalls.offer(calls, STATION_BORE, &"feature_in_column", to_tail)
 	_calls.settle(calls, _events, _self_destructing)
 
@@ -4094,7 +4096,7 @@ func _pay_for_repairs(rescue_seconds := 0.0) -> SurveyLink.Repairs:
 ## The Tail leaves the tunnel behind it (Tunnel.leave()): lined or rough in
 ## porous rock, as the Head crawled or glided there, filled in dense rock.
 func _update_tunnel() -> void:
-	var tail := _distance - _VESSEL_LENGTH_M
+	var tail := _distance - VESSEL_LENGTH_M
 	if tail > _tunnel.tail_at():
 		var was_sealed := _tunnel.sealed()
 		_tunnel.leave(tail, _medium_at_distance(tail).porosity, _glide.glided_within, _events)

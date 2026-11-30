@@ -14,8 +14,10 @@ extends Node3D
 const BORE_RADIUS := 0.8
 const OUTER_RADIUS := 3.3
 ## The Habitat's length along the Bore: its height when the Lithocraft dives
-## or climbs. A can of beans, about 1.45 times as tall as it is wide.
-const LENGTH := 9.6
+## or climbs. A can of beans, about 1.45 times as tall as it is wide. Its Tail
+## end cap is the simulation's Tail, so it is the vessel's length less the Head
+## section in front of it (HABITAT_BEHIND_HEAD_M).
+const LENGTH := DiveSimulation.VESSEL_LENGTH_M - HABITAT_BEHIND_HEAD_M
 ## How far along the Bore from the Head end floor the ring of Stations and the
 ## Arm's rail are: working height for a crew member standing on that floor in
 ## a dive, and far enough that no Station's screen or key panel reaches the
