@@ -58,6 +58,12 @@ const BASELINE_EVERY := 10
 const GLIDE_WAIT_FRAMES := 1200
 ## The most pulses sent to fill the point cloud.
 const FILL_PULSES := 600
+## Dive time skipped while the transducer refuses pulses (#192), filling the
+## cloud, and the most skipped in all; then skipped again until it is cool,
+## so the measured pulses are not refused.
+const COOL_SKIP_S := 4.0
+const COOL_MOST_S := 600.0
+const COOL_HEAT := 0.1
 
 var _probe: CostProbe
 var _sim: DiveSimulation
@@ -108,10 +114,19 @@ func _initialize() -> void:
 			habitat.seat_at(condition.seat)
 		if condition.get("fill", false):
 			var pulses := 0
-			while _sim.point_count() < _sim.point_capacity() and pulses < FILL_PULSES:
-				_probe.send(&"pulse")
+			var cooled := 0.0
+			while _sim.point_count() < _sim.point_capacity() and pulses < FILL_PULSES and cooled < COOL_MOST_S:
+				if _sim.transducer_locked():
+					_probe.send(&"debug_skip", [COOL_SKIP_S])
+					cooled += COOL_SKIP_S
+				else:
+					_probe.send(&"pulse")
+					pulses += 1
 				await _frame()
-				pulses += 1
+			while _sim.transducer_heat() > COOL_HEAT and cooled < COOL_MOST_S:
+				_probe.send(&"debug_skip", [COOL_SKIP_S])
+				cooled += COOL_SKIP_S
+				await _frame()
 		if condition.get("hull_worst", false):
 			var skipped := 0.0
 			while not _sim.hull_taking_damage() and skipped < HEAT_MOST_S:

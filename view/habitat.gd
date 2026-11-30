@@ -1252,21 +1252,31 @@ func _course_line() -> Array:
 ## Navigation's status lines, under its point cloud and moving map (which
 ## show the Course): the Course plotted, whether the Drive follows it or how
 ## far off it steers (the Drive's own words, CourseDeviation), how quiet the
-## vessel is and the points heard, the Beam's width, reach and switch, the
-## scan's estimate of the rock beyond the Boundary ahead (ScanDisplay's words),
+## vessel is, the points heard and the transducer's heat, the Beam's width,
+## reach and switch, the scan's estimate of the rock beyond the Boundary ahead (ScanDisplay's words),
 ## and its power.
 func _show_navigation() -> void:
 	_navigation.show_lines([
 		_course_line(),
 		["Drive is off the Course by %s" % CourseDeviation.of(_sim), StationTheme.SELECTED]
 				if _sim.overriding() else ["Drive follows the Course", StationTheme.ENGAGED],
-		"%s  noise %d%%  %d points" % ["QUIET SHIP" if _sim.quiet_ship() else "under way",
-			roundi(_sim.noise() * 100.0), _sim.point_count()],
+		_listening_line(_sim),
 		[_beam_line(_sim), StationTheme.SELECTED],
 		ScanDisplay.rock_label(_sim),
 		_glide_plot_line(_sim),
 		_power_line(_sim.navigation_request(), _sim.navigation_draw()),
 	])
+
+
+## Navigation's line for how well it hears: how quiet the vessel is, the
+## points heard, and the transducer's heat (#192), amber past its mark (where
+## echoes are heard less clearly) and saying so while it refuses pulses.
+static func _listening_line(sim: DiveSimulation) -> Array:
+	var heat := "TRANSDUCER HOT: COOLING" if sim.transducer_locked() \
+			else "transducer %d%%" % roundi(sim.transducer_heat() * 100.0)
+	return ["%s  noise %d%%  %d points  %s" % ["QUIET SHIP" if sim.quiet_ship() else "under way",
+			roundi(sim.noise() * 100.0), sim.point_count(), heat],
+			StationTheme.CAUTION if sim.transducer_heat() > sim.transducer_mark() else StationTheme.NOW]
 
 
 ## Navigation's line for the Beam: its width and cone, where it is aimed

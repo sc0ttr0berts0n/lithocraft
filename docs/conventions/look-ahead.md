@@ -31,3 +31,5 @@ Step states reach the view and tests as `DiveSimulation.STEP_*`, as Station name
 `waves(CHANNEL_STANDBY, …)` also returns `guesses`, `residuals` and `inside` for five of the allowed Wobbles at a third of `steps` (`_SPREAD_COARSER`), for the cost budget; they are empty on ACTIVE and with no scan.
 A guess held at a Glide's idle firms with each pulse (`LookAhead.firm(truth, clarity, seed)`, called by `_firm_held_guess()` after `_send_pulse()`): each pulse takes a share of the doubt left, more the cleaner it is heard.
 The first idle pulse rebuilds the guess round the rock round the vessel, so its middle may jump once; a hold after a crossing does not firm.
+
+**The crossing (#192).** STANDBY's guess is as sure as the scan is where the projected path crosses the Inferred Boundary ahead, not along the Head's direction: `transducer-and-spot-shot.md`.

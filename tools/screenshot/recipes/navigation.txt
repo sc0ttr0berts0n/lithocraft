@@ -34,7 +34,7 @@ plan and section, narrow Beam: --scenario "Shift drill" --look Navigation --time
 world-up 3D, narrow Beam: --scenario "Shift drill" --look Navigation --time 10 --do "0 debug_next_scan_view" --do "0 debug_next_scan_view" --do "0 set_beam_width narrow" --do "4 pulse" --do "8 pulse"
 
 # The Beam pulsing by itself: the First dive under way at full power with the switch on and no key pressed;
-# the Beam line says it pulses as it goes and the cloud grows as the vessel covers ground.
+# the Beam line says "next pulse in N m" and the cloud grows as the vessel covers ground.
 Beam pulsing by itself, under way: --look Navigation --time 60 --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true"
 
 # Surface control's survey beside the vessel's own points (ticket #118): the First dive from the surface,
@@ -141,6 +141,8 @@ world-up 3D, the surface: --look Navigation --time 6 --do "0 debug_next_scan_vie
 beam strip, pulse countdown: --look Navigation --time 5 --do "0 set_power 1" --do "0 set_beam_pulsing true"
 # The same, narrow and aimed off dead ahead: the crowded label still holds the countdown, no word over another.
 beam strip, aimed narrow with countdown: --look Navigation --time 5 --do "0 set_power 1" --do "0 set_beam_pulsing true" --do "0 set_beam_width narrow" --do "0 set_beam_aim 45 30"
+# Navigation's Beam line counting down with the strip (#201): "next pulse in 11 m" while it pulses by itself.
+Beam line, next pulse in: --look Navigation --time 20 --do "0 set_power 1" --do "0 set_beam_pulsing true"
 
 # The Glide's heat reach (#172): a 300 m plot, well short of the heat reach; the Glide line shows the heat
 # reach and the scan's extent, and the scan view draws the reach as a cap line.
@@ -150,3 +152,9 @@ Glide plotted short of its heat reach: --look Navigation --time 3 --do "1 plot_g
 # the Boundary 70 m down, two pulses at Quiet Ship. (The hover card on the point cloud needs a captured mouse,
 # which the tool does not do.)
 moving map, density key and sandstone fill: --look Navigation --time 26 --do "0 start_below 70" --do "0 set_quiet_ship true" --do "20 pulse" --do "24 pulse"
+
+# Transducer heat (#192): Quiet Ship, ten pulses by hand a quarter second apart: the third status line reads
+# "transducer n%" in amber, past its mark (echoes heard less clearly).
+transducer hot, past its mark: --look Navigation --time 5 --do "0 set_quiet_ship true" --do "1 pulse" --do "1.25 pulse" --do "1.5 pulse" --do "1.75 pulse" --do "2 pulse" --do "2.25 pulse" --do "2.5 pulse" --do "2.75 pulse" --do "3 pulse" --do "3.25 pulse"
+# Twenty: the transducer reaches the top at about the fourteenth, refusing pulses until it cools: "TRANSDUCER HOT: COOLING".
+transducer at the top, cooling: --look Navigation --time 8 --do "0 set_quiet_ship true" --do "1 pulse" --do "1.25 pulse" --do "1.5 pulse" --do "1.75 pulse" --do "2 pulse" --do "2.25 pulse" --do "2.5 pulse" --do "2.75 pulse" --do "3 pulse" --do "3.25 pulse" --do "3.5 pulse" --do "3.75 pulse" --do "4 pulse" --do "4.25 pulse" --do "4.5 pulse" --do "4.75 pulse" --do "5 pulse" --do "5.25 pulse" --do "5.5 pulse" --do "5.75 pulse"

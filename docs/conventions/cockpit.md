@@ -10,7 +10,7 @@ The Drive's seat (#180, `view/cockpit.gd`, `Cockpit`); its keys are in `key-map.
   Q / E roll calls `nudge_heading` only while the Drive steers straight up or down and no Glide runs (the lean); anywhere else a notice says the Lithocraft rolls only there, since the simulation's vessel does not roll.
 
 **The windows** (#181, #205).
-Each end cap has a ring of window round the Bore (`Habitat.WINDOW_INNER` to `WINDOW_OUTER`), drawn by `EndWindow` (`view/end_window.gd`): it darkens like a welding filter as a Glide's thrust builds and is open at Quiet Ship; the aft window is black until #182.
+Each end cap has a ring of window round the Bore (`Habitat.WINDOW_INNER` to `WINDOW_OUTER`), drawn by `EndWindow` (`view/end_window.gd`): it darkens like a welding filter as a Glide's thrust builds and is open at Quiet Ship; beyond the Tail cap the aft window shows `AftWindow` (#182, `glide-look.md`).
 The cap's lettering is on a metal rim outside the window (`LETTERING_RADIUS`), none in the seated view; a test checks any lettering in view reads the right way round.
 `FrontWindow` (`view/front_window.gd`) draws beyond the Head cap: the chamber's tile wall, the plasma ring (its edge glows and Flares, shimmering with the Wobble) and the funnel (white-hot melt round the dark Column face, cooling toward the Habitat, rushing inward in a Glide).
 Its plasma states (steady, flaring, worn or hot spots, lost, relit) and melt heat come from `PlasmaLook` (`view/plasma_look.gd`), from the simulation's state and dive time only; it notes when the plasma was lost or relit and cutting stopped from what it sees each step, the first thing seen counting as long so.

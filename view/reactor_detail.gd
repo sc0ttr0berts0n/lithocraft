@@ -15,9 +15,10 @@
 ##                     verdict.
 ##
 ## Then the Band as a bar beside what it has narrowed from, and the Head's
-## wear; room for the Reactor's PULSE, transducer heat and the emergency
-## store (#194); and the controls that are not tuning: RELIGHT, lit only
-## while there is a lost plasma to relight, and the Reactor's autopilot.
+## wear; room for transducer heat and the emergency store (#194); and the
+## controls that are not tuning: RELIGHT, lit only while there is a lost
+## plasma to relight, the Reactor's autopilot, and the spot shot (#192),
+## dimmed while the transducer refuses pulses.
 ##
 ## It reads only the simulation and keeps no state. Its writing is Labels
 ## under the Theme; its colours are StationTheme's.
@@ -59,6 +60,9 @@ var _band := Label.new()
 var _wear := Label.new()
 var _relight := PanelButton.for_key("RELIGHT", &"relight", 0, _CONTROL_FONT)
 var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_reactor", 0, _CONTROL_FONT)
+## The spot shot (#192): a pulse aimed by itself where the path crosses the
+## next Boundary, dimmed while the transducer refuses pulses.
+var _spot_shot := PanelButton.for_key("SPOT SHOT", &"spot_shot", 0, _CONTROL_FONT)
 
 
 ## The figure for a channel: STANDBY's odds of staying inside the Band (0 to
@@ -136,7 +140,7 @@ func labels() -> Array[Label]:
 
 
 func buttons() -> Array[PanelButton]:
-	var all: Array[PanelButton] = [_relight, _autopilot]
+	var all: Array[PanelButton] = [_relight, _autopilot, _spot_shot]
 	return all
 
 
@@ -217,6 +221,7 @@ func _write() -> void:
 	_mean(_wear, StationTheme.CAUTION if DiveSimulation.CAUSE_WORN in sim.steadiness_causes() else StationTheme.NOW)
 	_relight.set_state(sim.plasma_lost(), false)
 	_autopilot.set_state(true, sim.autopilot(DiveSimulation.STATION_REACTOR))
+	_spot_shot.set_state(not sim.transducer_locked(), false)
 
 
 func _place() -> void:

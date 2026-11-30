@@ -24,6 +24,10 @@ _Avoid_: Bridge, cabin, deck
 The aft section of the Lithocraft, where melt and exhaust leave.
 _Avoid_: Stern, nozzle, engine
 
+**Bead**:
+The Tail's glass lining of the tunnel wall: the Column melted as it leaves the Tail and wound onto the wall by the Tail's spinner as a glowing spiral, orange cooling to dark glass, so no Column remains behind the Tail.
+_Avoid_: Lining tube, spiral weld
+
 **Medium**:
 Whatever the Lithocraft is currently travelling through, such as sand, rock, atmosphere or vacuum.
 _Avoid_: Terrain, environment, material
@@ -59,6 +63,10 @@ _Avoid_: Gear change, transition, retune
 **Shift dial**:
 The Reactor's two channels of tuning, like an airliner radio's: ACTIVE holds the plasma now, STANDBY holds a Counter-wave prepared for the Medium ahead, and the Shift swaps them.
 _Avoid_: Dial (alone), selector, preset
+
+**Shift lights**:
+The Reactor's row of lights that take the Boundary countdown's place for its last seconds: they fill toward the middle as the Boundary nears, all green inside the confinement time either side of it, an amber flash for a Shift missed.
+_Avoid_: Shift timer, rev lights
 
 **Active**:
 The Shift dial's channel whose tuning holds the plasma now.
@@ -120,6 +128,10 @@ _Avoid_: Background noise, self-noise level
 How good Navigation's pulse module is, 1 to 3; each grade lowers the margin over the Noise floor an echo needs to be heard clearly, and it is kept between dives.
 _Avoid_: Sonar level, scanner tier, transducer rank
 
+**Transducer heat**:
+How hot Navigation's transducer is from its pulses, bleeding off by itself; past its mark every echo is heard less clearly, and at the top every pulse is refused until it cools.
+_Avoid_: Sonar temperature, overheat meter
+
 **Course**:
 The heading and pitch Navigation plots for the Lithocraft to follow; the Drive steers toward it.
 _Avoid_: Route, waypoint, path, heading (for the plotted target)
@@ -168,6 +180,10 @@ _Avoid_: Cooler level, heat sink tier
 **Beam**:
 Navigation's scan of the way ahead: a cone of sound pulses, reaching further the narrower it is set.
 _Avoid_: Forward scanner, ping, sonar, radar
+
+**Spot shot**:
+The Reactor's own pulse, aimed by itself where the projected path crosses the next Inferred Boundary, at the narrowest width that takes in where the crossing may lie; it heats the transducer as any pulse does and leaves Navigation's Beam as it was.
+_Avoid_: Reactor ping, targeted pulse
 
 **Sweep**:
 Navigation's prospecting scan: a narrow beam wound in a spiral from the edge of the Beam's cone out to square across the vessel, each turn taking the same time, so it sees the forward hemisphere thickest ahead and nothing behind, its points arriving as it goes.
@@ -238,6 +254,10 @@ _Avoid_: Flag, warning (for a caution), bulb, indicator
 **Station**:
 A place on the ring round the Habitat's wall where a crew member controls one of the Lithocraft's systems; the ring slides to whichever end of the Habitat is the floor.
 _Avoid_: Console, panel, terminal, seat
+
+**Pair of panels**:
+A Station's controls as two panels folding out from the Habitat ring while the crew is at it: readings and controls on the left, the selected detail on the right, each control clicked from the Arm or pressed by the key printed on it; the Reactor is the first.
+_Avoid_: Dashboard
 
 **Reactor**:
 The Station that controls the Head's plasma and the power it supplies.

@@ -11,4 +11,10 @@
   It keeps no state but its pace (`ScreenPace`); its writing is `Label`s, never drawn strings, tested not to overlap, and its waves run on the dive's clock.
   Its six waves come from one `waves(channel, span, steps)` call a lane, which looks the Wobble and the guess up once; never draw them from `wobble_wave()` point by point, which cost the quiet frame half its time (#96).
 
-**The countdown track** (#170) is logarithmic toward NOW: `track_place()` (`TRACK_NEAR_S`, `TRACK_MARKS_S`), 10 s at the middle, with a green span `PlasmaDisplay.on_time_span(countdown, confinement_time())` either side of the Boundary marker.
+**The countdown track** (#170) is logarithmic toward NOW: `track_place()` (`TRACK_NEAR_S`, `TRACK_MARKS_S`), 10 s at the middle.
+**The shift lights** (#184, `ShiftLights`) take the track's place for about the last 10 s on a fresh Head: filling white from the outside in from 40 confinement times before the window, all green inside the confinement time either side, an amber flash for a miss; a worn Head's come later and stay green for less; `on_time_span()` is gone.
+
+**The pair** (#184, variant A, Two lanes; `station-screens.md`, "A pair of panels"): the left panel (624x480 px) is `PlasmaDisplay` with its controls TUNING [C], FREQ [N]/[M], AMP [J]/[K], SHIFT [R]; STANDBY shows faint candidate Wobbles under its Counter-wave and "PREDICTED n% IN >".
+The right (496x480 px, `ReactorDetail`) follows the selected lane (design 26): STANDBY's fan with the odds large, the verdict and how sure; ACTIVE's Residual's size; the Band and Head wear bars, RELIGHT [I], AUTOPILOT [E] and SPOT SHOT [P] (#192, dimmed while the transducer refuses pulses).
+`PlasmaDisplay` fetches `waves()` once per refresh (`traced()`) and refreshes `ReactorDetail`; clicking a lane's names picks it.
+The status lines stay on the left panel for now (#194 moves them to its POWER tab); the left panel's controls row is full at 624 px (SHIFT ends 20 px short of its end), so #194's PULSE goes on the right panel's row beside SPOT SHOT.

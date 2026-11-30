@@ -592,7 +592,8 @@ func _place() -> void:
 
 ## The controls along the foot, left to right, each as wide as its words
 ## and key need: the tuning pair and the frequency and amplitude pairs
-## together, then SHIFT; the rest of the row is left for PULSE (#194).
+## together, then SHIFT, which nearly fills the row: the Reactor's pulses are on
+## the right panel (ReactorDetail).
 func _place_controls() -> void:
 	var row := controls_rect()
 	var x := row.position.x

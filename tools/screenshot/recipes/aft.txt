@@ -1,0 +1,31 @@
+# The aft window (ticket #182): beyond the Tail cap, the Tail melts the Column as it leaves and a spinner
+# winds the melt onto the tunnel wall as a glowing spiral bead, orange fading to dark glass; in a Glide, the
+# jet leaving the Tail with shock diamonds. From the repo root:
+# tools/screenshot/shot.sh --sheet tools/screenshot/recipes/aft.txt
+# All on the First dive from the surface but the last, which skips to a climb with debug_skip.
+
+# The Crawl at full power, seen from the floor looking up at the Tail cap: the Column's end slumping into
+# melt, melt flung to the spinner, the bead along the wall glowing nearest the Tail and dark further off.
+crawl from the floor: --look crew --time 30 --tilt 80 --do "0 set_power 1"
+
+# The same from the Arm's hold at the Drive, turned to face the Tail end.
+crawl from the Arm at the Drive: --look Drive --time 30 --turn 180 --tilt 50 --do "0 set_power 1"
+
+# Quiet Ship from 25 s: the vessel stopped, the spinner stopped with it, the bead cooled toward dark glass
+# (no light below the Draper point).
+stopped and cooled: --look crew --time 40 --tilt 80 --do "0 set_power 1" --do "25 set_quiet_ship true"
+
+# A Glide of 400 m, 4 s in: no bead on the rough wall, the jet leaving the Tail with shock diamonds
+# (stacked rings seen end-on; the jet shows only beyond about 7 m behind the Tail from inside).
+gliding: --look crew --time 5 --tilt 80 --do "1 plot_glide 400" --do "1 start_glide"
+
+# The same from the Arm's hold at the Drive.
+gliding from the Arm: --look Drive --time 5 --turn 180 --tilt 50 --do "1 plot_glide 400" --do "1 start_glide"
+
+# A Glide of 150 m, shifted back to the Crawl at 9 s: once the Column cut since reaches the Tail, the bead
+# starts again behind it.
+after a Glide, bead again: --look crew --time 60 --tilt 80 --do "1 plot_glide 150" --do "1 start_glide" --do "9 shift" --do "9 set_power 1"
+
+# A climb in dense rock (debug_skip to it), looking down at the Tail cap: the tunnel sealed, a glowing melt
+# wall close behind the Tail and no bead.
+sealed tunnel climbing: --look Drive --time 607 --tilt -70 --do "0 start_below 800" --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true" --do "0 set_course 0 -90" --do "1 debug_skip 500"
