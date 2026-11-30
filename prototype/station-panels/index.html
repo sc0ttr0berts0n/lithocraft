@@ -655,11 +655,19 @@ function canCore(){
 }
 // cut (the Head's cross-cut) → blow (the blade cuts A, then B, as they pass the Tail) → drop (the core sample into
 // its chamber) → clear (the rest blown out past the Tail, a thunk as the last of it goes) → idle, the Bore empty
-const BLOW_V = 5, CUT_T = .8, DROP_T = 1.2;   // m/s: a mark at the Bore's halfway point reaches the blade in about 3 s
+const BLOW_V = 5, CUT_T = .8, DROP_T = 1.2, BLADE_T = 2;   // BLADE_T: the slide pauses at each mark while the blade cuts (the developer)
+// BLOW_V in m/s: a mark at the Bore's halfway point reaches the blade in about 3 s
 function coringStep(dt){
   const B = W.bore, c = B.core; if (c.phase === "idle") return;
   c.t += dt;
   if (c.phase === "cut"){ if (c.t >= CUT_T){ c.phase = "blow"; c.t = 0; sfx.hiss(Math.max(.3, (L_BORE - colX(c.b)) / BLOW_V / W.rate)); } return; }
+  if (c.phase === "bladeA" || c.phase === "bladeB"){
+    if (c.t >= BLADE_T){
+      if (c.phase === "bladeA"){ c.cutA = true; c.phase = "blow"; c.t = 0; sfx.hiss(Math.max(.3, (L_BORE - colX(c.b)) / BLOW_V / W.rate)); }
+      else { c.phase = "drop"; c.t = 0; }
+    }
+    return;
+  }
   if (c.phase === "drop"){
     if (c.t >= DROP_T){
       const sg = segAt((c.a + c.b) / 2);
@@ -669,8 +677,8 @@ function coringStep(dt){
     return;
   }
   c.v = Math.min(BLOW_V, c.v + BLOW_V / .4 * dt); c.s += c.v * dt;   // the gas gets it moving in under half a second
-  if (!c.cutA && colX(c.a) >= L_BORE){ c.cutA = true; c.flash = { n: "A", at: W.t }; sfx.tick(); }
-  if (c.phase === "blow" && colX(c.b) >= L_BORE){ c.s -= colX(c.b) - L_BORE; c.v = 0; c.flash = { n: "B", at: W.t }; sfx.tick(); c.phase = "drop"; c.t = 0; return; }
+  if (c.phase === "blow" && !c.cutA && colX(c.a) >= L_BORE){ c.s -= colX(c.a) - L_BORE; c.v = 0; c.flash = { n: "A", at: W.t }; sfx.tick(); c.phase = "bladeA"; c.t = 0; return; }
+  if (c.phase === "blow" && colX(c.b) >= L_BORE){ c.s -= colX(c.b) - L_BORE; c.v = 0; c.flash = { n: "B", at: W.t }; sfx.tick(); c.phase = "bladeB"; c.t = 0; return; }
   if (c.phase === "clear" && c.s >= L_BORE){   // the cut face, last of the Column, has passed the Tail
     B.goneU = c.cutU; B.gas = GAS[c.rock] || "gas"; B.thunkAt = W.t; sfx.thunk();
     B.A = B.B = null; c.phase = "idle"; c.why = `${coreName(c.chamber)} ABOARD · BORE BLOWN CLEAR`;
@@ -1476,6 +1484,7 @@ const BORE = {
 const CORE_PH = { cut: "CROSS-CUTTING THE COLUMN AT THE HEAD", blow: "GAS BLOWS THE COLUMN DOWN THE BORE · THE BLADE CUTS A AND B AS THEY PASS", drop: "THE CORE SAMPLE DROPS INTO ITS CHAMBER", clear: "BLOWING THE REST OUT PAST THE TAIL" };
 function boreLine(){ const B = W.bore, c = B.core;
   if (c.phase === "cut") return `<span class="c">CROSS-CUT AT THE HEAD</span>`;
+  if (c.phase === "bladeA" || c.phase === "bladeB") return `<span class="c">BLADE CUTTING AT ${c.phase === "bladeA" ? "A" : "B"}</span>`;
   if (c.phase === "blow" || c.phase === "clear") return `<span class="c">GAS DRIVING · ${f1(c.v)} m/s</span>`;
   if (c.phase === "drop") return `<span class="c">CORE DROPPING</span>`;
   if (B.thunkAt != null && W.t - B.thunkAt < 1.5) return `<span class="am">THUNK · BLOWN CLEAR</span>`;
