@@ -34,3 +34,8 @@ Picked on 29 November 2026 from `prototype/station-panels` (#189); open points g
   Real basis: an airliner's mode control panel, where turning the HDG knob moves a heading bug and the aircraft turns to it.
   The developer likes how the goal line and the heading line start apart and then close up as the Drive steers onto the Course; keep both drawn.
 - **COURSE TO TARGET** sets heading and pitch straight at the selected Target from where the vessel is now, one press; the dials then show what it set, for fine-tuning.
+- **Coring blows the Column down the Bore** (the developer's idea, overtaking round 4's "coring takes the Drive"): the Head cross-cuts the Column free at its face, gas fed in at the Head end drives the whole Column toward the Tail like a pipeline pig, the blade at the Tail cuts at A and B as they pass, and the core sample drops into its chamber, in about 3 s, with the vessel standing still.
+  Real basis: the Column is a close-fitting slug in the Bore, joined to the rock only at the Head face; pipeline pigs and pneumatic-tube capsules are driven at metres per second by gas behind them.
+  The developer wanted the speed honestly "lied" in the world rather than a time skip: about 3 s, since waiting with nothing to decide is dead air.
+- **What is pushed out past the Tail has no effect on the link**: the Column is far narrower than the tunnel the whole vessel bores, so light passes round it (the developer); it ends in the Tail's spiral bead on the tunnel wall, as all Column does.
+- **After coring, the Bore is empty at the Head end and refills as the vessel crawls**: there is nothing there to Assay or core until new Column fills in.
