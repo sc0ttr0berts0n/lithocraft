@@ -1,5 +1,6 @@
 ## Navigation's transducer, the piezoelectric array every pulse is sent and
-## heard through, whichever Station sends it: each pulse heats it, and the
+## heard through, whichever Station sends it: each pulse heats it (a Sweep's
+## rays too, as the burst of pulses a Sweep is, #197), and the
 ## heat bleeds off by itself. Past a mark it weakens, so the margin an echo
 ## needs over the noise grows and a pulse is heard less clearly; at the top it
 ## refuses to pulse until it has cooled back to the mark.
@@ -49,7 +50,14 @@ func locked() -> bool:
 
 ## A pulse went out through it: it is hotter, and at the top it locks.
 func fired() -> void:
-	_heat = minf(_heat + _HEAT_PER_PULSE, 1.0)
+	heated(_HEAT_PER_PULSE)
+
+
+## Sound went out through it worth `share` of the way from cool to the top
+## (a Sweep's ray, Sweep.heat_per_ray(), #197): it is hotter, and at the top
+## it locks.
+func heated(share: float) -> void:
+	_heat = minf(_heat + maxf(share, 0.0), 1.0)
 	if _heat >= 1.0:
 		_locked = true
 

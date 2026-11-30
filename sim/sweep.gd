@@ -32,6 +32,14 @@ const _LISTEN_SPEED_M_S := 4000.0
 ## The half-angle of the Sweep's own narrow beam, degrees: what its echoes'
 ## gain is counted from (Echoes.gain_of()). Tuned for play (ADR 0001).
 const _BEAM_HALF_ANGLE_DEG := 5.0
+## The heat its rays put into the transducer each second of a Sweep, as a
+## share of the way from cool to the top (Transducer.heated()): a Sweep is a
+## burst of pulses. Each ray is the louder the further it must reach, and is
+## sent the less often, so a Sweep heats the transducer alike at every range
+## (heat_per_ray()). Tuned for play (ADR 0001): one Sweep from cold levels off
+## under the transducer's mark, so its echoes stay clear, and one straight
+## after starts hot.
+const _HEAT_PER_S := 0.035
 ## Seconds between the batches its echoes are handed into the cloud in, so
 ## the cloud and its fit change a few times a turn, not every step. Tuned for
 ## play (ADR 0001).
@@ -71,6 +79,13 @@ static func duration(metres: float) -> float:
 ## Seconds one ray listens at a range.
 static func listen_s(metres: float) -> float:
 	return 2.0 * metres / _LISTEN_SPEED_M_S
+
+
+## The heat one ray at a range puts into the transducer (Transducer.heated()):
+## louder the further it must reach, in step with how much longer it listens,
+## so the heat per second is the same at every range.
+static func heat_per_ray(metres: float) -> float:
+	return _HEAT_PER_S * listen_s(metres)
 
 
 ## How much stronger the Sweep's echoes are than the middle Beam's: its narrow

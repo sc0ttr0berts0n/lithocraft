@@ -412,6 +412,19 @@ func set_course(heading_degrees: float, pitch_degrees: float) -> void:
 	_plot_course(heading_degrees, pitch_degrees)
 
 
+## Navigation's COURSE TO TARGET (#197): the Course aimed straight at the
+## middle of the target the Orders name `label`, as the scan has it
+## (target_regions()), from where the Head is now; set_course() of that, so
+## under the Drive's autopilot it pends until EXEC. A target the scan has no
+## place for (none of that label, or no survey) changes nothing.
+func course_to_target(label: StringName) -> void:
+	for region in target_regions():
+		if region.label == label:
+			var aim := DriveSteering.aim_at(region.centre - _position)
+			set_course(aim.x, aim.y)
+			return
+
+
 func _plot_course(heading_degrees: float, pitch_degrees: float) -> void:
 	_drive.plot(heading_degrees, pitch_degrees)
 	_glide.plot(0.0, 0.0)  # A Glide plotted along the old Course is given up.
@@ -2754,6 +2767,14 @@ func remembered_path() -> PackedVector2Array:
 	return path
 
 
+## The path behind as places in the world frame (as head_position()), oldest
+## first, from where the dive began to the Head's place now: remembered_path()
+## with where each piece lies, for drawing the dive's track from above
+## (Navigation's plan, #197). A copy.
+func remembered_track() -> PackedVector3Array:
+	return _path_places.duplicate()
+
+
 ## The way the Head points in the world frame, unit length: straight down (-Y)
 ## diving, along -Z travelling level at heading 0.
 func heading() -> Vector3:
@@ -4452,7 +4473,8 @@ func _send_spot_shot() -> void:
 
 
 ## The running Sweep's time goes on by a step: the rays now due are cast from
-## where the Head is now, along the spiral turned about the way it points now,
+## where the Head is now (each a pulse through the transducer, heating it;
+## none while it is locked, #197), along the spiral turned about the way it points now,
 ## and each echo is placed as if from where the Sweep began about its first
 ## axis (Sweep.where_placed()). Each batch's points are handed into the cloud
 ## together; a finished Sweep ends.
@@ -4461,6 +4483,11 @@ func _listen_to_sweep(dt: float) -> void:
 		return
 	var reach := minf(_sweep.running_range(), Echoes.reach(Sweep.gain()))
 	for index in _sweep.due(dt):
+		# A ray is a pulse (#197): a locked transducer sends none, and each
+		# one sent heats it.
+		if _transducer.locked():
+			continue
+		_transducer.heated(Sweep.heat_per_ray(_sweep.running_range()))
 		var direction := _sweep.direction(index, heading())
 		var before: ScanPoint = null
 		for echo in _layout.echoes_along(_position, direction, Sweep.gain(), reach):

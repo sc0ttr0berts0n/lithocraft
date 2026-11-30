@@ -163,3 +163,12 @@ static func direction_of(heading_degrees: float, pitch_degrees: float) -> Vector
 	var p := deg_to_rad(pitch_degrees)
 	var h := deg_to_rad(heading_degrees)
 	return Vector3(cos(p) * sin(h), -sin(p), -cos(p) * cos(h)).normalized()
+
+
+## The heading and pitch, degrees, of the way `offset` (world frame) points,
+## as direction_of() takes them: Vector2(heading 0..360, pitch -90..90).
+## Straight up or down the heading is 0.
+static func aim_at(offset: Vector3) -> Vector2:
+	var level := Vector2(offset.x, -offset.z)
+	var heading := 0.0 if level.is_zero_approx() else fposmod(rad_to_deg(atan2(level.x, level.y)), 360.0)
+	return Vector2(heading, rad_to_deg(atan2(-offset.y, level.length())))
