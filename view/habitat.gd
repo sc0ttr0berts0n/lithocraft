@@ -894,6 +894,12 @@ func _key_relight(_index: int) -> void:
 	_sim.relight()
 
 
+## Reactor: the spot shot, its own pulse aimed by itself at where the
+## projected path crosses the next Boundary; Navigation's Beam is untouched.
+func _key_spot_shot(_index: int) -> void:
+	_sim.spot_shot()
+
+
 ## E at each Station: its autopilot's switch, on / off.
 func _key_autopilot_reactor(_index: int) -> void:
 	_switch_autopilot(DiveSimulation.STATION_REACTOR)

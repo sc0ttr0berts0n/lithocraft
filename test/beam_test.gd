@@ -290,6 +290,10 @@ func test_pulsing_at_any_width_keeps_the_cloud_at_its_bound() -> void:
 		sim.set_beam_pulsing(true)
 		var most := 0
 		for i in 150:
+			for wait in 600:  # It refuses until it cools.
+				if not sim.transducer_locked():
+					break
+				sim.advance(0.25)
 			sim.pulse()
 			sim.advance(0.25)
 			most = maxi(most, sim.point_count())

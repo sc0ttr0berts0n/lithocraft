@@ -57,6 +57,26 @@ func half_angle() -> float:
 	return _HALF_ANGLE_DEG[_width]
 
 
+## The half-angle of a cone this wide (one of WIDTHS), degrees.
+static func half_angle_of(width: StringName) -> float:
+	return _HALF_ANGLE_DEG[width]
+
+
+## The narrowest width (one of WIDTHS) whose cone about `axis` (a unit
+## vector) from `origin` takes in every one of `places`: the most the same
+## energy can be concentrated while still reaching all of them. WIDE when
+## none takes them all in.
+static func narrowest_taking_in(origin: Vector3, axis: Vector3, places: Array[Vector3]) -> StringName:
+	var needed := 0.0
+	for place in places:
+		if not place.is_equal_approx(origin):
+			needed = maxf(needed, rad_to_deg(axis.angle_to(place - origin)))
+	for i in range(WIDTHS.size() - 1, -1, -1):
+		if _HALF_ANGLE_DEG[WIDTHS[i]] >= needed:
+			return WIDTHS[i]
+	return WIDE
+
+
 ## How much stronger this width's echoes are than the middle one's: the same
 ## energy spread over the cone's solid angle (Echoes.gain_of()).
 func gain() -> float:
@@ -98,9 +118,17 @@ func axis(forward: Vector3, right: Vector3, top: Vector3) -> Vector3:
 ## (`forward`), the rays that would leave behind the vessel are not sent:
 ## the vessel and its tunnel lie there, and nothing is heard from behind.
 func rays(axis: Vector3, random: RandomNumberGenerator, forward := Vector3.ZERO) -> Array[Vector3]:
+	return rays_of(_width, axis, random, forward)
+
+
+## One pulse's rays at this width (one of WIDTHS), as rays() sends them: for
+## a pulse that is not the crew's Beam (the Reactor's spot shot), whose width
+## and aim are its own and leave the Beam's as they were.
+static func rays_of(width: StringName, axis: Vector3, random: RandomNumberGenerator,
+		forward := Vector3.ZERO) -> Array[Vector3]:
 	var side := axis.cross(Vector3.RIGHT if absf(axis.x) < 0.9 else Vector3.UP).normalized()
 	var other_side := axis.cross(side)
-	var min_cos := cos(deg_to_rad(half_angle()))
+	var min_cos := cos(deg_to_rad(half_angle_of(width)))
 	var out: Array[Vector3] = []
 	for ray in _RAYS:
 		var c := random.randf_range(min_cos, 1.0)

@@ -81,13 +81,18 @@ class Sighting:
 ## Looks ahead from `origin` along `direction` (a unit vector) with the Head
 ## `distance` metres along its path, at these patches. `beyond` is the Wobble
 ## the echoes carry, Vector2(frequency in hertz, amplitude), and
-## `beyond_seed` fixes which way the guess of it errs. Does nothing while a
-## crossing felt is being settled into (holding()).
+## `beyond_seed` fixes which way the guess of it errs. `crossing` is where the
+## projected path crosses the Inferred Boundary ahead (crossing_on()), NAN
+## when it crosses none: the guess is as sure as the scan is of the Boundary
+## there, where the vessel will cross it, and of the one along `direction`
+## without it. Does nothing while a crossing felt is being settled into
+## (holding()).
 func look(patches: Array[BoundaryPatch], origin: Vector3, direction: Vector3, distance: float,
-		beyond: Vector2, beyond_seed: int) -> void:
+		beyond: Vector2, beyond_seed: int, crossing := Vector3(NAN, NAN, NAN)) -> void:
 	if _holding:
 		return
-	var found := BoundaryFit.ahead(patches, origin, direction, maxf(0.0, _spent_until - distance))
+	var from := spent_ahead(distance)
+	var found := BoundaryFit.ahead(patches, origin, direction, from)
 	if not is_inf(found.x):
 		_sighting.metres = found.x
 		_sighting.confidence = found.y
@@ -102,7 +107,96 @@ func look(patches: Array[BoundaryPatch], origin: Vector3, direction: Vector3, di
 	else:
 		_sighting = Sighting.new()
 		_sighting_at = INF
-	_guess = WobbleGuess.of(beyond, _sighting.confidence, beyond_seed)
+	var sure := _sighting.confidence
+	if not is_nan(crossing.x) and not crossing.is_equal_approx(origin):
+		var there := BoundaryFit.ahead(patches, origin, (crossing - origin).normalized(), from)
+		if not is_inf(there.x):
+			sure = there.y
+	_guess = WobbleGuess.of(beyond, sure, beyond_seed)
+
+
+## Metres ahead of the Head, `distance` metres along its path, within which
+## what the scan shows is the Boundary just crossed (felt_crossing()): 0 with
+## none just crossed.
+func spent_ahead(distance: float) -> float:
+	return maxf(0.0, _spent_until - distance)
+
+
+## Where a path (points joined by straight pieces, the first where the Head
+## is, as the simulation's projected path gives it) first crosses one of these
+## patches, more than `from` metres along it: [the place, metres along the
+## path to it, the confidence of the Inferred Boundary there], or [] when it
+## crosses none. The last piece runs on beyond its end. Where the path turns
+## off the patches the scan has, the Boundary the Head's line meets is carried
+## on as the plane of its nearest patch, and the crossing is where the path
+## meets that plane, as sure as nothing (0): the scan has no soundings there.
+## Real basis: an interpreter carries a horizon on past its soundings to say
+## where a planned well will meet it, and knows that guess for what it is.
+static func crossing_on(patches: Array[BoundaryPatch], path: PackedVector3Array, from := 0.0) -> Array:
+	var along := 0.0
+	for i in range(1, path.size()):
+		var piece := path[i] - path[i - 1]
+		var length := piece.length()
+		if is_zero_approx(length):
+			continue
+		var way := piece / length
+		var met := BoundaryFit.ahead(patches, path[i - 1], way, maxf(0.0, from - along))
+		if not is_inf(met.x) and (i == path.size() - 1 or met.x <= length):
+			return [path[i - 1] + way * met.x, along + met.x, met.y]
+		along += length
+	return _crossing_carried_on(patches, path, from)
+
+
+## crossing_on() where the path meets none of the patches: the path's
+## crossing of the plane of the patch nearest where the Head's line meets the
+## Boundary ahead, carried on; [] when that line meets none either.
+static func _crossing_carried_on(patches: Array[BoundaryPatch], path: PackedVector3Array, from: float) -> Array:
+	if path.size() < 2 or path[0].is_equal_approx(path[1]):
+		return []
+	var way := (path[1] - path[0]).normalized()
+	var met := BoundaryFit.ahead(patches, path[0], way, from)
+	if is_inf(met.x):
+		return []
+	var seen := path[0] + way * met.x
+	var nearest: BoundaryPatch = null
+	for patch in patches:
+		if nearest == null or patch.centre.distance_squared_to(seen) < nearest.centre.distance_squared_to(seen):
+			nearest = patch
+	var plane := Plane(nearest.normal, nearest.centre)
+	var along := 0.0
+	for i in range(1, path.size()):
+		var length := path[i - 1].distance_to(path[i])
+		var end := path[i]
+		if i == path.size() - 1:
+			end = path[i - 1] + (path[i] - path[i - 1]).normalized() * maxf(length, met.x) * 4.0
+		var place: Variant = plane.intersects_segment(path[i - 1], end)
+		if place != null and along + path[i - 1].distance_to(place) >= from:
+			return [place, along + path[i - 1].distance_to(place), 0.0]
+		along += length
+	return []
+
+
+## The place `metres` along a path (as crossing_on() takes it), held to the
+## path's ends; the last piece runs on beyond its end.
+static func place_along(path: PackedVector3Array, metres: float) -> Vector3:
+	if path.is_empty():
+		return Vector3.ZERO
+	var along := 0.0
+	for i in range(1, path.size()):
+		var length := path[i - 1].distance_to(path[i])
+		if metres <= along + length or i == path.size() - 1:
+			if is_zero_approx(length):
+				return path[i]
+			return path[i - 1].lerp(path[i], maxf(metres - along, 0.0) / length)
+		along += length
+	return path[0]
+
+
+## How far either way, metres, a Boundary the scan puts `metres` ahead with
+## this confidence (0 to 1) may truly lie: the countdown's plus-or-minus
+## (countdown_doubt()) in metres, before any overdue.
+static func doubt_metres(metres: float, confidence: float) -> float:
+	return (maxf(metres, 0.0) + _COUNTDOWN_NEAR_M) * (1.0 - clampf(confidence, 0.0, 1.0)) * _COUNTDOWN_DOUBT
 
 
 ## A crossing was felt with the Head `distance` metres along its path: the
@@ -186,9 +280,7 @@ func countdown(speed: float) -> float:
 func countdown_doubt(speed: float) -> float:
 	if is_inf(countdown(speed)):
 		return INF
-	var unsure := (_sighting.metres + _COUNTDOWN_NEAR_M) * (1.0 - _sighting.confidence) \
-			* _COUNTDOWN_DOUBT
-	return (unsure + _sighting.overdue) / speed
+	return (doubt_metres(_sighting.metres, _sighting.confidence) + _sighting.overdue) / speed
 
 
 ## The seconds beyond which the countdown says no more than "beyond this".
