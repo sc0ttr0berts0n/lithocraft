@@ -16,8 +16,9 @@
 class_name CrewBody
 extends RefCounted
 
-## From the eyes down to the feet, metres (CrewMember.EYE).
-const FEET_BELOW_EYES_M := 1.35
+## From the eyes down to the feet, metres: a crew member about 1.8 m tall.
+## The Habitat's body (CrewMember) stands its eyes this high off the floor.
+const FEET_BELOW_EYES_M := 1.65
 ## From the eyes up to the top of the head, metres.
 const HEAD_ABOVE_EYES_M := 0.15
 ## How far a hand reaches from the eyes, metres.

@@ -51,7 +51,7 @@
 - Controls that sit over the Habitat set `mouse_filter = 2` so clicks reach the mouse capture.
   An `HSlider` sets `focus_mode = 0` so arrow keys reach `_unhandled_input`.
 - The start menu (`StartMenu`, `view/start_menu.gd`) lists `Scenario.all()` and starts the chosen one in a fresh Habitat (`habitat.scenario`, set before it enters the tree; the First dive when the Habitat runs on its own).
-  Its mouse sensitivity slider (#173, x0.2 to x2.0, x1.00 the old feel) is kept in `user://settings.cfg` by `PlayerSettings` (`view/player_settings.gd`), whose calls take the file's path so tests use their own.
+  Its mouse sensitivity slider (#173; #230, `habitat-parts.md`) is kept in `user://settings.cfg` by `PlayerSettings` (`view/player_settings.gd`), whose calls take the file's path so tests use their own.
   Its keys (1 to 9, main keys or keypad) are its own, outside the key map, and Enter does nothing there, so the Enter that ended a dive cannot start another.
   Enter at a dive's end changes scene back to the menu, so every dive is a fresh `DiveSimulation` from its Scenario (`new_dive()` stays on the simulation, but the view no longer calls it).
   A Station's class reads its copies of its settings from the simulation as it builds, never sends its own: a Scenario may start with them set.

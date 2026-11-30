@@ -30,7 +30,7 @@ The one stated exception is `start_glide()` (#161, the developer's decision): th
 Off, a Station holds its setting and does nothing more; its calls still come.
 Engaged, its steadying rule runs in `_steady_autopilots()` (Drive backs power off to the grip limit while slipping; Thermal raises the heat split while the hull warns), or in its own place: the Reactor's slow tuning of ACTIVE toward the Wobble in `Plasma.tend()` (passed `autopilot(STATION_REACTOR) or _self_destructing`), the Drive's gentle steering cap in `_steer()`.
 The cap is `_effective_steering_effort()`: half of full since #161, so the autopilot's turn is twice the tightest.
-Comms' autopilot (#191) has no rule yet (#198): engaged it does nothing, and it stays with the crew during self-destruct.
+Comms has no autopilot (#229): `has_autopilot(station)` is false for it alone, `set_autopilot()` refuses it, and its commands disengage nothing; the link sends with nobody there.
 Engaging the Drive's sets its slow, safe power (`_AUTOPILOT_DRIVE_POWER`) and ends any override, so a plotted Course plus the Drive's autopilot gets the vessel moving.
 
 **The Course and the Drive's nudges.**
@@ -53,5 +53,5 @@ It is handed `pitch()`, not `felt_acceleration()`, so the Head's shudder cannot 
 Nothing else in the simulation knows of the slide: Stations stay live through it, and a held command stops only because the view reports the Station unattended.
 The slide is free; what it should cost and how it fails is in `docs/design/not-yet-designed.md`.
 
-**Comms** (#191) is the sixth Station (`STATION_COMMS`): the link commands (`set_upload_priority()`, `set_uploading()`) disengage its autopilot, and `tunnel_about_to_seal` is its call (440 Hz, three pips, a violet light); the Bore Station's one call is `feature_in_column`.
+**Comms** (#191) is the sixth Station (`STATION_COMMS`): its link commands (`sort_upload_queue()`, `move_in_queue()`, `set_uploading()`) disengage nothing, having no autopilot (#229), and `tunnel_about_to_seal` is its call (440 Hz, three pips, a violet light); the Bore Station's one call is `feature_in_column`.
 `sim/scenario.gd`'s `upload` and `link` steps name `STATION_COMMS`.

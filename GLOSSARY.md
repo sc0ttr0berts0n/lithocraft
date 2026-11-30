@@ -217,7 +217,7 @@ _Avoid_: Battery, backup, reserve
 **Transmission**:
 One survey record going up the link, paid for only once all of it is up; a pause (Quiet Ship's shed of Comms) holds it where it is, and a cut link (stopped, or the tunnel sealing) loses what was sent of it.
 _Avoid_: Packet, burst
-On Comms' panels a transmission is drawn as a ribbon of pieces; the order records go up in is the queue, the crew's order once they move one.
+On Comms' panels a transmission is drawn as a ribbon of pieces; the order records go up in is the queue, always the crew's order: the head goes next, a new record joins at the foot, and a sort (most valuable, newest or oldest first) orders it once, never again by itself. There is no standing upload priority.
 
 **Relight**:
 Striking the Head's lost plasma again with a large pulse from the emergency store.
@@ -233,6 +233,7 @@ _Avoid_: Recovery, evacuation, retrieval
 
 **Arm**:
 The chain-arm that rides a rail around and along the Bore, catches a crew member by their harness and carries them between Stations whatever "down" is.
+Held facing the Column, the crew observe whatever lies within their reach: along the Bore from their feet to over their head as gravity hangs them, at least an arm's reach either side of their eyes; the Arm rides the rail's whole run, short of each end only by the body hanging that way.
 _Avoid_: Crane, grabber, lift, tether
 
 **Scenario**:
@@ -252,7 +253,7 @@ The people at the surface who send the Orders and messages down the link.
 _Avoid_: Mission control, HQ, dispatcher
 
 **Autopilot**:
-A Station's own safe but mediocre control of its system, engaged by a switch and disengaged by any crew command that changes that Station's setting.
+A Station's own safe but mediocre control of its system, engaged by a switch and disengaged by any crew command that changes that Station's setting. Every Station has one but Comms, whose link runs with nobody there.
 _Avoid_: AI, auto mode, unattended
 
 **Explainer**:
@@ -310,7 +311,7 @@ The Station that faces the Column wherever the crew rides the Arm along the Bore
 _Avoid_: Column Station, lab
 
 **Comms**:
-The Station that runs the link to the surface: the transmission of survey records, which goes first, the link's mode and surface control's messages.
+The Station that runs the link to the surface: the transmission of survey records in the queue's order, the link's mode and surface control's messages. It has no autopilot.
 _Avoid_: Link Station, radio room
 
 **Fabricator**:

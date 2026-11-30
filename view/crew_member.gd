@@ -8,8 +8,10 @@ extends Node3D
 
 ## Radius of the body, metres. Also how far the feet are below the body centre.
 const BODY := 0.3
-## Eye height above the body centre, metres.
-const EYE := 1.35
+## Eye height above the body centre, metres: the body the simulation measures
+## (CrewBody), its eyes FEET_BELOW_EYES_M above the feet, the feet BODY below
+## the centre.
+const EYE := CrewBody.FEET_BELOW_EYES_M - BODY
 const WALK_SPEED := 3.0
 ## How quickly the body turns to a new "up", per second.
 const UPRIGHT_RATE := 6.0

@@ -154,7 +154,7 @@ static func argued(sim: DiveSimulation) -> Dictionary:
 	var channel := DiveSimulation.CHANNEL_STANDBY
 	var now := sim.dive_time()
 	var arguments := {
-		"attended": [station], "autopilot": [station], "call_urgency": [station], "call_reason": [station],
+		"attended": [station], "autopilot": [station], "has_autopilot": [station], "call_urgency": [station], "call_reason": [station],
 		"call_sounding": [station], "call_warns": [station],
 		"column_at": [sim.distance() / 2.0], "column_absent": [sim.vessel_length() / 2.0],
 		"counter_wave_frequency": [channel], "counter_wave_amplitude": [channel],
