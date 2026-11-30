@@ -47,3 +47,5 @@ Picked on 29 November 2026 from `prototype/station-panels` (#189); open points g
 - **EXEC commits a pending change, with its lamp lit while one waits**; a pending Course is drawn dashed beside the live one on the plan, the section and the 3D view, and becomes live on EXEC.
   Real basis: a Boeing flight management computer shows a modified route dashed and marked MOD, and lights EXEC until it is pressed.
 - **Hand-flying stays direct**: in the Cockpit with the autopilot off, W/A/S/D and the dials steer at once; pending applies only while the autopilot holds the Drive.
+- **The gap after coring is named by its main gas only, from the rock just cut**: carbonates mostly CO₂; clays, shales and sandstones mostly steam; granite and basalt little gas, mostly steam ("BORE · 7 m of mostly steam · refilling"); no amounts, no doubt, no effect "for now".
+- **Coring, tried: "love the coring"**; the slide pauses about 2 s at each mark while the blade cuts, so each cut is felt.
