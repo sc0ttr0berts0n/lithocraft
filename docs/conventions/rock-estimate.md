@@ -37,8 +37,8 @@ The true sound speed comes from the stiffness stand-in, (hardness times solid fr
 `rock_ahead()` and the contrast stay: the look-ahead uses them.
 
 **How it is drawn and said.**
-Navigation's point cloud (`ScanDisplay`, every candidate view) and the moving map colour the rock between Inferred Boundaries by its density, through one `DensityPalette` (`view/density_palette.gd`), whose colours are `StationTheme.DENSITY_COLOURS`; views use only `DensityPalette.colour()` (`scan_display_test.gd` checks).
-Each side of a patch fills from its outline as far as the rock reaches (`ScanDisplay._density_areas()`): halfway to the next patch, or `DENSITY_REACH_M` with nothing beyond, fainter as the patch is unsure, old or not sounded; the map shows the palette's key, a strip top right.
+Navigation's point cloud (`ScanDisplay`, every candidate view) colours the rock between Inferred Boundaries by its density, through one `DensityPalette` (`view/density_palette.gd`), whose colours are `StationTheme.DENSITY_COLOURS`; views use only `DensityPalette.colour()` (`scan_display_test.gd` checks).
+Each side of a patch fills from its outline as far as the rock reaches (`ScanDisplay._density_areas()`): halfway to the next patch, or `DENSITY_REACH_M` with nothing beyond, fainter as the patch is unsure, old or not sounded; the SCOPE's plan shows the palette's key, a strip top right (`plan_key()`, #197; the moving map's until then).
 The centre dot on a colour, with the mouse captured, outlines it and shows a card (`hover_lines()`: density, depth, the rocks it could be likeliest first, "SANDSTONE 71%"), through `over_labels()` with must=true; the Habitat sends it (`_hover_scan()` in `_process`), on the point cloud only.
 Surface control's names are written at the right of the pane, just into the rock below the Boundary at its surveyed depth, on a backdrop (`_expected_labels()`), shortened to "GRANITE?" where the pane is narrow; the plan shows none.
 Navigation's sixth status line is `ScanDisplay.rock_label()`: "Density beyond: 2.30 g/cm3 +-0.07  92% sure"; there are no hatched or stippled bands and no "MUCH HARDER" words.

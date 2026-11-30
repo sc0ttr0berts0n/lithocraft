@@ -1,7 +1,7 @@
 # Navigation's screens
 
 - Navigation's point cloud (`ScanDisplay`, `view/scan_display.gd`) is three candidate views of one scan, awaiting the developer's pick (`docs/design/14-after-second-checkpoint-as-built.md`); the simulation holds which is shown (`scan_view()`, one of `scan_views()`, the forward scope when a dive starts).
-  The forward scope is the vessel's own vertical plane with ahead up the screen, range rings about the Head and a plumb line to where down is (in a dive, onward along the compass heading is to the right, so a turn bends as it does on the moving map).
+  The forward scope is the vessel's own vertical plane with ahead up the screen, range rings about the Head and a plumb line to where down is (in a dive, onward along the compass heading is to the right, so a turn bends as it does on the section).
   Its range steps between a few fixed ranges (`SCOPE_RANGES_M`, `scope_shown()`) to keep the nearest Inferred Boundary ahead in view, changing only on a pulse; the heading line is a share of the range, so a Boundary 30 m ahead is drawn clear of the marker. The world-up view keeps its one scale.
   The plan and section pair is a top-down view beside a side-on one, ahead to the right in both and at one scale, nothing in 3D.
   The world-up 3D view has deeper always lower and goes round only with the compass heading.
@@ -22,7 +22,7 @@
   `sweep_label()`, on the strip's line over the Beam's, names its range and, while it runs, its share done and the time left ("SWEEP 200 m  45%  1:06 left"), else how long it takes and its key.
   The status lines are unchanged: the Sweep lives in the display.
 - The plotted Glide is a broad cyan bar down the Course from the vessel with a bar across its end, the running one green to its end (`ScanDisplay._draw_glide()`, one call in `_draw_over_scan()`, so every view has it).
-- The rock between Inferred Boundaries is coloured by its density in every view and on the moving map, through `DensityPalette` (#175, `rock-estimate.md`; its chips evenly spaced in Oklab lightness, #214), and surface control's names for the rocks it expects are at the pane's right, marked as a guess until the Column shows them.
+- The rock between Inferred Boundaries is coloured by its density in every view, through `DensityPalette` (#175, `rock-estimate.md`; its chips evenly spaced in Oklab lightness, #214), and surface control's names for the rocks it expects are at the pane's right, marked as a guess until the Column shows them.
   The sixth status line (`ScanDisplay.rock_label()`) says it for the Boundary ahead; how, in `rock-estimate.md`.
 - **The words on the scan display (#151): one layout in all three views.**
   Over the panes, a strip for the caption; under them, a strip (`ScanDisplay.TOOL_STRIP_PX`) with a line for each tool's state, the Sweep's over the Beam's (`tool_labels()`, `over_labels()`), so a tool's label keeps one place and never lies over the scan, a scale or another word; these shrink below the small font only as a narrow display needs (`FONT_SIZE_LEAST`).
@@ -33,11 +33,10 @@
   `label_boxes()` also returns `over_scan` and `scan`, for tests.
   A new word on the display goes through `ScanLabels.place()` with its candidates, never a bare `draw_string`; `label_boxes()` gives every box, and `scan_display_test.gd` checks them in crowded states, in every view, at the game's size and in a narrow display.
 - **Marks told apart where the screen is seen small (#151):** the vessel's own echoes are filled squares and the survey's open crosses; both in the points' white and grey, so nothing reads as a caution; the density palette's colours are the rock's, not the colour language's.
-- A faint density fill on a known backdrop is `DensityPalette.colour(density, alpha, over)` (#214): opaque, in the chip's own hue, as the moving map draws over `SCREEN_COLOUR`; the point cloud still blends its fills with alpha, since an opaque fill there would cover the grid and the surfaceward tint drawn under it (left, design 35).
-- Navigation's moving map (`MovingMap`, `view/moving_map.gd`) is a 2D cross-section of the whole dive, redrawn a few times a second: across is ground distance along the unrolled track (`MovingMap.profile()` of `remembered_path()`, the simulation's perfect record of the path), down is depth, at one scale both ways.
-  Its Boundaries are the Inferred Boundaries (`inferred_boundaries()`), never the layout: each patch drawn side-on between its corners, placed across by how far ahead of the Head along the heading they lie (`MovingMap.across()`), as sure as its `confidence`.
-  The target depth is `target_depth()`, from the Orders (`Scenario.Goal.target_depth`, NAN for a goal with none).
-- The projected path (`projected_path()`) is a solid cyan line on both of Navigation's displays, beside the Course's dashes: among the points in every candidate view, on the map unrolled onward from the Head (`MovingMap.ahead()`), and the map's scale makes room for it.
+- A faint density fill on a known backdrop is `DensityPalette.colour(density, alpha, over)` (#214): opaque, in the chip's own hue, over `SCREEN_COLOUR`; the point cloud still blends its fills with alpha, since an opaque fill there would cover the grid and the surfaceward tint drawn under it (left, design 35).
+- The moving map (`MovingMap`) is gone (#197, wave 8): the pick dropped MAP, the SCOPE's plan zoomed out is the map, and the density palette's key moved to the plan's top right (`ScanDisplay.plan_key()`, words kept off it, `label_boxes().key`).
+  The projected path (`projected_path()`) is a solid cyan line beside the Course's dashes in every view.
+  Nothing on the screen draws `target_depth()` now; #226 holds it with the pair's other gaps.
 - **The surface (#173)** is drawn on the forward scope as a line with the sky shaded above it, named "surface", and on world-up as a ring over the vessel.
   The ring is drawn only when it is whole in the pane (`ScanDisplay.surface_ring()`), never clipped (#201).
   World-up's "N" tries its old places, then a grid out to 80 px nearest first, clear of the marks, and only then is placed by force (#201).

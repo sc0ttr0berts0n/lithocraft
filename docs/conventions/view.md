@@ -19,7 +19,7 @@
   `CrewMember.view()` is where the eyes look, the centre dot along its -Z.
 - Pointing: `Habitat.under_dot()` (`CentreDot.under()`) returns the Station and the index of the reading under the centre dot (or -1 between readings, `{}` for no screen, and the Column in the Bore hides the screens across it).
   The geometry is `Pointing.under()` over each Station's `GimballedStation.face()`, whose readings are its screen's text top to bottom (the header strip with the name first, each status line, the footer), then its displays left to right, then a lone display's instruments, then the readings inside an instrument made of Controls;
-  `reading(index)` gives a line's text, `is_display(index)` whether it is a display and `display_index(index)` which one, counting from the crew's left (Navigation shows two: the point cloud, then the moving map), `instrument(index)` an instrument's name.
+  `reading(index)` gives a line's text, `is_display(index)` whether it is a display and `display_index(index)` which one, counting from the crew's left (Navigation's pair shows one point cloud on both panels since #197), `instrument(index)` an instrument's name.
   A display's instruments are passed to `show_display(texture, instruments)` as `{name: Rect2}` in shares of the picture (0 to 1, x across, y down), as `FlightDisplay.instrument_shares()` gives the Drive's.
   A later reading may lie over an earlier one, and the later is the one pointed at.
   An instrument put in the body by `set_instrument()` names what the crew can point at on it with `readings() -> Dictionary`, `{name: Rect2}` in its own pixels (`ThermalGauge.readings()`, `PlasmaDisplay.readings()`, the Bore Station's two panels);
