@@ -70,8 +70,8 @@ var _depth_figure := Label.new()
 var _caption := Label.new()
 var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_drive")
 var _exec := PanelButton.for_key("EXEC", &"exec_drive")
-var _back := PanelButton.for_key("BACK TO THE COURSE", &"end_override")
-var _cockpit := PanelButton.for_key("INTO THE COCKPIT", &"enter_cockpit")
+var _back := PanelButton.for_key("BACK TO COURSE", &"end_override")
+var _cockpit := PanelButton.for_key("COCKPIT", &"enter_cockpit")
 ## How often it brings itself up to the simulation: every frame while the
 ## crew is at the Drive, a few times a second while they are not.
 var _pace := ScreenPace.new()

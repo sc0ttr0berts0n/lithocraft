@@ -5,8 +5,9 @@
 ##   COLUMN     the whole Column (the overview, the zoomed stretch outlined)
 ##              over a zoomed stretch of it that rides along with the Arm's
 ##              lock (zoom_window()), each rock's name along its foot;
-##              where the Arm is locked on, in words;
-##              the click mode, MARK A or MARK B, in which a click on the
+##              where the Arm is locked on, in words, and the bracket's
+##              length; the click mode, MARK A or MARK B (lit on its
+##              button), in which a click on the
 ##              zoomed Column places that mark (one unframed control per
 ##              slice of it, mark_column_<i>); then the core sample plan,
 ##              NOT FITTED until coring is built.
@@ -47,10 +48,8 @@ var marks: BoreMarks
 var spot_behind_head: Callable
 
 var _title := Label.new()
-var _aside := Label.new()
 var _caption := Label.new()
 var _plan_title := Label.new()
-var _plan_aside := Label.new()
 var _not_fitted := Label.new()
 var _figure := Label.new()
 var _figure_legend := Label.new()
@@ -85,31 +84,19 @@ static func zoom_window(sim: DiveSimulation, bore_marks: BoreMarks, spot: float)
 
 
 ## The words under the zoomed Column: where the Arm is locked on and how long
-## until it reaches the Tail, or how to lock on; in a Glide, that there is
-## no Column.
+## until it reaches the Tail, or that it is not; then the bracket's length.
+## In a Glide, that there is no Column.
 static func lock_text(sim: DiveSimulation, spot: float) -> String:
 	if sim.gliding() or sim.column_absent(DiveSimulation.VESSEL_LENGTH_M / 2.0):
-		return "No Column in the Bore: melted by the Glide"
+		return "NO COLUMN · MELTED"
 	var feature := BorePanel.locked_feature(sim)
-	var bracket := " · bracket %.1f m: a third of the Column inside" % BoreMarks.bracket_m()
+	var bracket := " · BRACKET %.1f m" % BoreMarks.bracket_m()
 	if feature == null:
-		return "ARM NOT LOCKED ON · %s a feature in the Column from the Arm to lock on and ride along%s" % [
-				KeyMap.label(&"click"), bracket]
+		return "ARM NOT LOCKED ON" + bracket
 	var assay := sim.assay()
-	var tail := "halted, it stays" if assay == null or is_inf(assay.seconds_to_tail) \
-			else "reaches the Tail in %s" % BorePanel.clock_text(assay.seconds_to_tail)
-	return "ARM LOCKED ON %s at %.1f m · riding along · %s%s" % [
-			BorePanel.feature_name(feature).to_upper(), spot, tail, bracket]
-
-
-## What a click on the zoomed Column does now, as the close-up's corner says.
-static func mode_text(bore_marks: BoreMarks) -> String:
-	match bore_marks.mode:
-		BoreMarks.MODE_A:
-			return "CLICK: SETS MARK A"
-		BoreMarks.MODE_B:
-			return "CLICK: SETS MARK B"
-	return "CLICK: PICK MARK A OR B"
+	var tail := "HALTED" if assay == null or is_inf(assay.seconds_to_tail) \
+			else "TAIL IN %s" % BorePanel.clock_text(assay.seconds_to_tail)
+	return "ARM LOCKED ON %s · %.1f m · %s%s" % [BorePanel.feature_name(feature).to_upper(), spot, tail, bracket]
 
 
 ## Where a mark goes for a click on slice `index` of the zoomed Column, metres
@@ -158,7 +145,7 @@ func texts() -> PackedStringArray:
 
 
 func labels() -> Array[Label]:
-	var all: Array[Label] = [_title, _aside, _caption, _plan_title, _plan_aside, _not_fitted, _figure,
+	var all: Array[Label] = [_title, _caption, _plan_title, _not_fitted, _figure,
 			_figure_legend, _time, _time_legend, _value, _click_name]
 	all.append_array(_elements)
 	for button in buttons():
@@ -200,13 +187,10 @@ func refresh() -> void:
 func _init() -> void:
 	clip_contents = true
 	_own(_title, StationTheme.PANEL_FONT_SMALL, StationTheme.NOW, true, StationTheme.TRACKING_WIDE)
-	_own(_aside, StationTheme.PANEL_FONT_SMALL, StationTheme.LEGEND, false, StationTheme.TRACKING_WIDE)
 	_own(_caption, StationTheme.PANEL_FONT_SMALL, StationTheme.LEGEND)
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_own(_plan_title, StationTheme.PANEL_FONT_SMALL, StationTheme.NOW, true, StationTheme.TRACKING_WIDE)
 	_plan_title.text = "CORE SAMPLE PLAN"
-	_own(_plan_aside, StationTheme.PANEL_FONT_SMALL, StationTheme.LEGEND, false, StationTheme.TRACKING_WIDE)
-	_plan_aside.text = "NOT FITTED"
 	_own(_not_fitted, StationTheme.PANEL_FONT_SIZE, StationTheme.LEGEND, false, StationTheme.TRACKING_WIDE)
 	_not_fitted.text = "NOT FITTED"
 	_own(_figure, StationTheme.PANEL_FONT_FIGURE, StationTheme.NOW)
@@ -248,8 +232,7 @@ func _write() -> void:
 	var assay_shown := strip == BoreMarks.ASSAY
 	var spot := BorePanel.spot_of(sim, spot_behind_head)
 	_title.text = ["THE COLUMN", "ASSAY", "CHAMBERS"][strip]
-	_aside.text = mode_text(marks) if column else "the laser's element lines, building" if assay_shown else ""
-	for control: Control in [_caption, _plan_title, _plan_aside, _click_name, _mark_a, _mark_b]:
+	for control: Control in [_caption, _plan_title, _click_name, _mark_a, _mark_b]:
 		control.visible = column
 	for slice in _slices:
 		slice.visible = column
@@ -274,23 +257,23 @@ func _write() -> void:
 	_value.text = "survey value %d" % roundi(sim.survey_value())
 	if assay == null:
 		_figure.text = "—"
-		_figure_legend.text = "no spot: the Arm is not locked on"
+		_figure_legend.text = "no spot"
 		_time.text = ""
 		_time_legend.text = ""
 		return
 	_figure.text = "%d%%" % roundi(assay.sureness * 100.0)
 	var feature := BorePanel.locked_feature(sim)
 	if assay.sureness >= 1.0 and feature:
-		_figure_legend.text = "read in full · %s" % BorePanel.feature_name(feature)
+		_figure_legend.text = "read · %s" % BorePanel.feature_name(feature)
 	elif not assay.alongside:
-		_figure_legend.text = "sure · NOT ALONGSIDE: the spot is not firing"
+		_figure_legend.text = "sure · NOT ALONGSIDE"
 	else:
-		_figure_legend.text = "sure · longer on the spot, surer"
+		_figure_legend.text = "sure"
 	_mean(_figure, StationTheme.ENGAGED if assay.sureness >= 1.0 else StationTheme.NOW)
 	_mean(_figure_legend, StationTheme.CAUTION if not assay.alongside and assay.sureness < 1.0 else StationTheme.LEGEND)
 	var halted := is_inf(assay.seconds_to_tail)
 	_time.text = "—" if halted else BorePanel.clock_text(assay.seconds_to_tail)
-	_time_legend.text = "halted: it stays in the Bore" if halted else "before it reaches the Tail"
+	_time_legend.text = "halted" if halted else "to the Tail"
 	_mean(_time, StationTheme.CAUTION if assay.seconds_to_tail < TAIL_NEAR_S else StationTheme.NOW)
 
 
@@ -300,7 +283,6 @@ func _controls_y() -> float:
 
 func _place() -> void:
 	_title.position = Vector2.ZERO
-	_right(_aside, size.x, 0.0)
 	if marks.strip == BoreMarks.COLUMN:
 		_place_column()
 	elif marks.strip == BoreMarks.ASSAY:
@@ -329,7 +311,6 @@ func _place_column() -> void:
 	_group = Rect2(0.0, y, x, PanelButton.HEIGHT_PX)
 	var plan_y := y + PanelButton.HEIGHT_PX + 12.0
 	_plan_title.position = Vector2(0.0, plan_y)
-	_right(_plan_aside, size.x, plan_y)
 	var window := zoom_window(sim, marks, BorePanel.spot_of(sim, spot_behind_head))
 	var from := BorePanel.x_of(zoom, window.x, window.y, window.x)
 	var wide := (BorePanel.x_of(zoom, window.x, window.y, window.y) - from) / MARK_SLICES

@@ -31,10 +31,8 @@ extends Control
 ## The share of the survey's value lost past which the figure reads as a
 ## caution: more than half the record is being cooked away.
 const LOSS_CAUTION := 0.5
-## Each close-up's title and what it shows, by strip (ThermalStrips).
+## Each close-up's title, by strip (ThermalStrips).
 const TITLES: Array[String] = ["THE HULL", "HEAT SPLIT", "GLIDE HEAT", "STRANDING", "EMERGENCY STORE"]
-const SUBTITLES: Array[String] = ["TEMPERATURE, TREND, WEAR", "OUTWARD OR INTO THE COLUMN",
-		"THE HEAD'S HEAT TOWARD ITS LIMIT", "THE CLOCK AND COOLING", "EVERY DRAW ON IT"]
 
 ## The layout, in the panel's pixels: the title's row, the gap between
 ## parts, the flow's height, a figure's row and its caption's, a tall bar,
@@ -58,7 +56,6 @@ var strips: ThermalStrips
 var history: ReadingHistory
 
 var _title := Label.new()
-var _subtitle := Label.new()
 ## Two figures side by side, each {value, unit, caption}.
 var _figures: Array[Dictionary] = []
 var _note := Label.new()
@@ -106,7 +103,7 @@ func texts() -> PackedStringArray:
 
 
 func labels() -> Array[Label]:
-	var all: Array[Label] = [_title, _subtitle, _note, _bar_left, _bar_right, _power, _group_name]
+	var all: Array[Label] = [_title, _note, _bar_left, _bar_right, _power, _group_name]
 	for figure in _figures:
 		all.append_array([figure.value, figure.unit, figure.caption])
 	for row in _rows:
@@ -158,7 +155,6 @@ func _init() -> void:
 	add_child(_gauge)
 	add_child(_flow)
 	_own(_title, StationTheme.PANEL_FONT_SMALL, true, StationTheme.TRACKING_WIDE)
-	_own(_subtitle, StationTheme.PANEL_FONT_SMALL, false, StationTheme.TRACKING_WIDE)
 	for i in 2:
 		var figure := {value = Label.new(), unit = Label.new(), caption = Label.new()}
 		_own(figure.value, StationTheme.PANEL_FONT_FIGURE)
@@ -207,8 +203,6 @@ func _figure(index: int, value: String, unit: String, caption: String, meaning :
 func _write() -> void:
 	var strip := showing()
 	_title.text = TITLES[strip]
-	_subtitle.text = SUBTITLES[strip]
-	_mean(_subtitle, StationTheme.LEGEND)
 	for i in 2:
 		_figure(i, "", "", "")
 	_note.text = ""
@@ -252,39 +246,39 @@ func _write() -> void:
 
 func _write_split() -> void:
 	if sim.stranded():
-		_note.text = "Stranded: the split is how hard the pumps cool the hull on the store (STRANDING)."
+		_note.text = "STRANDED · PUMPS ON THE STORE"
 		return
 	var lost := clampf(sim.column_record_lost(), 0.0, 1.0)
-	_figure(0, loss_text(), "", "survey value lost to the cooked Column",
+	_figure(0, loss_text(), "", "survey value lost",
 			StationTheme.CAUTION if lost > LOSS_CAUTION else StationTheme.NOW)
 	var settles := sim.hull_settling_temperature()
-	_figure(1, ThermalGauge.degrees(settles), "°C", "the hull settles toward", _gauge.range_of(settles))
+	_figure(1, ThermalGauge.degrees(settles), "°C", "hull settles at", _gauge.range_of(settles))
 	if sim.gliding():
-		_note.text = "GLIDE: the jet carries the heat away aft, no Column is recorded."
+		_note.text = "GLIDE · HEAT AFT · NO COLUMN"
 
 
 func _write_glide_heat() -> void:
 	var words := strips.head_words()
 	var climbing := "CLIMBING" if sim.gliding() else "COOLING"
 	_figure(0, "%d%%" % roundi(sim.head_heat() * 100.0), climbing,
-			"of the heat the Head can take from Glides · at 100% a Glide is cut", strips.head_meaning())
+			"of the Head's limit", strips.head_meaning())
 	_bar = {share = strips.head_fill(), colour = StationTheme.colour(strips.head_meaning()),
 			marks = [[ThermalStrips.HEAD_CAUTION, StationTheme.CAUTION_COLOUR], [1.0, StationTheme.WARNING_COLOUR]]}
 	_bar_left.text = words[1]
 	_mean(_bar_left, StationTheme.NOW)
 	if sim.gliding():
-		_bar_right.text = "%s of plot left" % ThermalStrips.metres(sim.glide_range_left())
+		_bar_right.text = "%s left" % ThermalStrips.metres(sim.glide_range_left())
 
 
 func _write_stranding() -> void:
 	var clock := strips.clock_words()
 	var stranded := sim.stranded()
 	_figure(0, DiveNotices.duration(sim.stranding_clock()), "",
-			"until the hull fails" if stranded else "until the hull fails, if the plasma were lost now",
+			"to hull failure" if stranded else "to hull failure, if stranded now",
 			clock[1] if stranded else StationTheme.NOW)
-	_figure(1, DiveNotices.duration(sim.rescue_time()), "", "rescue (Comms has it)", StationTheme.LEGEND)
+	_figure(1, DiveNotices.duration(sim.rescue_time()), "", "to rescue", StationTheme.LEGEND)
 	if not stranded:
-		_note.text = "Sealed in: no open tunnel leads up. Lose the plasma now and this is the race."
+		_note.text = "SEALED IN"
 		return
 	var draws := ThermalStrips.store_draws(sim)
 	_bar = {share = sim.heat_split(), colour = StationTheme.SELECTED_COLOUR, marks = []}
@@ -294,31 +288,27 @@ func _write_stranding() -> void:
 	if sim.emergency_store() <= 0.0:
 		_note.text = "STORE EMPTY · PUMPS STOPPED"
 		_mean(_note, StationTheme.WARNING)
-	else:
-		_note.text = "Harder cooling slows the clock and empties the store sooner."
 
 
 func _write_store() -> void:
 	var share := sim.emergency_store() / sim.emergency_store_capacity()
 	var low := sim.emergency_store() < sim.relight_cost()
 	var lasts := ThermalStrips.store_lasts(sim)
-	_figure(0, "%d%%" % roundi(share * 100.0), "of the store",
-			"lasts %s at what draws on it · a relight needs %d%% (the amber mark)" % [
-				DiveNotices.duration(lasts) if is_finite(lasts) else "while nothing draws",
+	_figure(0, "%d%%" % roundi(share * 100.0), "left",
+			"lasts %s · relight %d%%" % [DiveNotices.duration(lasts) if is_finite(lasts) else "—",
 				roundi(sim.relight_store_share() * 100.0)],
 			StationTheme.CAUTION if low else StationTheme.NOW)
 	_bar = {share = share, colour = StationTheme.CAUTION_COLOUR if low else StationTheme.NOW_COLOUR,
 			marks = [[sim.relight_store_share(), StationTheme.CAUTION_COLOUR]]}
 	var draws := ThermalStrips.store_draws(sim)
 	var total := ThermalStrips.store_draw(sim)
-	var rows := [["THERMAL · THIS STATION · pumps cooling the hull", draws.thermal, StationTheme.SELECTED],
-			["COMMS · the link", draws.comms, StationTheme.NOW]]
+	var rows := [["THERMAL", draws.thermal, StationTheme.SELECTED], ["COMMS", draws.comms, StationTheme.NOW]]
 	if sim.self_destructing():
-		rows.append(["SELF-DESTRUCT · the store dumped into the hull", draws.self_destruct, StationTheme.WARNING])
+		rows.append(["SELF-DESTRUCT", draws.self_destruct, StationTheme.WARNING])
 	for i in rows.size():
 		var row: Dictionary = _rows[i]
 		row.name.text = rows[i][0]
-		row.value.text = "%d%% of the draw" % roundi(rows[i][1] / total * 100.0) if total > 0.0 else "none"
+		row.value.text = "%d%%" % roundi(rows[i][1] / total * 100.0) if total > 0.0 else "—"
 		_mean(row.name, rows[i][2] if rows[i][2] != StationTheme.NOW else StationTheme.LEGEND)
 		_mean(row.value, StationTheme.LEGEND)
 		_row_bars.append([rows[i][1] / total if total > 0.0 else 0.0, StationTheme.colour(rows[i][2])])
@@ -326,7 +316,6 @@ func _write_store() -> void:
 
 func _place() -> void:
 	_title.position = Vector2.ZERO
-	_right(_subtitle, size.x, 0.0)
 	var y := _TITLE_PX
 	var strip := showing()
 	if strip == ThermalStrips.HULL:

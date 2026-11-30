@@ -85,21 +85,21 @@ static func death_headline(sim: DiveSimulation) -> String:
 static func glide_refusal_words(refusal: StringName) -> String:
 	match refusal:
 		&"dive_over":
-			return "the dive is over"
+			return "DIVE OVER"
 		&"stranded":
-			return "stranded"
+			return "STRANDED"
 		&"plasma_lost":
-			return "the plasma is lost"
+			return "PLASMA LOST"
 		&"gliding":
-			return "a Glide runs"
+			return "GLIDING"
 		&"not_plotted":
-			return "none plotted"
+			return "NONE PLOTTED"
 		&"quiet_ship":
-			return "Quiet Ship is on"
+			return "QUIET SHIP"
 		&"off_the_course":
-			return "not straight on the Course"
+			return "OFF COURSE"
 		&"head_too_hot":
-			return "the Head is at its heat limit: let it cool"
+			return "HEAD AT HEAT LIMIT"
 		&"near_the_surface":
-			return "too near the surface to climb"
-	return String(refusal).replace("_", " ")
+			return "NEAR THE SURFACE"
+	return String(refusal).replace("_", " ").to_upper()

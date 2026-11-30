@@ -40,7 +40,7 @@ func test_following_the_course_neither_screen_says_the_drive_is_off_it() -> void
 	var habitat := await _staged(["0 set_power 1"])
 
 	assert_str(CourseDeviation.of(habitat.simulation())).is_empty()
-	assert_str(_written(habitat, "Drive")).contains("Following the Course")
+	assert_str(_written(habitat, "Drive")).contains("ON COURSE")
 	assert_str(_written(habitat, "Drive").to_lower()).not_contains("off course")
 	assert_str(_written(habitat, "Navigation").to_lower()).not_contains("off the course")
 
@@ -51,7 +51,7 @@ func test_nudged_off_the_course_both_screens_state_the_same_deviation() -> void:
 
 	var deviation := CourseDeviation.of(habitat.simulation())
 	assert_str(deviation).contains("up").contains("right")
-	assert_str(_written(habitat, "Drive")).contains("off Course: " + deviation)
+	assert_str(_written(habitat, "Drive")).contains("OFF COURSE  " + deviation)
 	assert_str(_written(habitat, "Navigation")).contains("Drive is off the Course by " + deviation)
 
 

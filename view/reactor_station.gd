@@ -69,28 +69,28 @@ func show(at: bool) -> void:
 
 
 ## How the Head runs, as the Reactor's first line says it: in a Glide no
-## Wobble reaches the plasma, and after one the Head idles until a Shift.
+## Wobble reaches the plasma, and after one the Head idles until a Shift
+## (SHIFT, lit on the panel, spins it up).
 static func _head_words(sim: DiveSimulation) -> String:
 	if sim.gliding():
 		return "GLIDE: no Wobble"
 	if sim.glide_state() == DiveSimulation.GLIDE_IDLE:
-		return "AT IDLE: tune STANDBY here, %s spins up" % KeyMap.label(&"shift")
+		return "AT IDLE"
 	if sim.head_activity() >= 1.0:
 		return "running"
 	return "idling %d%%" % roundi(sim.head_activity() * 100.0)
 
 
 ## The relight the Reactor can try while stranded: its pulse against the
-## store, its chance on this Head, and the key, or why it cannot.
+## store and its chance on this Head, or that the store cannot pay it
+## (RELIGHT is on the panel).
 func _relight_line() -> String:
 	var odds := "Relight: pulse %d%% of store, chance %d%%" % [
 			roundi(sim.relight_store_share() * 100.0),
 			roundi(sim.relight_chance() * 100.0)]
-	if not sim.stranded():
-		return odds
-	if sim.emergency_store() < sim.relight_cost():
+	if sim.stranded() and sim.emergency_store() < sim.relight_cost():
 		return odds + "  STORE TOO LOW"
-	return odds + "  %s relight" % KeyMap.label(&"relight")
+	return odds
 
 
 ## The left panel's other tab: SHIFT DIAL or POWER (#194).

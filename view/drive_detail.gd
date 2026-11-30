@@ -1,7 +1,8 @@
 ## The Drive Station's right panel (#195): the close-up of the strip
 ## selected on the left panel (DriveGlance), whose pace it keeps
 ## (DriveGlance.refresh()), with that strip's controls; the close-up may use
-## words where the glance does not.
+## words where the glance does not, labels and figures, never sentences (#244):
+## only COURSE's nav compass has a word beside its title.
 ##
 ##   COURSE    the nav compass large, and beside it the Course, where the
 ##             Head points, how far off and whether ahead, the roll, the
@@ -70,10 +71,10 @@ var _bar_legend := Label.new()
 var _rows: Array[Label] = []
 var _values: Array[Label] = []
 var _lines: Array[Label] = []
-var _back := PanelButton.for_key("BACK TO THE COURSE", &"end_override")
+var _back := PanelButton.for_key("BACK TO COURSE", &"end_override")
 var _upright := PanelButton.for_key("UPRIGHT", &"hold_upright")
 var _exec := PanelButton.for_key("EXEC", &"exec_drive")
-var _cockpit := PanelButton.for_key("INTO THE COCKPIT", &"enter_cockpit")
+var _cockpit := PanelButton.for_key("COCKPIT", &"enter_cockpit")
 var _throttle_name := PanelButton.group_name("THROTTLE")
 var _throttle_down := PanelButton.for_key("−", &"power_step", 1)
 var _throttle_up := PanelButton.for_key("+", &"power_step", 0)
@@ -81,7 +82,7 @@ var _effort_name := PanelButton.group_name("EFFORT")
 var _effort_down := PanelButton.for_key("−", &"effort_step", 1)
 var _effort_up := PanelButton.for_key("+", &"effort_step", 0)
 var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_drive")
-var _glide := PanelButton.for_key("START THE GLIDE", &"glide")
+var _glide := PanelButton.for_key("START GLIDE", &"glide")
 ## The groups' boxes, as last placed.
 var _groups: Array[Rect2] = []
 ## The history plot's box, as last placed; empty while none shows.
@@ -289,7 +290,7 @@ func _write() -> void:
 	_effort_down.set_state(sim.steering_effort() > 0.0, false)
 	_effort_up.set_state(sim.steering_effort() < 1.0, false)
 	var gliding := sim.glide_state() == DiveSimulation.GLIDE_GLIDING
-	_glide.set_words("DROP OUT" if gliding else "START THE GLIDE", KeyMap.label(&"glide"))
+	_glide.set_words("DROP OUT" if gliding else "START GLIDE", KeyMap.label(&"glide"))
 	var ready := sim.glide_refusal().is_empty()
 	_glide.set_state(gliding or ready, gliding or ready, StationTheme.CAUTION if gliding else StationTheme.SELECTED)
 	var showing := {}
@@ -314,7 +315,7 @@ func _write_course() -> void:
 		["OFF", "%d deg %s" % [roundi(off), "ahead" if place.z >= 0.0 else "BEHIND"],
 				StationTheme.NOW if place.z >= 0.0 else StationTheme.CAUTION],
 		["ROLL", DriveStation.roll_words(sim.roll()), StationTheme.NOW if sim.held_upright() else StationTheme.SELECTED],
-		["AUTOPILOT", "ENGAGED · waits for EXEC" if engaged else "OFF · acts at once",
+		["AUTOPILOT", "ENGAGED" if engaged else "OFF",
 				StationTheme.ENGAGED if engaged else StationTheme.LEGEND],
 		["PENDING", pending_text(sim), StationTheme.CAUTION if sim.has_pending() else StationTheme.LEGEND],
 	]
@@ -330,32 +331,32 @@ func _write_course() -> void:
 
 func _write_speed() -> void:
 	_title.text = "SPEED AND THROTTLE"
-	_subtitle.text = "SET AND LEAVE"
+	_subtitle.text = ""
 	_figure.text = "%.1f" % sim.speed() if sim.gliding() else "%.2f" % sim.speed()
 	_unit.text = "m/s"
 	if sim.gliding():
-		_caption.text = "in a Glide: the jet, not the throttle"
+		_caption.text = "GLIDE"
 	elif sim.quiet_ship():
-		_caption.text = "Quiet Ship: halted"
+		_caption.text = "QUIET SHIP"
 	else:
-		_caption.text = "in the %s" % sim.medium().name
-	_bar_legend.text = "THROTTLE %d%%  set" % roundi(sim.power() * 100.0)
+		_caption.text = sim.medium().name.to_upper()
+	_bar_legend.text = "THROTTLE %d%%" % roundi(sim.power() * 100.0)
 
 
 func _write_steering() -> void:
 	_title.text = "STEERING EFFORT"
-	_subtitle.text = "HOW HARD IT TURNS"
+	_subtitle.text = ""
 	_figure.text = "%d" % roundi(sim.steering_effort() * 100.0)
 	_unit.text = "%"
-	_caption.text = "more effort turns sooner and makes more heat"
+	_caption.text = ""
 	if sim.autopilot(DiveSimulation.STATION_DRIVE):
-		_caption.text = "the autopilot steers no harder than %d%%" % roundi(DriveSteering.autopilot_effort() * 100.0)
-	_bar_legend.text = "EFFORT %d%%  set" % roundi(sim.steering_effort() * 100.0)
+		_caption.text = "AUTOPILOT AT MOST %d%%" % roundi(DriveSteering.autopilot_effort() * 100.0)
+	_bar_legend.text = "EFFORT %d%%" % roundi(sim.steering_effort() * 100.0)
 
 
 func _write_depth() -> void:
 	_title.text = "DEPTH"
-	_subtitle.text = "BELOW THE SURFACE"
+	_subtitle.text = ""
 	_figure.text = "%.1f" % sim.depth()
 	_unit.text = "m"
 	var sinking := sim.speed() * sin(deg_to_rad(sim.pitch())) * 60.0
@@ -364,18 +365,18 @@ func _write_depth() -> void:
 
 func _write_glide() -> void:
 	_title.text = "THE GLIDE"
-	_subtitle.text = "PLOTTED AT NAVIGATION"
+	_subtitle.text = ""
 	var gliding := sim.gliding()
 	_figure.text = "%d" % roundi(sim.glide_range_left() if gliding else sim.glide_plotted())
 	_unit.text = "m left" if gliding else "m plotted"
+	_caption.text = "reach %d m" % roundi(sim.glide_reach())
 	if gliding:
 		_caption.text = "GLIDING"
 		_mean(_figure, StationTheme.ENGAGED)
 	elif sim.glide_plotted() > 0.0 and sim.glide_refusal().is_empty():
-		_caption.text = "reach %d m · ready" % roundi(sim.glide_reach())
-	else:
-		_caption.text = "reach %d m · %s" % [roundi(sim.glide_reach()),
-				StationView.glide_refusal_words(sim.glide_refusal()) if not sim.glide_refusal().is_empty() else ""]
+		_caption.text += " · READY"
+	elif sim.glide_plotted() > 0.0:
+		_caption.text += " · %s" % StationView.glide_refusal_words(sim.glide_refusal())
 
 
 ## The close-up's room: under the title, over the status lines and the

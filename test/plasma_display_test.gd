@@ -402,23 +402,23 @@ func _button(display: PlasmaDisplay, action: StringName) -> PanelButton:
 
 func test_active_reads_inside_the_band_or_out_of_it_as_a_caution() -> void:
 	assert_array(PlasmaDisplay.verdict(0.05, 0.2, 0.0, false)).is_equal(
-			["RESIDUAL INSIDE THE BAND", StationTheme.NOW])
+			["IN BAND", StationTheme.NOW])
 	assert_array(PlasmaDisplay.verdict(0.3, 0.2, 0.0, false)).is_equal(
-			["RESIDUAL OUT OF THE BAND", StationTheme.CAUTION])
+			["OUT OF BAND", StationTheme.CAUTION])
 
 
 func test_standby_reads_a_prediction_only_once_the_guess_is_sure() -> void:
 	assert_array(PlasmaDisplay.verdict(NAN, 0.2, false, true)).is_equal(
-			["NO SCAN: NO PREDICTION", StationTheme.LEGEND])
+			["NO SCAN", StationTheme.LEGEND])
 	assert_array(PlasmaDisplay.verdict(0.3, 0.2, true, true)).is_equal(
-			["PREDICTED OUT OF THE BAND", StationTheme.CAUTION])
+			["OUT OF BAND", StationTheme.CAUTION])
 	assert_array(PlasmaDisplay.verdict(0.05, 0.2, true, true)).is_equal(
-			["PREDICTED INSIDE THE BAND", StationTheme.NOW])
-	# Unsure, in the Band or out of it, it names no Band and asks for pulses.
+			["IN BAND", StationTheme.NOW])
+	# Unsure, in the Band or out of it, it names no Band, only that the guess is unsure.
 	for residual: float in [0.05, 0.3]:
 		var said: Array = PlasmaDisplay.verdict(residual, 0.2, false, true)
 		assert_str(said[0]).not_contains("BAND")
-		assert_str(said[0]).contains("PULSE")
+		assert_str(said[0]).contains("UNSURE")
 
 
 func test_standby_shows_the_word_band_only_once_the_guess_is_sure() -> void:
@@ -474,7 +474,7 @@ func test_standbys_verdict_follows_the_scan() -> void:
 	sim.advance(0.1)
 	display.refresh()
 
-	assert_str(" | ".join(display.detail.texts())).contains("PREDICTED INSIDE THE BAND")
+	assert_str(" | ".join(display.detail.texts())).contains("IN BAND")
 
 
 # --- The numbers beside the lines --------------------------------------------
@@ -702,7 +702,7 @@ func test_every_mark_the_panels_write_draws_in_their_font() -> void:
 func test_with_no_wobble_on_the_plasma_activess_residual_reads_as_none() -> void:
 	# A Glide, and the idle after it (ticket #123): ACTIVE has nothing to cancel.
 	assert_str(PlasmaDisplay.residual_text(NAN)).not_contains("nan")
-	assert_str(PlasmaDisplay.verdict(NAN, 0.2, 0.0, false)[0]).is_equal("NO WOBBLE ON THE PLASMA")
+	assert_str(PlasmaDisplay.verdict(NAN, 0.2, 0.0, false)[0]).is_equal("NO WOBBLE")
 
 
 # --- The spot shot in STANDBY's lane, the tabs, the emergency store (#194) ---
