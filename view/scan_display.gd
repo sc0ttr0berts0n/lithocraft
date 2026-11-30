@@ -577,9 +577,13 @@ func label_boxes() -> Dictionary:
 ## line whatever the pitch. In a dive, onward along the compass heading is to
 ## the right, as on the moving map, so a turn bends the same way on both;
 ## down then swings round to the left as the vessel levels. `heading` is the
-## way the Head points; `bearing_degrees` its compass heading.
-static func scope_place(offset: Vector3, heading: Vector3, bearing_degrees: float) -> Vector2:
-	var across := _right(bearing_degrees).cross(heading).normalized()
+## way the Head points; `bearing_degrees` its compass heading. Given the
+## vessel's top (`top`, DiveSimulation.vessel_top(), #204), the plane is the
+## vessel's own, through its heading and its top, so it rolls with the
+## vessel; upright that is the plane above.
+static func scope_place(offset: Vector3, heading: Vector3, bearing_degrees: float,
+		top := Vector3.ZERO) -> Vector2:
+	var across := top if not top.is_zero_approx() else _right(bearing_degrees).cross(heading).normalized()
 	return Vector2(offset.dot(across), -offset.dot(heading))
 
 
@@ -724,6 +728,7 @@ static func _same_key(kept: PackedVector2Array, key: PackedVector2Array) -> bool
 func _frame(index: int, area: Vector2) -> Dictionary:
 	var bearing := sim.heading_degrees()
 	var heading := sim.heading()
+	var top := sim.vessel_top()
 	var heading_m := HEADING_M
 	var vessel := area * WORLD_VESSEL_AT
 	var scale := minf(area.x / WORLD_SPAN_M, area.y * (1.0 - WORLD_VESSEL_AT.y) / WORLD_BELOW_M)
@@ -735,7 +740,7 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 			scale = scope_scale(area, _scope.x)
 			heading_m = _scope.x * SCOPE_HEADING_SHARE
 			place = func(offset: Vector3) -> Vector2:
-				return vessel + scope_place(offset, heading, bearing) * scale
+				return vessel + scope_place(offset, heading, bearing, top) * scale
 		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 			scale = area.y * (1.0 - PAIR_VESSEL_AT.y) / PAIR_BELOW_M
 			if index == 0:
@@ -988,7 +993,7 @@ func _draw_beam(canvas: Control, place: Callable) -> void:
 	var half := deg_to_rad(sim.beam_half_angle())
 	var reach := sim.beam_reach()
 	var colour := StationTheme.faded(BEAM_COLOUR, BEAM_ALPHA)
-	for square in aim_squares(heading, _right(sim.heading_degrees()), sim.beam_aim()):
+	for square in aim_squares(heading, sim.vessel_right(), sim.beam_aim()):
 		var fan := PackedVector2Array([place.call(Vector3.ZERO)])
 		for i in 17:
 			var angle := lerpf(-half, half, i / 16.0)

@@ -765,7 +765,6 @@ func _build_view(view: StationView, station: GimballedStation, place: int) -> vo
 		_cockpit.position = cockpit_eye()
 		_drive.cockpit = _cockpit
 		_drive.arm = _arm
-		_drive.notices = _notices
 	elif view is ThermalStation:
 		_thermal = view
 	elif view is NavigationStation:
