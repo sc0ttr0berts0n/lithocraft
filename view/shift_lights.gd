@@ -1,6 +1,7 @@
 ## The Shift's moment on the Reactor's countdown, read like a race car's shift
 ## lights (#184, the developer's idea): for the last seconds before a
-## Boundary (about 10 s on a fresh Head), a row of lights in the countdown's
+## Boundary (about 5 s on a fresh Head, #241: 10 "just doesn't feel
+## dramatic enough"), a row of lights in the countdown's
 ## track's place (the track, logarithmic toward NOW, reads the rest of the
 ## approach; the developer, after trying both), that fills in pairs from the
 ## outside toward the middle as the Head
@@ -23,8 +24,8 @@ extends Control
 ## Lights either side of the middle: the row is twice as many.
 const PAIRS := 6
 ## Confinement times before the window opens that the first pair lights,
-## and the lights take over from the track: 10 s on a fresh Head.
-const LEAD := 40.0
+## and the lights take over from the track: about 5 s on a fresh Head.
+const LEAD := 20.0
 ## A miss flashes on and off this many seconds each, on the dive's clock.
 const BLINK_S := 0.15
 
@@ -65,11 +66,11 @@ static func takes_over(shown: Dictionary) -> bool:
 
 
 ## Pairs lit while the Boundary is `seconds` off, outside the window: none
-## until LEAD confinement times before it opens, then one more each
-## PAIRS-th of that, never all (all is the window's).
+## until LEAD confinement times before it opens, the first from then, one
+## more each PAIRS-th of that, never all (all is the window's).
 static func lit_pairs(seconds: float, held: float) -> int:
 	var filled := 1.0 - (seconds - held) / (held * LEAD)
-	return clampi(floori(filled * PAIRS), 0, PAIRS - 1)
+	return clampi(ceili(filled * PAIRS), 0, PAIRS - 1)
 
 
 ## Each light's colour, left to right, for a reading() at the dive's `clock`
