@@ -119,6 +119,8 @@ static func _intention_arguments(sim: DiveSimulation) -> Dictionary:
 		# (target_test.gd); sent at a label no Orders name, so it changes nothing
 		# and set_course's Courses above stand as the intentions' last.
 		&"course_to_target": [[&"no such target"]],
+		# The Beam's cone dragged on Navigation's scope (#246).
+		&"aim_beam_toward": [[Vector3.DOWN]],
 	}
 
 
