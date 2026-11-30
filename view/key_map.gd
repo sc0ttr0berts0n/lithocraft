@@ -16,8 +16,11 @@ const COCKPIT := &"cockpit"
 ## debug menu is open. Not crew controls: each runs a simulation debug command
 ## (DiveSimulation.debug_*) or a view toggle.
 const DEBUG := &"debug"
-## The mouse as a key: any mouse button pressed.
+## The mouse as a key: any mouse button pressed but the right (and the
+## wheel, where something binds it).
 const MOUSE := -1
+## The right mouse button as a key of its own (#239): framing a panel.
+const RIGHT_CLICK := -6
 ## The mouse's wheel as keys (#226): a notch down, up, and sideways (what
 ## Shift turns a wheel's notch into on a Mac). Where nothing binds them they
 ## press as MOUSE does, as every wheel's notch did before (find()).
@@ -51,6 +54,7 @@ const _WHEELS := {
 ## where the crew stands.
 const BINDINGS: Array[Dictionary] = [
 	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse; then press a control at your Station, or lock on to / let go of a feature", action = &"click"},
+	{where = ANYWHERE, keys = [RIGHT_CLICK], does = "frame the panel under the dot, the mouse moving the dot on it / let go", action = &"frame"},
 	# The Cockpit: steering is one habit, W/S pitch, A/D yaw, Q/E roll.
 	{where = COCKPIT, keys = [KEY_F], does = "out of the Cockpit, to the Arm", action = &"leave_cockpit"},
 	{where = COCKPIT, keys = [KEY_W, KEY_S], does = "pitch down / up (a Glide: finely)", action = &"cockpit_pitch"},
@@ -162,6 +166,7 @@ const _NAMES := {
 	KEY_ESCAPE: "Esc",
 	KEY_KP_ENTER: "Enter",
 	MOUSE: "Click",
+	RIGHT_CLICK: "Right click",
 	WHEEL_DOWN: "Wheel down",
 	WHEEL_UP: "Wheel up",
 	WHEEL_RIGHT: "Wheel right",
@@ -236,7 +241,8 @@ static func find(code: int, wheres: Array) -> Dictionary:
 ## an echo, motion).
 static func code_of(event: InputEvent) -> int:
 	if event is InputEventMouseButton and event.pressed:
-		return _WHEELS.get((event as InputEventMouseButton).button_index, MOUSE)
+		var button := (event as InputEventMouseButton).button_index
+		return RIGHT_CLICK if button == MOUSE_BUTTON_RIGHT else _WHEELS.get(button, MOUSE)
 	if event is InputEventKey and event.pressed and not event.echo:
 		return (event as InputEventKey).physical_keycode
 	return KEY_NONE
