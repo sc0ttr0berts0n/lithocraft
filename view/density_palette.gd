@@ -17,6 +17,9 @@ extends RefCounted
 const EDGES: Array[float] = [1.7, 1.95, 2.15, 2.35, 2.55, 2.7, 2.85]
 ## The unit the strip is labelled in.
 const UNIT := "g/cm3"
+## The least share of its chip's lightness (over the backdrop's) and
+## colourfulness a faint fill on a backdrop keeps, at no opacity (#214).
+const FAINT_KEEPS := 0.4
 
 
 ## How many chips the strip has.
@@ -35,12 +38,24 @@ static func chip(density: float) -> int:
 
 
 ## The colour of the rock at this density, at this opacity (0 to 1); clear
-## for no density.
-static func colour(density: float, alpha := 1.0) -> Color:
+## for no density. Given `over`, the backdrop it is drawn on, it comes back
+## opaque instead, as faint as that opacity would make it but in its chip's
+## own hue (#214): blended into a dark backdrop a faint rose sinks to maroon
+## and a tan to olive, and no longer matches the key. The fainter, the dimmer
+## and greyer, toward the backdrop's lightness, never wholly to it.
+static func colour(density: float, alpha := 1.0,
+		over := StationTheme.faded(StationTheme.SCREEN_COLOUR, 0.0)) -> Color:
 	var i := chip(density)
 	if i < 0:
 		return StationTheme.faded(StationTheme.SCREEN_COLOUR, 0.0)
-	return StationTheme.faded(StationTheme.DENSITY_COLOURS[i], alpha)
+	var own := StationTheme.DENSITY_COLOURS[i]
+	if over.a <= 0.0:
+		return StationTheme.faded(own, alpha)
+	var keeps := lerpf(FAINT_KEEPS, 1.0, clampf(alpha, 0.0, 1.0))
+	var faint := own
+	faint.ok_hsl_s = own.ok_hsl_s * keeps
+	faint.ok_hsl_l = lerpf(over.ok_hsl_l, own.ok_hsl_l, keeps)
+	return faint
 
 
 ## The band of density a chip covers, in words: "2.15-2.35", "under 1.70",

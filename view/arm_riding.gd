@@ -6,6 +6,13 @@
 class_name ArmRiding
 extends RefCounted
 
+## Locked on, the crew's eyes ride this far down the Bore from the feature
+## (#214), metres, looking up at it: the carriage rides the rail at their eye
+## height and the chain hangs from it down to their harness, so level with
+## the feature the two hid its middle and the Assay's spot. Well within the
+## simulation's reach for being alongside.
+const EYES_BELOW_M := 0.3
+
 var sim: DiveSimulation
 var arm: Arm
 var crew: CrewMember
@@ -27,6 +34,15 @@ var behind_head_at: Callable
 ## Where along the Bore (z) the feature locked on to is this frame, or NAN
 ## (worked out once a frame in ride()).
 var locked_z := NAN
+## Where along the Bore (z) the Assay's spot goes on the feature locked on to,
+## or NAN: up the feature from its middle by as much as the crew's eyes fall
+## short of EYES_BELOW_M under it (the rail's run stops them low in the room),
+## so they still look up past the carriage and the chain at it; never past
+## AnalysisHead.SPOT_INSIDE of the way to the feature's end.
+var spot_z := NAN
+## Which way along the Bore is up (+1 toward +z), as gravity last had it
+## clearly enough to tell: kept while gravity is square across the Bore.
+var _up_along := 1.0
 
 
 ## A click from the Arm on the Column (#179): on a feature in it, locks on to
@@ -64,7 +80,7 @@ func facing_column() -> bool:
 ## Each step, held by the Arm (#179): facing the Column, A and D ride it
 ## round the Bore and W and S along it, up as gravity has it (a ride along
 ## lets go of the feature locked on to), and it rides along with the feature
-## locked on to.
+## locked on to, the eyes EYES_BELOW_M down from it.
 func ride(up: Vector3) -> void:
 	var round_way := 0
 	var along := 0
@@ -77,18 +93,24 @@ func ride(up: Vector3) -> void:
 	if along != 0 and arm.is_holding():
 		sim.set_observed_feature(-1)
 	arm.ride(round_way, along, up, crew.view().basis)
-	locked_z = _locked_on_z()
-	arm.follow(locked_z)
+	var locked := _locked_on()
+	locked_z = NAN if locked == null else column_z.call(sim.distance() - locked.at)
+	if absf(up.z) > Arm.SQUARE_ACROSS:
+		_up_along = signf(up.z)
+	arm.follow(locked_z - _up_along * EYES_BELOW_M)
+	spot_z = locked_z
+	if locked != null:
+		var short := EYES_BELOW_M - (locked_z - arm.rail_z()) * _up_along
+		spot_z += _up_along * clampf(short, 0.0, AnalysisHead.SPOT_INSIDE * locked.size_m / 2.0)
 
 
-## Where along the Bore (Habitat frame, z) the feature locked on to is, or NAN
-## for none in the Column.
-func _locked_on_z() -> float:
+## The feature locked on to, or null for none in the Column.
+func _locked_on() -> ColumnFeature:
 	var locked := sim.observed_feature()
 	for feature in sim.features_in_column():
 		if feature.id == locked:
-			return column_z.call(sim.distance() - feature.at)
-	return NAN
+			return feature
+	return null
 
 
 ## Each step: every feature turned to the Bore Station, and the ring kept on

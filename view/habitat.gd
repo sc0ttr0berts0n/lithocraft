@@ -496,7 +496,7 @@ func _physics_process(delta: float) -> void:
 	_arm.set_seat(_cockpit.pose())
 	_riding.ride(up)
 	_arm.step(delta, _crew.eye(), _station_poses())
-	_analysis_head.step(delta, _sim.assay(), _riding.locked_z,
+	_analysis_head.step(delta, _sim.assay(), _riding.spot_z,
 			_room.column_strip.features_face * TAU, _arm.rail_z())
 	if _arm.is_holding():
 		# Riding, the look is the crew's own, on the Column.

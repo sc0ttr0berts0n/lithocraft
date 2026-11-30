@@ -63,8 +63,10 @@ const ROCKWARD_COLOUR := Color("4a3220")
 ## from the loosest to the densest, a pool test strip's run from dull earth
 ## through rose and mauve to pale lilac, lighter as denser. Every chip is
 ## muted, so none reads as a caution, a warning or anything the crew selected.
-const DENSITY_COLOURS: Array[Color] = [Color("5e5240"), Color("9a8558"), Color("8c6a50"),
-		Color("9a5f66"), Color("7f5a7e"), Color("6a5f9c"), Color("8a86c0"), Color("b6a8da")]
+## Evenly spaced in Oklab lightness and turned a like step of hue each (#214),
+## so neighbours tell apart at a glance, the middle included.
+const DENSITY_COLOURS: Array[Color] = [Color("413b1b"), Color("69491b"), Color("8b5536"),
+		Color("a9645f"), Color("bb7892"), Color("bf93c4"), Color("bcb2e7"), Color("c2d2fb")]
 
 ## Text sizes on a Station screen, in its own pixels (StationScreen.SIZE).
 const FONT_SIZE := 26

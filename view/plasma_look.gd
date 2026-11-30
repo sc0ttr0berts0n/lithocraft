@@ -32,8 +32,11 @@ const EDGE_COLOUR := Color(1.0, 0.34, 0.86)
 const LOST_FLASH_COLOUR := Color(0.92, 0.88, 1.0)
 const RELIGHT_COLOUR := Color(1.0, 0.42, 0.74)
 ## The edge's glow with the Head at idle (Quiet Ship, after a Glide), as a
-## share of its glow with the Head running: the plasma burns on, cooler.
-const IDLE_GLOW := 0.25
+## share of its glow with the Head running: the plasma burns on, far cooler.
+## Its hydrogen light comes from where neutral gas meets the edge, which
+## thins as the heating falls, so it dims much faster than the power: at idle
+## it colours the room far less than the dim blue lamps (#214, design 25).
+const IDLE_GLOW := 0.08
 ## How much brighter the edge is at full flares than steady.
 const FLARE_BRIGHT := 1.2
 ## The Residual, in Bands, at which the flares are at their fullest; just out

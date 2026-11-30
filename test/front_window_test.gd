@@ -246,3 +246,35 @@ func test_a_staged_moment_through_the_window_repeats() -> void:
 	assert_that(one.front_window().room_light()).is_equal(two.front_window().room_light())
 	assert_float(one.front_window().look().melt_kelvin(one.simulation())).is_equal(
 			two.front_window().look().melt_kelvin(two.simulation()))
+
+
+# The room at Quiet Ship (#214, design 25): the window open, the lamps at their
+# dim blue, and the plasma at idle colouring the room far less than under way:
+# its light through the window under the dim lamps', and all the room's light
+# together blue. Under way the plasma's pink-violet and the white lamps make
+# it redder than blue.
+func test_at_quiet_ship_the_room_reads_dim_blue_and_under_way_it_does_not() -> void:
+	var quiet := _staged(60.0, ["0 set_power 1", "0 set_autopilot reactor true", "20 set_quiet_ship true"])
+	var crawling := _staged(20.0, ["0 set_power 1", "0 set_autopilot reactor true"])
+	assert_float(EndWindow.filter(quiet.simulation())).is_equal(0.0)
+
+	var lamps := Color(0.0, 0.0, 0.0)
+	for lamp in quiet.room_lights()._lamps:
+		lamps += lamp.light_color * lamp.light_energy
+	var plasma := _lit_by(quiet.front_window())
+	assert_float(_brightness(plasma)).is_less(_brightness(lamps))
+	var quiet_light := _lit_by(quiet)
+	assert_float(quiet_light.b).is_greater(quiet_light.r)
+	assert_float(quiet_light.b).is_greater(quiet_light.g)
+	var crawl_light := _lit_by(crawling)
+	assert_float(crawl_light.r).is_greater(crawl_light.b)
+	assert_float(_brightness(plasma)).is_less(_brightness(_lit_by(crawling.front_window())) / 5.0)
+
+
+# Every light under a node now, each its colour times its energy, summed.
+func _lit_by(node: Node) -> Color:
+	var total := Color(0.0, 0.0, 0.0)
+	for light: OmniLight3D in node.find_children("*", "OmniLight3D", true, false):
+		if light.visible:
+			total += Color(light.light_color.r, light.light_color.g, light.light_color.b) * light.light_energy
+	return total

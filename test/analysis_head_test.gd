@@ -10,12 +10,16 @@ const STEP := 1.0 / 60.0
 ## far down puts them some metres behind the Head, in the Habitat's stretch of
 ## the Bore. A test value, as lock_on_test.gd's.
 const PAST_THE_CONCRETIONS := 131.5
+## How far out from its middle a chain link and the rail's tube reach,
+## metres (ArmView draws them), each a little over.
+const _LINK_REACH := 0.04
+const _RAIL_REACH := 0.035
 
 
-func _habitat() -> Node3D:
+func _habitat(below := PAST_THE_CONCRETIONS) -> Node3D:
 	var habitat := DiveTestKit.staged_habitat(self)
 	var sim: DiveSimulation = habitat.simulation()
-	sim.start_below(PAST_THE_CONCRETIONS)
+	sim.start_below(below)
 	sim.set_power(0.0)
 	habitat.seat_at(DiveSimulation.STATION_BORE)
 	_run(habitat, 0.5)
@@ -65,7 +69,7 @@ func test_locked_on_and_alongside_the_spot_lies_on_the_feature_through_the_glass
 
 	assert_bool(head.spot_shown()).is_true()
 	var on_feature := _on_the_column(habitat, feature)
-	assert_float(head.spot_position().distance_to(on_feature)).is_less(0.05)
+	_assert_on(head.spot_position(), feature, on_feature)
 	# The head is outside the glass and aims in through it at the spot.
 	assert_float(_radius(head.head_position())).is_greater(Habitat.BORE_RADIUS)
 	var toward := (head.spot_position() - head.head_position()).normalized()
@@ -87,3 +91,73 @@ func test_the_spark_flares_at_each_shot_and_fades_between() -> void:
 	assert_float(AnalysisHead.spark_at(-1.0)).is_equal(0.0)
 	assert_float(AnalysisHead.spark_at(0.0)).is_greater(AnalysisHead.spark_at(shot * 0.5))
 	assert_float(AnalysisHead.spark_at(shot)).is_greater(AnalysisHead.spark_at(shot * 0.99))
+
+
+# The spot within the feature's outline as the Column draws it: along the
+# Bore within its length, round the Column within its width.
+func _assert_on(spot: Vector3, feature: ColumnFeature, middle: Vector3) -> void:
+	assert_float(_radius(spot)).is_equal_approx(Habitat.COLUMN_RADIUS, 0.001)
+	assert_float(absf(spot.z - middle.z)).is_less(feature.size_m / 2.0)
+	var across: float = FeatureLook.LOOKS[feature.kind].across
+	if across > 0.0:
+		var round_m := absf(Vector2(spot.x, spot.y).angle_to(Vector2(middle.x, middle.y))) * Habitat.COLUMN_RADIUS
+		assert_float(round_m).is_less(across / 2.0)
+
+
+# Seen from where the crew ride alongside (#214): nothing of the Arm (its
+# carriage, its chain or its rail) or of the head itself lies between the
+# crew's eyes and the spot. Each part is taken as the sphere round it, which
+# hides more than it does. Mid-Bore, and for the first of each kind of the
+# First dive's features level with the lowest the crew's eyes can ride, so
+# they cannot ride below it to look up at it.
+func test_riding_alongside_the_crew_see_the_spot_past_the_arm_and_the_head() -> void:
+	_assert_spot_seen(_habitat(), "mid-Bore")
+	# The lowest the eyes ride: the rail's run stops short of the Head end.
+	var lowest_eye := -(Habitat.LENGTH / 2.0 - Habitat.RAIL_END_GAP) + Arm.RIDE_END_GAP
+	var eye_behind_head := Habitat.behind_head_at(lowest_eye)
+	var kinds_seen := {}
+	for placed in MediumLayout.first_dive().features():
+		var feature: ColumnFeature = placed[1]
+		if not kinds_seen.has(feature.kind):
+			kinds_seen[feature.kind] = true
+			_assert_spot_seen(_habitat(placed[0] + eye_behind_head), feature.kind)
+
+
+func _assert_spot_seen(habitat: Node3D, case: String) -> void:
+	var head: AnalysisHead = habitat.analysis_head()
+	var feature := _feature(habitat)
+	habitat.look_onto(_on_the_column(habitat, feature))
+	habitat.lock_on_under_dot()
+	_run(habitat, 3.0)
+	assert_bool(head.spot_shown()).override_failure_message("spot off: " + case).is_true()
+	_assert_on(head.spot_position(), feature, _on_the_column(habitat, feature))
+
+	var arm: Arm = habitat._arm
+	var arm_view: ArmView = habitat.find_children("*", "ArmView", true, false)[0]
+	arm_view._process(0.0)
+	var eye: Vector3 = habitat._crew.view().origin
+	var spot := head.spot_position()
+	var rail_radius := Habitat.BORE_RADIUS + Habitat.RAIL_GAP
+	var nearest := {link = INF, rail = INF}
+	var through := {carriage = false, head = false}
+	var samples := 400
+	for i in samples:
+		var at := eye.lerp(spot, float(i) / samples)
+		if at.distance_to(spot) < 0.03:
+			break
+		through.carriage = through.carriage or _inside(arm_view._carriage, at)
+		through.head = through.head or _inside(head._body, at)
+		for link in arm.chain():
+			nearest.link = minf(nearest.link, at.distance_to(link))
+		var off_rail := Vector2(_radius(at) - rail_radius, at.z - arm.rail_z()).length()
+		nearest.rail = minf(nearest.rail, off_rail)
+	assert_bool(through.carriage).override_failure_message("carriage: " + case).is_false()
+	assert_bool(through.head).override_failure_message("head: " + case).is_false()
+	assert_float(nearest.link).override_failure_message("chain: " + case).is_greater(_LINK_REACH)
+	assert_float(nearest.rail).override_failure_message("rail: " + case).is_greater(_RAIL_REACH)
+
+
+# Whether a point (Habitat frame) lies inside a drawn box.
+func _inside(box: MeshInstance3D, point: Vector3) -> bool:
+	var local := box.global_transform.affine_inverse() * point
+	return box.mesh.get_aabb().has_point(local)
