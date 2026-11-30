@@ -35,7 +35,9 @@
 ##                     its vertical exaggeration (exaggeration()); what lies
 ##                     within the Beam's width of the slice is drawn faintly
 ##                     on it, nothing beyond; both span span_m across, one
-##                     of ZOOM_STEPS_M, and show the dive's track behind
+##                     of ZOOM_STEPS_M, and show the dive's track behind;
+##                     the plan zoomed out shows the ground above too, the
+##                     dunes' crests and surface control's camp (PlanSurface)
 ##   world-up 3D       the cloud seen from above the vessel's right side and
 ##                     a little behind, deeper always lower, turning only
 ##                     with the compass heading, span_m across; `orbit`
@@ -274,6 +276,11 @@ const ORBIT_SPRING_PER_S := 5.0
 const SLICE_BAND_ALPHA := 0.08
 const TRACK_ALPHA := 0.8
 const ENTRY_PX := 4.0
+## The ground above on the plan zoomed out (#233): how strongly a dune's
+## crest is drawn, and the camp's square, its side in pixels.
+const CREST_ALPHA := 0.35
+const CAMP_PX := 8.0
+const CAMP_ALPHA := 0.8
 ## The dive's track is fetched again every this many frames.
 const TRACK_FRAMES := 30
 ## The world-up view: the metres it shows across and under the vessel
@@ -884,6 +891,7 @@ func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 			DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 				_draw_grid(canvas, frame, index == 1)
 				if index == 0:
+					_draw_ground_above(canvas, place)
 					_draw_slice(canvas, place)
 			DiveSimulation.SCAN_VIEW_WORLD_UP:
 				_draw_world_marks(canvas, place)
@@ -1078,6 +1086,7 @@ func _pair_labels(labels: ScanLabels, index: int, area: Vector2, frame: Dictiona
 	var vessel: Vector2 = frame.vessel
 	if index == 0:
 		labels.place("%s across" % span_words(span_m), [Vector2(8.0, foot)], legend, 0, true)
+		_ground_above_labels(labels, place, area)
 		if sim.has_pending_course():
 			var end: Vector2 = place.call(DriveSteering.direction_of(sim.pending_course_heading(),
 					sim.pending_course_pitch()) * _course_m())
@@ -1767,6 +1776,52 @@ func _draw_slice(canvas: Control, place: Callable) -> void:
 	canvas.draw_colored_polygon(band, StationTheme.faded(StationTheme.SELECTED_COLOUR, SLICE_BAND_ALPHA))
 	_dashes(canvas, place.call(-reach), place.call(reach),
 			StationTheme.faded(StationTheme.SELECTED_COLOUR, SLICE_BAND_ALPHA * 4.0))
+
+
+## The ground above on the plan zoomed out (PlanSurface, #233, the
+## prototype's): each dune's crest a faint contour, and surface control's
+## camp a small square; nothing zoomed in.
+func _draw_ground_above(canvas: Control, place: Callable) -> void:
+	var head := sim.head_position()
+	var faint := StationTheme.faded(StationTheme.LEGEND_COLOUR, CREST_ALPHA)
+	for crest in PlanSurface.crests(head, span_m):
+		var line := PackedVector2Array()
+		for at in crest:
+			line.append(place.call(at))
+		canvas.draw_polyline(line, faint, 1.0)
+	if PlanSurface.shown(span_m):
+		var camp: Vector2 = place.call(PlanSurface.camp(head))
+		canvas.draw_rect(Rect2(camp - Vector2.ONE * CAMP_PX * 0.5, Vector2.ONE * CAMP_PX),
+				StationTheme.faded(StationTheme.LEGEND_COLOUR, CAMP_ALPHA), false, 1.5)
+
+
+## The ground above's words on the plan zoomed out (#233): "CAMP" beside
+## the camp's square while it lies on the pane, "ENTRY" beside the track's
+## ringed start (where the dive left the surface), and "SURFACE  DUNES ABOVE"
+## at the plan's foot, right, else over the span's words; neither need show.
+func _ground_above_labels(labels: ScanLabels, place: Callable, area: Vector2) -> void:
+	if not PlanSurface.shown(span_m):
+		return
+	var legend := StationTheme.LEGEND_COLOUR
+	var camp: Vector2 = place.call(PlanSurface.camp(sim.head_position()))
+	if Rect2(Vector2.ZERO, area).has_point(camp):
+		var wide := labels.width("CAMP")
+		var low := camp.y + font_size * 0.35
+		labels.place("CAMP", [Vector2(camp.x - CAMP_PX - wide, low), Vector2(camp.x + CAMP_PX, low),
+				Vector2(camp.x - wide * 0.5, camp.y - CAMP_PX), Vector2(camp.x - wide * 0.5, camp.y + CAMP_PX + font_size)],
+				legend)
+	if not _track.is_empty():
+		var entry: Vector2 = place.call(_track[0] - sim.head_position())
+		# Clear of the vessel's marker, which lies on the entry as the dive begins.
+		var clear := VESSEL_PX + MARKER_CLEAR_PX + 2.0
+		var low := entry.y + font_size * 0.35
+		var wide := labels.width("ENTRY")
+		labels.place("ENTRY", [Vector2(entry.x + clear, low), Vector2(entry.x - clear - wide, low),
+				Vector2(entry.x - wide * 0.5, entry.y - clear), Vector2(entry.x - wide * 0.5, entry.y + clear + font_size)],
+				legend)
+	var words := "SURFACE  DUNES ABOVE"
+	var right := area.x - labels.width(words) - 6.0
+	labels.place(words, [Vector2(right, area.y - 6.0), Vector2(8.0, area.y - font_size - 10.0)], legend)
 
 
 ## The dive's track behind (remembered_track(), #197): a dim line from where

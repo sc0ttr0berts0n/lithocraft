@@ -605,6 +605,40 @@ func test_the_plan_draws_the_survey_s_crosses_only_zoomed_out_and_one_where_many
 	display.framed = false
 
 
+func test_the_plan_shows_the_dunes_and_the_camp_zoomed_out_and_keeps_them_out_of_the_way_zoomed_in() -> void:
+	var head := Vector3(30.0, -400.0, -20.0)
+	var near := ScanDisplay.ZOOM_STEPS_M[0]
+	var wide := ScanDisplay.ZOOM_STEPS_M[-1]
+	assert_bool(PlanSurface.shown(near)).is_false()
+	assert_bool(PlanSurface.shown(wide)).is_true()
+	assert_array(PlanSurface.crests(head, near)).is_empty()
+	assert_array(PlanSurface.crests(head, wide)).is_not_empty()
+
+	# Far from where the dive began, the crests still cross the whole plan,
+	# on the surface far overhead.
+	var far := Vector3(25000.0, -900.0, 40000.0)
+	var crests := PlanSurface.crests(far, wide)
+	var through := crests.filter(func(crest: PackedVector3Array) -> bool:
+		return crest.size() > 1 and crest[0].x <= -wide * 0.5 and crest[-1].x >= wide * 0.5 \
+				and absf(crest[crest.size() / 2].z) <= wide * 0.5)
+	assert_array(through).is_not_empty()
+	assert_float(crests[0][0].y).is_equal_approx(-far.y, 0.001)
+
+	# The camp stays put in the world as the vessel moves.
+	assert_vector(PlanSurface.camp(head) + head).is_equal(PlanSurface.camp(far) + far)
+
+	var habitat := await _seated()
+	var display := _view(habitat).scan_view
+	var texts := func() -> Array:
+		return (display.label_boxes().labels as Array).map(func(word: Array) -> String: return word[0])
+	display.span_m = wide
+	assert_array(texts.call()).contains(["CAMP", "ENTRY", "SURFACE  DUNES ABOVE"])
+	display.span_m = near
+	assert_array(texts.call()).not_contains(["CAMP"])
+	assert_array(texts.call()).not_contains(["ENTRY"])
+	assert_array(texts.call()).not_contains(["SURFACE  DUNES ABOVE"])
+
+
 func test_the_section_draws_the_orders_depth_and_names_it() -> void:
 	var habitat := await _seated()
 	var sim: DiveSimulation = habitat.simulation()
