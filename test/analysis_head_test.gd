@@ -111,9 +111,11 @@ func _assert_on(spot: Vector3, feature: ColumnFeature, middle: Vector3) -> void:
 # First dive's features level with the lowest the crew's eyes can ride, so
 # they cannot ride below it to look up at it.
 func test_riding_alongside_the_crew_see_the_spot_past_the_arm_and_the_head() -> void:
-	_assert_spot_seen(_habitat(), "mid-Bore")
-	# The lowest the eyes ride: the rail's run stops short of the Head end.
-	var lowest_eye := -(Habitat.LENGTH / 2.0 - Habitat.RAIL_END_GAP) + Arm.RIDE_END_GAP
+	var mid := _habitat()
+	_assert_spot_seen(mid, "mid-Bore")
+	# The lowest the eyes ride: the rail's run stops short of the Head end,
+	# by as much of the body as hangs below the eyes.
+	var lowest_eye: float = (mid._arm as Arm).eyes_run().x
 	var eye_behind_head := Habitat.behind_head_at(lowest_eye)
 	var kinds_seen := {}
 	for placed in MediumLayout.first_dive().features():

@@ -46,9 +46,6 @@ const CHAIN_LINKS := 18
 const SIDE_TIE := 0.1
 ## Riding round and along the Bore: metres a second.
 const RIDE_SPEED := 1.2
-## Riding, the eyes keep this far along the Bore short of either end of the
-## rail's run, so the body hanging below them stays in the room.
-const RIDE_END_GAP := 1.4
 ## Gravity's up this near square across the Bore (the share of it along the
 ## axis) leaves W and S the way they last went, so they never flip under
 ## the crew member.
@@ -98,6 +95,9 @@ var _ride_look := Basis.IDENTITY
 var _follow_z := NAN
 var _along_sense := 1.0
 var _round_sense := 1.0
+## How much of gravity's up lies along the Bore toward the Tail (+z), as last
+## told by ride(): how the crew member's body hangs along it (CrewBody).
+var _up_along := 0.0
 
 
 ## rail_z: where the ring of Stations is, and the rail with it, to begin
@@ -209,7 +209,8 @@ func seat(station: int, pose: Transform3D, in_seat := false) -> void:
 ## their Station; 0 and 0 only tells the Arm which way is up. Ignored unless
 ## holding, and in the seat.
 func ride(round_way: int, along: int, up: Vector3, look: Basis) -> void:
-	if absf(up.normalized().z) > SQUARE_ACROSS:
+	_up_along = up.normalized().z
+	if absf(_up_along) > SQUARE_ACROSS:
 		_along_sense = signf(up.z)
 	if not is_holding() or _in_seat:
 		return
@@ -420,6 +421,33 @@ func riding() -> bool:
 	return is_holding() and _riding
 
 
+## How far along the Bore riding takes the crew member's eyes (z): x nearest
+## the Head end, y nearest the Tail. The rail's whole run, short of each end
+## by as much of their body as hangs that way along the Bore (CrewBody.extent()),
+## gravity's up as ride() last had it, so the body stays in the room (#231).
+func eyes_run() -> Vector2:
+	var body := CrewBody.extent(_up_along)
+	return Vector2(_run_from + body.x, _run_to - body.y)
+
+
+## The stretch along the Bore (z) the held crew member can observe the Column
+## in from where their eyes are now, x its Head end, y its Tail end: from
+## their feet to over their head (CrewBody.reach()), as the simulation counts
+## being alongside. Meaningful while is_holding().
+func reach() -> Vector2:
+	var arms := CrewBody.reach(_up_along)
+	return Vector2(_held.origin.z - arms.x, _held.origin.z + arms.y)
+
+
+## The stretch along the Bore (z) riding can bring within the crew member's
+## reach(): from the Head end of their reach with their eyes at eyes_run()'s
+## Head end to its Tail end at the Tail end.
+func furthest_reach() -> Vector2:
+	var run := eyes_run()
+	var arms := CrewBody.reach(_up_along)
+	return Vector2(run.x - arms.x, run.y + arms.y)
+
+
 # --- Inside ---------------------------------------------------------------
 
 func _carry(dt: float, to: Transform3D) -> void:
@@ -444,11 +472,13 @@ func _carry(dt: float, to: Transform3D) -> void:
 ## keep facing the Column; the rail keeps level with them.
 func _ride(dt: float) -> void:
 	var z := _held.origin.z
-	if not is_nan(_follow_z):
-		z = move_toward(z, _follow_z, RUN_SPEED * dt)
-	else:
-		z += _ride_along * _along_sense * RIDE_SPEED * dt
-	z = clampf(z, _run_from + RIDE_END_GAP, _run_to - RIDE_END_GAP)
+	var wanted := _follow_z
+	if is_nan(wanted):
+		wanted = z + _ride_along * _along_sense * RIDE_SPEED * dt
+	# Within the run, which moves as gravity swings the body round: back into
+	# it at the rail's pace, never in a jump.
+	var run := eyes_run()
+	z = move_toward(z, clampf(wanted, run.x, run.y), RUN_SPEED * dt)
 	if _ride_round != 0:
 		var angle := _angle_of(_held.origin)
 		var their_right := _ride_look.x.dot(Vector3(-sin(angle), cos(angle), 0))

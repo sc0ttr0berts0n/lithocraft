@@ -596,7 +596,9 @@ func set_observed_feature(id: int) -> void:
 
 ## Where along the Column the crew are, metres behind the Head: told every
 ## step, as set_attended() is, from where the Arm carries them along the Bore.
-## A feature locked on to is observed only while they are alongside it. Until
+## A feature locked on to is observed only while they are alongside it: within
+## their body's reach along the Bore, from their feet to over their head
+## (CrewBody, #231), as gravity hangs them. Until
 ## anything says (NAN), they keep alongside whatever they lock on to.
 func set_crew_behind_head(metres: float) -> void:
 	_survey.set_crew_behind_head(metres)
@@ -3141,7 +3143,13 @@ func observed_feature() -> int:
 ## Whether the crew are near enough along the Bore to the feature they locked
 ## on to for it to be observed now (set_crew_behind_head()); false with none.
 func observing_alongside() -> bool:
-	return _survey.alongside(_distance)
+	return _survey.alongside(_distance, _up_along_bore())
+
+
+## How much of gravity's up lies along the Bore toward the Tail, -1 to 1 (as
+## CrewBody has it): 1 diving straight down, -1 climbing straight up.
+func _up_along_bore() -> float:
+	return Vector3.DOWN.dot(_direction.normalized())
 
 
 ## The Bore Station's assay of the feature locked on to (#193): how sure its
@@ -3155,7 +3163,7 @@ func assay() -> Assay:
 	var feature: ColumnFeature = _survey.features()[id]
 	var to_tail := VESSEL_LENGTH_M - (_distance - feature.at)
 	var seconds := to_tail / _speed if _speed > 0.0 else INF
-	return Assay.new(feature, _survey.alongside(_distance), maxf(seconds, 0.0))
+	return Assay.new(feature, _survey.alongside(_distance, _up_along_bore()), maxf(seconds, 0.0))
 
 
 ## What the survey recorded so far is worth, aboard or already up: every
@@ -3945,7 +3953,7 @@ func _share_power() -> void:
 ## the Head and the Tail. The slower the vessel, the longer it stays.
 func _record_observed_feature(dt: float, travelled: float) -> void:
 	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), VESSEL_LENGTH_M,
-			_in_column)
+			_up_along_bore(), _in_column)
 	if feature != null:
 		_end_assay(feature)
 	_end_assays_at_tail(_distance + travelled)
