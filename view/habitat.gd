@@ -99,7 +99,7 @@ const STATION_REACH := 2.0
 const REPEATING: Array[StringName] = [&"tune_frequency", &"tune_amplitude"]
 ## The parts of the room besides the Stations that handle keys of their own
 ## (`_key_<action>`), with the Habitat itself: what run_key() asks.
-const ROOM_KEY_HANDLERS: Array[Script] = []
+const ROOM_KEY_HANDLERS: Array[Script] = [preload("res://view/arm_riding.gd")]
 ## How far the Head's shudder shakes the crew's view, metres per m/s^2.
 const SHUDDER_SHAKE_M := 0.004
 ## How far slipping grip waves shake the crew's view at full slip, metres.
@@ -128,9 +128,8 @@ var _feature_ring: MeshInstance3D
 ## The Bore Station's analysis head on the Arm's rail, and its laser spot on
 ## the Column: the Assay of the feature locked on to (#193).
 var _analysis_head := AnalysisHead.new()
-## Where along the Bore (z) the feature locked on to is this frame, or NAN
-## (_locked_on_z(), worked out once a frame in _ride_the_arm()).
-var _locked_z := NAN
+## Locking on to a feature from the Arm and riding along the Column (#179).
+var _riding := ArmRiding.new()
 ## The strip that draws the Column in the Bore.
 var _column_strip: ColumnStrip
 ## The Column tube's material, and the melt a Glide leaves in its place.
@@ -207,7 +206,9 @@ func _ready() -> void:
 	add_child(_hull_feel)
 	_build_room()
 	_build_stations()
+	_build_riding()
 	_key_handlers.append(self)
+	_key_handlers.append(_riding)
 	_key_handlers.append_array(_views)
 	_place_ring()
 	# Under the notice, so a notice reads clear of it.
@@ -363,66 +364,13 @@ func look_onto(point: Vector3) -> void:
 	_crew.look_onto(point)
 
 
-## A click from the Arm on the Column (#179): on a feature in it, locks on to
+## A click from the Arm on the Column (#179, ArmRiding): on a feature in it, locks on to
 ## it, and the Arm rides along the Bore with it; on the one locked on to, lets
 ## go of it; anywhere else, nothing. Only while the Arm holds the crew, out of
 ## the Cockpit. What a click does once the mouse looks; for a tool or a test
 ## that clicks, as look_onto() points.
 func lock_on_under_dot() -> void:
-	if not _arm.is_holding() or _arm.seating():
-		return
-	var id := _feature_under_dot()
-	if id >= 0:
-		_sim.set_observed_feature(-1 if id == _sim.observed_feature() else id)
-
-
-## The feature in the Column under the centre dot, or -1: where the look meets
-## the Column, round it and along it, as the Bore's strip draws it.
-func _feature_under_dot() -> int:
-	var view := _crew.view()
-	var direction := -view.basis.z
-	var along := Pointing.into_bore(view.origin, direction, COLUMN_RADIUS)
-	if is_inf(along):
-		return -1
-	var hit := view.origin + direction * along
-	if absf(hit.z) > LENGTH / 2.0:
-		return -1
-	return _column_strip.feature_under(fposmod(atan2(hit.y, hit.x) / TAU, 1.0), behind_head_at(hit.z))
-
-
-## Whether the crew member looks at the Column: the centre dot lies on it.
-func _facing_column() -> bool:
-	var view := _crew.view()
-	return not is_inf(Pointing.into_bore(view.origin, -view.basis.z, COLUMN_RADIUS))
-
-
-## Held by the Arm (#179): facing the Column, A and D ride it round the Bore
-## and W and S along it, up as gravity has it (a ride along lets go of the
-## feature locked on to), and it rides along with the feature locked on to.
-func _ride_the_arm(up: Vector3) -> void:
-	var round_way := 0
-	var along := 0
-	# In the Cockpit (or on the way to it) W/S/A/D steer the vessel instead.
-	if _facing_column() and not _arm.seating():
-		var round_keys := KeyMap.held(&"arm_round")
-		var along_keys := KeyMap.held(&"arm_along")
-		round_way = int(round_keys[1]) - int(round_keys[0])
-		along = int(along_keys[0]) - int(along_keys[1])
-	if along != 0 and _arm.is_holding():
-		_sim.set_observed_feature(-1)
-	_arm.ride(round_way, along, up, _crew.view().basis)
-	_locked_z = _locked_on_z()
-	_arm.follow(_locked_z)
-
-
-## Where along the Bore (Habitat frame, z) the feature locked on to is, or NAN
-## for none in the Column.
-func _locked_on_z() -> float:
-	var locked := _sim.observed_feature()
-	for feature in _sim.features_in_column():
-		if feature.id == locked:
-			return column_z(_sim.distance() - feature.at)
-	return NAN
+	_riding.lock_on_under_dot()
 
 
 ## Every key goes through the key map: a press runs `_key_<action>(index)` of
@@ -474,11 +422,6 @@ func _wheres() -> Array:
 	return wheres
 
 
-## -1 for the first of a "-/+" pair of keys, +1 for the second.
-static func _minus_plus(index: int) -> float:
-	return -1.0 if index == 0 else 1.0
-
-
 ## Click: the first captures the mouse to look; once it looks, a click on a
 ## control of the Station the crew is at presses it (press_under_dot()), and
 ## one from the Arm on a feature in the Column locks on to it
@@ -521,25 +464,6 @@ func _press(command: Dictionary) -> void:
 
 func _key_release_mouse(_index: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
-## Space: call the Arm or let go; letting go lets go of a feature locked on
-## to, which the crew can no longer ride along with.
-func _key_arm(_index: int) -> void:
-	if _arm.is_holding():
-		_sim.set_observed_feature(-1)
-	_arm.press()
-
-
-## A or D, carried: on to the next Station that side, leaving any feature
-## locked on to. Facing the Column, they ride the Arm round it instead
-## (_ride_the_arm()).
-func _key_next_station(index: int) -> void:
-	if _arm.is_holding() and _facing_column() and not _arm.seating():
-		return
-	if _arm.riding():
-		_sim.set_observed_feature(-1)
-	_arm.shift(roundi(_minus_plus(index)))
 
 
 func _key_time_faster(_index: int) -> void:
@@ -697,9 +621,9 @@ func _physics_process(delta: float) -> void:
 		station.follow_up(up, delta)
 	_cockpit.follow_up(up, delta)
 	_arm.set_seat(_cockpit.pose())
-	_ride_the_arm(up)
+	_riding.ride(up)
 	_arm.step(delta, _crew.eye(), _station_poses())
-	_analysis_head.step(delta, _sim.assay(), _locked_z,
+	_analysis_head.step(delta, _sim.assay(), _riding.locked_z,
 			_column_strip.features_face * TAU, _arm.rail_z())
 	if _arm.is_holding():
 		# Riding, the look is the crew's own, on the Column.
@@ -726,7 +650,7 @@ func _physics_process(delta: float) -> void:
 	_crew.shake(_shake_m)
 	for view in _views:
 		view.show(_at(view.station))
-	_place_feature_ring()
+	_riding.place_feature_ring()
 
 
 func _process(_delta: float) -> void:
@@ -876,27 +800,6 @@ func _build_dot() -> void:
 	_dot.add_theme_stylebox_override(&"panel", round)
 	_dot.visible = false
 	$Overlay.add_child(_dot)
-
-
-## Keeps the ring on the observed feature while it is in the Habitat's
-## stretch of the Bore.
-func _place_feature_ring() -> void:
-	var station := bore_station_place()
-	_column_strip.features_face = fposmod(atan2(station.y, station.x) / TAU, 1.0)
-	_feature_ring.visible = false
-	var observed := _sim.observed_feature()
-	if observed < 0:
-		return
-	for feature in _sim.features_in_column():
-		if feature.id != observed:
-			continue
-		var z := column_z(_sim.distance() - feature.at)
-		if absf(z) > LENGTH / 2.0:
-			return
-		_feature_ring.position.z = z
-		(_feature_ring.material_override as StandardMaterial3D).albedo_color = (
-				FeatureLook.RECORDED_COLOUR if feature.is_recorded() else FeatureLook.OBSERVING_COLOUR)
-		_feature_ring.visible = true
 
 
 func _build_room() -> void:
@@ -1060,6 +963,21 @@ func _build_stations() -> void:
 			_sim_names[station] = STATIONS[i][2]
 			station.show_keys(KeyMap.bindings_at(STATIONS[i][2]))
 			_build_view(view, station, i)
+
+
+## Locking on and riding from the Arm (ArmRiding) works with the room's Arm,
+## crew member, Column and feature ring and the Bore Station.
+func _build_riding() -> void:
+	_riding.sim = _sim
+	_riding.arm = _arm
+	_riding.crew = _crew
+	_riding.column_strip = _column_strip
+	_riding.feature_ring = _feature_ring
+	_riding.bore_station = _bore_station.station
+	_riding.column_radius = COLUMN_RADIUS
+	_riding.length = LENGTH
+	_riding.column_z = column_z
+	_riding.behind_head_at = behind_head_at
 
 
 ## Hands a Station's view logic what it works with and has it build its
