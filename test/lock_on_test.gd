@@ -125,3 +125,102 @@ func test_f_at_the_bore_station_no_longer_observes() -> void:
 	_run(habitat, 0.5)
 
 	assert_int(sim.observed_feature()).is_equal(-1)
+
+
+# --- The Arm reaches whatever the crew can see (#231) ---------------------------
+
+## The First dive started so the first of its features lies at `z` along the
+## Bore (Habitat frame), stopped, the crew seated at the Bore Station; with the
+## feature found there.
+func _with_a_feature_at(z: float) -> Dictionary:
+	var placed: Array = MediumLayout.first_dive().features()[1]
+	var habitat := DiveTestKit.staged_habitat(self)
+	var sim: DiveSimulation = habitat.simulation()
+	sim.start_below(placed[0] + Habitat.behind_head_at(z))
+	sim.set_power(0.0)
+	habitat.seat_at(DiveSimulation.STATION_BORE)
+	_run(habitat, 0.5)
+	var nearest: ColumnFeature = null
+	for feature in sim.features_in_column():
+		if nearest == null or absf(Habitat.column_z(sim.distance() - feature.at) - z) \
+				< absf(Habitat.column_z(sim.distance() - nearest.at) - z):
+			nearest = feature
+	return {habitat = habitat, feature = nearest}
+
+
+## The feature as the simulation has it now (features_in_column() hands out
+## copies).
+func _now(habitat: Node3D, feature: ColumnFeature) -> ColumnFeature:
+	for found: ColumnFeature in habitat.simulation().found_features():
+		if found.id == feature.id:
+			return found
+	return null
+
+
+func _lock_on(habitat: Node3D, feature: ColumnFeature) -> void:
+	habitat.look_onto(_on_the_column(habitat, feature))
+	habitat.lock_on_under_dot()
+	assert_int(habitat.simulation().observed_feature()).is_equal(feature.id)
+
+
+func test_a_feature_by_either_end_of_the_room_is_reached_and_observed() -> void:
+	# Diving: the Head end is the floor, where a feature lies by the crew's
+	# feet; the Tail end is the ceiling, by their head.
+	var rail_end := Habitat.LENGTH / 2.0 - Habitat.RAIL_END_GAP
+	for z in [-rail_end + 0.1, rail_end - 0.1]:
+		var staged := _with_a_feature_at(z)
+		var habitat: Node3D = staged.habitat
+		_lock_on(habitat, staged.feature)
+		_run(habitat, 4.0)
+
+		assert_bool(habitat.simulation().observing_alongside()) \
+				.override_failure_message("not alongside a feature at %.2f" % z).is_true()
+		assert_float(_now(habitat, staged.feature).recorded).is_greater(0.0)
+		assert_bool(habitat._riding.out_of_reach).is_false()
+
+
+func test_the_rideable_run_spans_the_column_in_the_room() -> void:
+	var staged := _with_a_feature_at(0.0)
+	var arm: Arm = staged.habitat._arm
+	var furthest := arm.furthest_reach()
+	var rail_end := Habitat.LENGTH / 2.0 - Habitat.RAIL_END_GAP
+	# From the Head end of the rail's run to the Tail end cap, the body inside
+	# the room at both ends.
+	assert_float(furthest.x).is_less_equal(-rail_end + 0.001)
+	assert_float(furthest.y).is_greater_equal(Habitat.LENGTH / 2.0)
+	var run := arm.eyes_run()
+	var body := CrewBody.extent(1.0)
+	assert_float(run.x - body.x).is_greater_equal(-Habitat.LENGTH / 2.0)
+	assert_float(run.y + body.y).is_less_equal(Habitat.LENGTH / 2.0)
+
+
+func test_a_feature_that_will_leave_before_the_crew_can_reach_it_turns_the_ring_amber() -> void:
+	var staged := _with_a_feature_at(2.0)
+	var habitat: Node3D = staged.habitat
+	var sim: DiveSimulation = habitat.simulation()
+	var feature: ColumnFeature = staged.feature
+	_lock_on(habitat, feature)
+	_run(habitat, STEP)
+	# Stopped, the crew can ride to it: the ring is the observing one.
+	assert_bool(habitat._riding.out_of_reach).is_false()
+	var ring: MeshInstance3D = habitat._riding.feature_ring
+	var colour := (ring.material_override as StandardMaterial3D).albedo_color
+	assert_that(colour).is_equal(FeatureLook.OBSERVING_COLOUR)
+
+	# Time run fast enough that the Column outruns the Arm.
+	sim.set_power(0.5)
+	sim.set_time_rate(sim.max_time_rate())
+	var flagged := false
+	for i in 120:
+		_run(habitat, STEP)
+		if sim.observed_feature() != feature.id or not ring.visible:
+			break
+		if habitat._riding.out_of_reach:
+			flagged = true
+			break
+	assert_bool(flagged).is_true()
+	# Flagged while it is still in the room, before it is lost.
+	assert_bool(ring.visible).is_true()
+	colour = (ring.material_override as StandardMaterial3D).albedo_color
+	assert_that(colour).is_equal(StationTheme.CAUTION_COLOUR)
+	assert_bool(_now(habitat, feature).is_recorded()).is_false()

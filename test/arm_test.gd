@@ -641,7 +641,15 @@ func test_riding_the_rail_keeps_level_with_the_player_and_the_player_stays_in_th
 
 		var arm: Arm = seated.arm
 		assert_float(arm.rail_z()).is_equal_approx(held.origin.z, 0.01)
-		assert_float(absf(held.origin.z)).is_less(Habitat.LENGTH / 2.0)
+		# The whole body, feet to head, along the Bore as gravity hangs it.
+		var body := CrewBody.extent(up.z)
+		assert_float(held.origin.z - body.x).is_greater_equal(-Habitat.LENGTH / 2.0)
+		assert_float(held.origin.z + body.y).is_less_equal(Habitat.LENGTH / 2.0)
+		# Riding up as far as it goes, the crew reach the end of the room
+		# above them (#231).
+		var reach := arm.reach()
+		var up_end := reach.y if up.z > 0.0 else -reach.x
+		assert_float(up_end).is_greater_equal(Habitat.LENGTH / 2.0 - Habitat.RAIL_END_GAP)
 
 
 func test_riding_the_player_is_at_no_station() -> void:

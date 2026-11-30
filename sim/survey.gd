@@ -1,8 +1,8 @@
 ## The Bore Station's survey: the Column recorded as it passes through the
 ## Bore, stretch by stretch, and the features of interest found in it, the one
 ## the crew locked on to recorded for as long as it stays between the Head and
-## the Tail with the crew alongside it (riding along the Bore with it on the
-## Arm, #179).
+## the Tail with the crew alongside it: within their body's reach along the
+## Bore (CrewBody, #231), riding along it with it on the Arm (#179).
 ##
 ## Observing is an assay (#193): a laser spot reads the feature through the
 ## glass, surer the longer it is held; nothing is ever cut out of the Column.
@@ -31,10 +31,6 @@ const _FEATURE_RECORD_S := 20.0
 ## How good the survey record is while Quiet Ship shutters the Bore
 ## instruments, 0 to 1. Tuned for play (ADR 0001).
 const _SHUTTERED_QUALITY := 0.2
-## How near along the Bore the crew must be to the feature they locked on to
-## for it to be observed, metres either way: near enough to read it through
-## the glass. Tuned for play (ADR 0001).
-const _ALONGSIDE_M := 1.0
 
 ## Completed survey entries, oldest first.
 var _survey: Array[SurveyStretch] = []
@@ -178,24 +174,27 @@ func _add(feature: ColumnFeature, at: float) -> void:
 ## the Head and the Tail alongside the crew (set_crew_behind_head()): `dt`
 ## seconds over which the Head, at `distance` as the step began, travelled
 ## `travelled` metres, the Tail `vessel_length` behind it, at this recording
-## `quality`; `in_column(feature)` says whether a feature is in the Column now.
+## `quality`, gravity's up `up_along` along the Bore toward the Tail (as
+## CrewBody has it); `in_column(feature)` says whether a feature is in the
+## Column now.
 ## The slower the vessel, the longer it stays; the crew riding along with it
 ## keep it alongside. Returns the feature if it was recorded in full in this
 ## step, else null.
 func observe(dt: float, travelled: float, distance: float, quality: float, vessel_length: float,
-		in_column: Callable) -> ColumnFeature:
+		up_along: float, in_column: Callable) -> ColumnFeature:
 	if _observed < 0:
 		return null
 	var feature := _features[_observed]
 	var behind_before := distance - feature.at
 	var behind_after := behind_before + travelled
 	# Where along the Column it can be observed from: between the Head and the
-	# Tail, and near the crew.
+	# Tail, and within the crew's reach.
 	var nearest := 0.0
 	var furthest := vessel_length
 	if not is_nan(_crew_behind_head):
-		nearest = maxf(nearest, _crew_behind_head - _ALONGSIDE_M)
-		furthest = minf(furthest, _crew_behind_head + _ALONGSIDE_M)
+		var reach := CrewBody.reach(up_along)
+		nearest = maxf(nearest, _crew_behind_head - reach.x)
+		furthest = minf(furthest, _crew_behind_head + reach.y)
 	var seconds_inside := 0.0
 	if travelled <= 0.0:
 		var seen: bool = in_column.call(feature) and behind_before >= nearest and behind_before <= furthest
@@ -251,14 +250,18 @@ func set_crew_behind_head(metres: float) -> void:
 	_crew_behind_head = metres
 
 
-## Whether the crew are near enough along the Bore to the feature they locked
-## on to, with the Head at `distance`, to observe it; false with none locked.
-func alongside(distance: float) -> bool:
+## Whether the feature the crew locked on to lies within their reach along the
+## Bore (CrewBody.reach(), from their feet to over their head), with the Head
+## at `distance` and gravity's up `up_along` along the Bore toward the Tail;
+## false with none locked.
+func alongside(distance: float, up_along: float) -> bool:
 	if _observed < 0:
 		return false
 	if is_nan(_crew_behind_head):
 		return true
-	return absf(distance - _features[_observed].at - _crew_behind_head) <= _ALONGSIDE_M
+	var reach := CrewBody.reach(up_along)
+	var off := distance - _features[_observed].at - _crew_behind_head
+	return off >= -reach.x and off <= reach.y
 
 
 ## A feature's record has joined the data aboard: what it is worth counts, and

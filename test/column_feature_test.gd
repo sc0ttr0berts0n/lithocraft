@@ -341,6 +341,46 @@ func test_the_simulation_says_whether_the_crew_are_alongside_what_they_locked_on
 	assert_bool(sim.observing_alongside()).is_false()
 
 
+# --- Alongside is the crew's body (#231) --------------------------------------
+
+## Whether a feature found diving straight down (gravity's up toward the Tail)
+## and locked on to is observed with the crew's eyes `crew_off` metres further
+## behind the Head than it, toward the Tail.
+func _observed_with_eyes_off(crew_off: float) -> bool:
+	return _locked_and_stopped(crew_off).recorded > 0.0
+
+
+func test_diving_a_feature_level_with_the_crews_feet_or_head_is_observed() -> void:
+	# Diving, up is toward the Tail: the feet are Head-ward of the eyes.
+	assert_bool(_observed_with_eyes_off(CrewBody.FEET_BELOW_EYES_M * 0.95)).is_true()
+	assert_bool(_observed_with_eyes_off(-CrewBody.HEAD_ABOVE_EYES_M)).is_true()
+	# Past the feet, or past an arm's reach over the head, it is not.
+	assert_bool(_observed_with_eyes_off(CrewBody.FEET_BELOW_EYES_M + 0.3)).is_false()
+	assert_bool(_observed_with_eyes_off(-CrewBody.ARM_REACH_M - 0.3)).is_false()
+
+
+func test_the_body_reaches_further_below_the_eyes_than_above_them_and_turns_with_gravity() -> void:
+	var diving := CrewBody.reach(1.0)
+	var climbing := CrewBody.reach(-1.0)
+	# Diving the feet are toward the Head (x), climbing toward the Tail (y).
+	assert_float(diving.x).is_greater(diving.y)
+	assert_float(climbing.y).is_greater(climbing.x)
+	assert_float(diving.x).is_equal_approx(climbing.y, 0.0001)
+	# The body hangs from the eyes to the feet, well over an arm's length.
+	assert_float(CrewBody.FEET_BELOW_EYES_M).is_greater(CrewBody.ARM_REACH_M)
+	assert_float(diving.x).is_equal_approx(CrewBody.FEET_BELOW_EYES_M, 0.0001)
+
+
+func test_with_gravity_across_the_bore_an_arm_still_reaches_either_side_of_the_eyes() -> void:
+	var across := CrewBody.reach(0.0)
+	assert_float(across.x).is_greater(0.0)
+	assert_float(across.x).is_equal_approx(across.y, 0.0001)
+	# Lying across the Bore the body itself takes up none of it.
+	assert_float(CrewBody.extent(0.0).length()).is_equal_approx(0.0, 0.0001)
+	# Diving, the body hangs along it, the feet below the eyes.
+	assert_float(CrewBody.extent(1.0).x).is_greater(CrewBody.extent(1.0).y)
+
+
 func test_the_bore_station_halts_the_drive() -> void:
 	var sim := DiveSimulation.new(_layout_with_one_feature())
 	sim.set_autopilot(DiveSimulation.STATION_DRIVE, true)
