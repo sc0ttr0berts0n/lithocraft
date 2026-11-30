@@ -10,7 +10,7 @@ For design questions, or anything the spec leaves out, read the index `docs/desi
 
 ## Implementing a ticket
 
-Tickets are built in waves: read `docs/agents/waves.md` first and take the role your brief names (implementer, integrator, looker). The frontier is the open sub-issues of #1, of #168 and of #187 with no open blockers and no assignee; a `ready-for-human` ticket on it is the developer's, never built by an agent.
+Tickets are built in waves: read `docs/agents/waves.md` first and take the role your brief names (implementer, integrator, looker). The frontier is the open sub-issues of every open spec (`gh issue list --search "Spec: in:title"`) with no open blockers and no assignee; a `ready-for-human` ticket on it is the developer's, never built by an agent.
 
 Before changing code, read the index `docs/conventions.md`, then its topic files for the area the ticket touches. The integrator records new conventions, once per wave.
 
