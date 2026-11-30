@@ -90,17 +90,15 @@ func show(at: bool) -> void:
 	station.set_open(at)
 	power_setting = sim.power()
 	station.set_supplied(sim.drive_supplied())
-	var line: Variant = ["Following the Course", StationTheme.ENGAGED]
+	var line: Variant = ["ON COURSE", StationTheme.ENGAGED]
 	if sim.surfaced():
-		line = "SURFACED  %s start menu" % KeyMap.label(&"new_dive")
+		line = "SURFACED  %s START MENU" % KeyMap.label(&"new_dive")
 	elif sim.dead():
-		line = ["%s  %s start menu" % [death_headline(sim), KeyMap.label(&"new_dive")], StationTheme.WARNING]
+		line = ["%s  %s START MENU" % [death_headline(sim), KeyMap.label(&"new_dive")], StationTheme.WARNING]
 	elif sim.overriding():
-		line = ["off Course: %s  %s back to the Course" % [CourseDeviation.of(sim),
-				KeyMap.label(&"end_override")], StationTheme.SELECTED]
+		line = ["OFF COURSE  %s" % CourseDeviation.of(sim), StationTheme.SELECTED]
 	elif not sim.held_upright():
-		line = ["Following the Course, %s  %s back upright" % [roll_words(sim.roll()),
-				KeyMap.label(&"hold_upright")], StationTheme.SELECTED]
+		line = ["ON COURSE  %s" % roll_words(sim.roll()).to_upper(), StationTheme.SELECTED]
 	if _detail:
 		_detail.show_lines([course_line(sim), line, _glide_drive_line(sim)])
 	_follow_pending()
@@ -111,20 +109,17 @@ func show(at: bool) -> void:
 
 ## The glance's line for the autopilot's pending set (#195): what waits for
 ## EXEC; for SAID_S after, that EXEC made it live or that the autopilot
-## letting go dropped it; else whether Course changes wait for EXEC
-## (the autopilot holds) or act at once (hand-flying).
+## letting go dropped it; else nothing (the header says whether the
+## autopilot holds, and EXEC is dimmed while hand-flying).
 static func pending_line(of: DiveSimulation, since_executed: float, since_dropped: float) -> Array:
 	var engaged := of.autopilot(DiveSimulation.STATION_DRIVE)
 	if engaged and of.has_pending():
-		return ["PENDING · %s · %s EXEC makes it live" % [DriveDetail.pending_text(of), KeyMap.label(&"exec_drive")],
-				StationTheme.CAUTION]
+		return ["PENDING · %s" % DriveDetail.pending_text(of), StationTheme.CAUTION]
 	if engaged and since_executed < SAID_S:
 		return ["EXEC · LIVE", StationTheme.ENGAGED]
 	if not engaged and since_dropped < SAID_S:
-		return ["AUTOPILOT OFF · PENDING SET DROPPED · Course changes act at once", StationTheme.CAUTION]
-	if engaged:
-		return ["autopilot holds · Course changes wait for EXEC", StationTheme.LEGEND]
-	return ["hand-flying · Course changes act at once · no EXEC", StationTheme.LEGEND]
+		return ["PENDING SET DROPPED", StationTheme.CAUTION]
+	return ["", StationTheme.LEGEND]
 
 
 ## Notes what became of the pending set since the last step: made live by
@@ -154,20 +149,18 @@ static func roll_words(roll_degrees: float) -> String:
 static func _glide_drive_line(sim: DiveSimulation) -> Array:
 	match sim.glide_state():
 		DiveSimulation.GLIDE_GLIDING:
-			return ["GLIDE  %d m left  %s drop out" % [roundi(sim.glide_range_left()),
-					KeyMap.label(&"glide")], StationTheme.ENGAGED]
+			return ["GLIDE  %d m left" % roundi(sim.glide_range_left()), StationTheme.ENGAGED]
 		DiveSimulation.GLIDE_DROPPING_OUT:
 			return ["GLIDE DROPPING OUT  %d m left" % roundi(sim.glide_range_left()),
 					StationTheme.CAUTION]
 		DiveSimulation.GLIDE_IDLE:
-			return ["HEAD AT IDLE after the Glide: Shift at the Reactor", StationTheme.CAUTION]
+			return ["HEAD AT IDLE", StationTheme.CAUTION]
 	if sim.glide_plotted() <= 0.0:
-		return ["No Glide plotted", StationTheme.LEGEND]
+		return ["NO GLIDE PLOTTED", StationTheme.LEGEND]
 	var refusal := sim.glide_refusal()
 	if refusal.is_empty():
-		return ["Glide %d m plotted  %s glide" % [roundi(sim.glide_plotted()), KeyMap.label(&"glide")],
-				StationTheme.SELECTED]
-	return ["Glide %d m plotted: %s" % [roundi(sim.glide_plotted()), glide_refusal_words(refusal)],
+		return ["GLIDE %d m PLOTTED" % roundi(sim.glide_plotted()), StationTheme.SELECTED]
+	return ["GLIDE %d m PLOTTED · %s" % [roundi(sim.glide_plotted()), glide_refusal_words(refusal)],
 			StationTheme.LEGEND]
 
 

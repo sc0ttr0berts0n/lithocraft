@@ -5,7 +5,7 @@
   The Band drawn is the Band that wears the Head: `band_edges()` is `band()` at the Residual's own scale (`value_y()`), and the waves are the simulation's, so the line leaves the drawn Band exactly when `out_of_band()` (`plasma_display_test.gd`); the dashed lines are `band_widest()`.
   Each lane's verdict is in words (`verdict()`).
   STANDBY's is a prediction (#174): its guess is drawn as faint lines, a fuzzy trace as wide as the spread (`guess_trace()`), sharing the guess's phase, and its predicted Residual as a fan against the Band (`residual_fan()`), amber where a line leaves it; `residual_points(CHANNEL_STANDBY)` is empty.
-  Its words are "PREDICTED n% IN" (`predicted_text(odds)`), "GUESS SURE", "GUESS UNSURE" or "NO SCAN AHEAD" (`sure_text(frequency, sure)`), and "PULSE TO FIRM THE GUESS" until sure; `verdict(residual, band, sure, predicted)` names no Band on STANDBY's lane until the guess is sure.
+  Its words are "PREDICTED n% IN" (`predicted_text(odds)`), "GUESS SURE", "GUESS UNSURE" or "NO SCAN AHEAD" (`sure_text(frequency, sure)`); `verdict(residual, band, sure, predicted)` names no Band on STANDBY's lane until the guess is sure (#244: no "PULSE TO FIRM THE GUESS"; verdicts "IN BAND", "NO WOBBLE", "NO SCAN").
   STANDBY's lane has no plus-or-minus, no Hz or amplitude for the guess, and no "IN BAND IF THE SCAN IS RIGHT"; test against `residual_fan()` and `guess_trace()`.
   Under the lanes: the Boundary countdown on a track toward NOW, giving way to "BOUNDARY CROSSED" and the swap's key while `settling_in()`; the Band beside its widest; the Head's wear.
   It keeps no state but its pace (`ScreenPace`); its writing is `Label`s, never drawn strings, tested not to overlap, and its waves run on the dive's clock.

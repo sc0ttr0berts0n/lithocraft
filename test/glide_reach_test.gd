@@ -213,13 +213,3 @@ func test_a_refused_glide_names_its_real_reason_and_never_says_no_rock() -> void
 	assert_int(said.size()).is_equal(reasons.size())
 	assert_str(StationView.glide_refusal_words(&"head_too_hot").to_lower()).contains("heat")
 	assert_str(StationView.glide_refusal_words(&"near_the_surface").to_lower()).contains("surface")
-
-
-func test_navigation_s_glide_line_never_says_no_rock_in_unscanned_rock() -> void:
-	var sim := _dive(_uniform())
-	var line: Array = NavigationStation._glide_plot_line(sim)
-
-	assert_str(String(line[0]).to_lower()).not_contains("no rock")
-	assert_str(String(line[0])).contains("none plotted")
-
-

@@ -7,7 +7,7 @@
 ## as a white tick, so the goal and the heading close up as the Drive steers
 ## onto the Course (design 32); in its middle the figure dialled
 ## (dialled_heading() or dialled_pitch()), amber and marked PEND while it
-## waits. Turned by the keys printed under it (NavigationDetail). It reads
+## waits. Turned by the keys printed under it (NavigationScreen). It reads
 ## only the simulation and keeps no state; its colours are StationTheme's.
 class_name CourseDial
 extends Control

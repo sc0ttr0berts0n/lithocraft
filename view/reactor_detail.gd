@@ -9,9 +9,7 @@
 ##                     for each that leaves it; under it the odds that the
 ##                     Residual stays inside (DiveSimulation.standby_odds())
 ##                     as a big figure, the verdict, and how sure the scan is.
-##                     It names the Band only once the guess is sure; before,
-##                     the Band's edges say what they mean (the Head bears
-##                     inside, wears outside), as the prototype's do. Under
+##                     It names the Band only once the guess is sure. Under
 ##                     them the spot shot in section (#221, SpotShotSection):
 ##                     where PULSE would aim and how wide, and the
 ##                     transducer's heat as a bar with how much a shot sent
@@ -25,7 +23,7 @@
 ##                     how long it lasts at what is drawn, the store as a bar
 ##                     marked where a relight's pulse takes it, then every
 ##                     Station's draw on it, each a bar, the Reactor's own
-##                     marked as this Station's.
+##                     cyan as this Station's.
 ##
 ## Then the Band as a bar beside what it has narrowed from, and the Head's
 ## wear; and the controls that are not tuning: RELIGHT, lit amber only while
@@ -42,10 +40,9 @@ extends Control
 ## so the Band reads the same size on both panels' scale.
 const RESIDUAL_SCALE := PlasmaDisplay.RESIDUAL_SCALE
 ## Each Station that draws on the emergency store, as its row names it, top
-## to bottom: the Station and what draws.
-const STORE_ROWS := [[DiveSimulation.STATION_REACTOR, "REACTOR · a relight's pulse only"],
-		[DiveSimulation.STATION_THERMAL, "THERMAL · pumps cooling the hull"],
-		[DiveSimulation.STATION_COMMS, "COMMS · the link"]]
+## to bottom.
+const STORE_ROWS := [[DiveSimulation.STATION_REACTOR, "REACTOR"], [DiveSimulation.STATION_THERMAL, "THERMAL"],
+		[DiveSimulation.STATION_COMMS, "COMMS"]]
 
 ## The layout, in the panel's pixels (the prototype's CSS pixels): the
 ## title's row, the gaps, the plot's least height, the readout's rows (the
@@ -84,9 +81,8 @@ var _wear := Label.new()
 ## Each Station's draw on the emergency store, by row: its name, its draw.
 var _store_names: Array[Label] = []
 var _store_draws: Array[Label] = []
-## The spot shot's title, its legend, its section, and the heat's words.
+## The spot shot's title, its section, and the heat's words.
 var _shot_title := Label.new()
-var _shot_legend := Label.new()
 var _section := SpotShotSection.new()
 var _heat := Label.new()
 var _heat_figure := Label.new()
@@ -222,7 +218,7 @@ func texts() -> PackedStringArray:
 ## Every Label of the panel, showing or not, its controls' among them.
 func labels() -> Array[Label]:
 	var all: Array[Label] = [_title, _channel, _figure, _figure_legend, _verdict, _caption,
-			_band, _wear, _shot_title, _shot_legend, _heat, _heat_figure]
+			_band, _wear, _shot_title, _heat, _heat_figure]
 	all.append_array(_store_names)
 	all.append_array(_store_draws)
 	for button in buttons():
@@ -275,11 +271,9 @@ func _init() -> void:
 	_own(_band, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
 	_own(_wear, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
 	_own(_shot_title, StationTheme.PANEL_FONT_SMALL, true, StationTheme.TRACKING_WIDE)
-	_own(_shot_legend, StationTheme.PANEL_FONT_SMALL, false, StationTheme.TRACKING_WIDE)
 	_own(_heat, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
 	_own(_heat_figure, StationTheme.PANEL_FONT_TINY)
 	_shot_title.text = "SPOT SHOT"
-	_shot_legend.text = "AIMS ITSELF AT THE CROSSING"
 	add_child(_section)
 	for row: Array in STORE_ROWS:
 		var name := Label.new()
@@ -317,7 +311,7 @@ func _write() -> void:
 	_mean(_channel, StationTheme.LEGEND)
 	var odds := sim.standby_odds() if standby else NAN
 	_figure.text = figure_text(odds if standby else residual, standby)
-	_figure_legend.text = "predicted in" if standby else "at its fullest"
+	_figure_legend.text = "in band" if standby else "peak"
 	var doubtful := odds < 0.5 if standby else not is_nan(residual) and residual > band
 	_mean(_figure, StationTheme.CAUTION if doubtful else StationTheme.NOW)
 	_mean(_figure_legend, StationTheme.LEGEND)
@@ -343,12 +337,11 @@ func _write() -> void:
 ## Navigation's words (PlasmaDisplay.transducer_text()), amber past the mark.
 func _write_spot_shot() -> void:
 	var shown := shows_spot_shot()
-	for label: Label in [_shot_title, _shot_legend, _heat, _heat_figure]:
+	for label: Label in [_shot_title, _heat, _heat_figure]:
 		label.visible = shown
 	if not shown:
 		return
 	var heat := sim.transducer_heat()
-	_mean(_shot_legend, StationTheme.LEGEND)
 	_heat.text = PlasmaDisplay.transducer_text(heat, sim.transducer_mark(), sim.transducer_locked())
 	_heat_figure.text = heat_figure_text(heat, sim.spot_shot_firming())
 	for label: Label in [_heat, _heat_figure]:
@@ -366,31 +359,28 @@ func _write_store() -> void:
 		drawn += sim.store_draw(row[0])
 	var low := sim.emergency_store() < sim.relight_cost()
 	_title.text = "EMERGENCY STORE"
-	_channel.text = "EVERY STATION'S DRAW"
+	_channel.text = "DRAW"
 	_figure.text = "%d%%" % roundi(store_share() * 100.0)
 	_mean(_figure, StationTheme.CAUTION if low else StationTheme.NOW)
-	_figure_legend.text = "of the store"
+	_figure_legend.text = "left"
 	_verdict.visible = false
-	_caption.text = "%s at %d%% · a relight takes %d%%, chance %d%% (the amber mark)" % [
+	_caption.text = "%s at %d%% · relight %d%%, chance %d%%" % [
 			PlasmaDisplay.store_lasts_text(sim.emergency_store(), drawn), PowerLine.percent(drawn, full),
 			roundi(sim.relight_store_share() * 100.0), roundi(sim.relight_chance() * 100.0)]
 	for i in STORE_ROWS.size():
 		var mine: bool = STORE_ROWS[i][0] == DiveSimulation.STATION_REACTOR
 		_store_draws[i].text = "%d%%" % PowerLine.percent(sim.store_draw(STORE_ROWS[i][0]), full)
-		_store_names[i].text = STORE_ROWS[i][1] + (" · THIS STATION" if mine else "")
+		_store_names[i].text = STORE_ROWS[i][1]
 		for label: Label in [_store_names[i], _store_draws[i]]:
 			_mean(label, StationTheme.SELECTED if mine else StationTheme.NOW)
 
 
-## Under the verdict, dim: how sure STANDBY's scan is and what its figure
-## counts, or that ACTIVE's Residual is the one on the Head now.
+## Under the verdict, dim: that STANDBY's guess is sure, once it is (the
+## verdict says when it is not, or that there is no scan); nothing for ACTIVE.
 func _caption_text(standby: bool, sure: bool) -> String:
-	if not standby:
-		return "ON THE HEAD NOW"
-	var scan := PlasmaDisplay.sure_text(sim.wobble_ahead_frequency(), sure)
-	if is_nan(sim.wobble_ahead_frequency()):
-		return scan
-	return scan + " · of the rocks the guess allows, the share the Head bears"
+	if not standby or not sure or is_nan(sim.wobble_ahead_frequency()):
+		return ""
+	return PlasmaDisplay.sure_text(sim.wobble_ahead_frequency(), sure)
 
 
 func _place() -> void:
@@ -418,7 +408,6 @@ func _place() -> void:
 	if shows_spot_shot():
 		var shot := section_rect()
 		_shot_title.position = Vector2(0.0, shot.position.y - _TITLE_PX - 4.0)
-		_right(_shot_legend, size.x, shot.position.y - _TITLE_PX - 4.0)
 		_section.position = shot.position
 		_section.size = shot.size
 		var words := heat_bar().end.y + 2.0
@@ -498,13 +487,6 @@ func _draw() -> void:
 	for i in fan.size():
 		var colour := StationTheme.NOW_COLOUR if waves.inside[i] else StationTheme.CAUTION_COLOUR
 		PlasmaDisplay.draw_trace(self, fan[i], StationTheme.faded(colour, faint), _SPREAD_PX)
-	if not sure and not fan.is_empty():
-		# Until the guess is sure the Band goes unnamed: its edges say what
-		# they mean.
-		var top := band_edges().x
-		var green := StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.8)
-		PlasmaDisplay.draw_caption(self, Vector2(plot.end.x - 6.0, top - 4.0), "the Head bears inside", green, true)
-		PlasmaDisplay.draw_caption(self, Vector2(plot.end.x - 6.0, plot.position.y + 12.0), "wears outside", green, true)
 
 
 ## A bar filled to `share`, in `colour`, as the prototypes draw one: a slim

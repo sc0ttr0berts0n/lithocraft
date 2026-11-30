@@ -413,6 +413,19 @@ func rock_ahead() -> float:
 	return _sighting.contrast if _sighting.seen() else NAN
 
 
+## Metres to the Boundary ahead along the Head's direction, as the scan and
+## listening have found it: INF while neither has, 0 once the Head has come
+## to where it was put.
+func sighting_metres() -> float:
+	return _sighting.metres
+
+
+## How far either way of sighting_metres() it may truly lie, metres, its
+## overdue included: INF while nothing is sighted.
+func sighting_doubt() -> float:
+	return _sighting.doubt + _sighting.overdue if _sighting.seen() else INF
+
+
 ## How sure the scan is of the Inferred Boundary ahead, 0 with none.
 func sighting_confidence() -> float:
 	return _sighting.confidence if _sighting.seen() else 0.0

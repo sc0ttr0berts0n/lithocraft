@@ -43,6 +43,12 @@ const KEYS_WIDTH := 0.48
 const PAIR_LEFT_PX := Vector2i(624, 480)
 const PAIR_RIGHT_PX := Vector2i(496, 480)
 const PAIR_GAP := 0.03
+## A wide Station's one panel (#246, Navigation's one scope), in place of a
+## pair: 16:9, as wide as a pair's panels and gap, hung from the pair's
+## hinge, so it reaches lower: risen higher, its top went through the Tail
+## end cap while diving with the ring by the Tail end. Laid out in the
+## prototype's own pixels.
+const WIDE_PX := Vector2i(1600, 900)
 ## They fold out from where the Station hangs off the Habitat ring, hinged
 ## along their top edge: open (upright) while the crew is at the Station,
 ## folded back by FOLD_REST radians while not (their feet swung toward the
@@ -57,6 +63,9 @@ var station_name := ""
 ## Whether the Station shows a pair of panels (right_panel()) rather than a
 ## screen and its key list. Set before _ready.
 var paired := false
+## Whether a pair is one wide panel (WIDE_PX) with no right panel (#246).
+## Set before _ready, with `paired`.
+var wide := false
 ## The Station's own colour, for its call light and the bob on its gimbal.
 ## Nothing on its screen is drawn in it: a screen's colours are StationTheme's.
 var hue := Color.WHITE
@@ -201,7 +210,7 @@ func _ready() -> void:
 	_screen.set_station_name(station_name)
 	if paired:
 		# Laid out in the pair's pixels, drawn sharp (#218).
-		StationPanel.sharpen(_screen, PAIR_LEFT_PX)
+		StationPanel.sharpen(_screen, _panel_px(0))
 		_screen.set_pair()
 	add_child(_screen)
 	if paired:
@@ -413,7 +422,7 @@ func folded() -> Vector2:
 func button_at(point: Vector2) -> PanelButton:
 	if not paired or not point.is_finite():
 		return null
-	for side in 2:
+	for side in _sides():
 		var pixels := _on_panel(point, side)
 		var on_side := StationPanel.buttons_in(_screen.root()) if side == 0 else _right.buttons()
 		for i in range(on_side.size() - 1, -1, -1):
@@ -427,7 +436,8 @@ func buttons() -> Array[PanelButton]:
 	var all: Array[PanelButton] = []
 	if paired:
 		all.append_array(StationPanel.buttons_in(_screen.root()))
-		all.append_array(_right.buttons())
+		if _right:
+			all.append_array(_right.buttons())
 	return all
 
 
@@ -443,17 +453,60 @@ func reading_point(index: int) -> Vector3:
 ## left panel (the screen) from the screen's left edge, the right after the
 ## gap, over the width the screen and key list take.
 func _build_pair() -> void:
-	_right = StationPanel.new(PAIR_RIGHT_PX)
-	add_child(_right)
 	_fold_left = Node3D.new()
 	_fold_right = Node3D.new()
 	for hinge: Node3D in [_fold_left, _fold_right]:
-		hinge.position = SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, 0.0)
+		hinge.position = _hinge()
 		_cradle.add_child(hinge)
-	var foot := Vector3(0.0, -SCREEN_SIZE.y / 2.0, 0.0)
-	_screen_material = _panel(_screen.get_texture(), pair_panel_size(0), pair_panel_x(0), _fold_left, foot)
-	_right_material = _panel(_right.get_texture(), pair_panel_size(1), pair_panel_x(1), _fold_right, foot)
+	var middle := Vector3(0.0, -_panel_size(0).y / 2.0, 0.0)
+	_screen_material = _panel(_screen.get_texture(), _panel_size(0), _panel_x(0), _fold_left, middle)
+	if not wide:
+		_right = StationPanel.new(PAIR_RIGHT_PX)
+		add_child(_right)
+		_right_material = _panel(_right.get_texture(), pair_panel_size(1), pair_panel_x(1), _fold_right, middle)
 	_turn_folds()
+
+
+## The hinge along a pair's (or a wide panel's) top edge, in the cradle's
+## frame: where a screen's top is.
+func _hinge() -> Vector3:
+	return SCREEN_CENTRE + Vector3(0.0, _top(), 0.0)
+
+
+## The panels' top edge in face coordinates (y up from where a screen's
+## middle would be): a screen's, for a pair and a wide panel alike.
+func _top() -> float:
+	return SCREEN_SIZE.y / 2.0
+
+
+## Panel `side`'s size in metres and in its own pixels, and its middle along
+## the cradle's x, as this Station is a pair or wide.
+func _panel_size(side: int) -> Vector2:
+	return wide_panel_size() if wide else pair_panel_size(side)
+
+
+func _panel_px(side: int) -> Vector2i:
+	if wide:
+		return WIDE_PX
+	return PAIR_LEFT_PX if side == 0 else PAIR_RIGHT_PX
+
+
+func _panel_x(side: int) -> float:
+	return -(_panel_left_edge(side) + _panel_size(side).x / 2.0)
+
+
+## A wide Station's one panel in metres (#246): as wide as a pair's whole
+## face, at WIDE_PX's shape.
+static func wide_panel_size() -> Vector2:
+	var across := pair_bounds().size.x
+	return Vector2(across, across * WIDE_PX.y / WIDE_PX.x)
+
+
+## A wide Station's whole face in face coordinates, as pair_bounds() is a
+## pair's: its top where a screen's is.
+static func wide_bounds() -> Rect2:
+	var size := wide_panel_size()
+	return Rect2(Vector2(-SCREEN_SIZE.x / 2.0, SCREEN_SIZE.y / 2.0 - size.y), size)
 
 
 ## A pair's panel `side` (0 the left, 1 the right) in metres.
@@ -477,12 +530,11 @@ static func pair_bounds() -> Rect2:
 
 ## The corners of a pair's casings in the cradle's frame, folded back `fold`
 ## radians: what must stay inside the room.
-static func pair_corners(fold: float) -> Array[Vector3]:
-	var hinge := SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, 0.0)
-	var bounds := pair_bounds()
+static func pair_corners(fold: float, bounds := pair_bounds()) -> Array[Vector3]:
+	var hinge := SCREEN_CENTRE + Vector3(0.0, bounds.end.y, 0.0)
 	var corners: Array[Vector3] = []
 	for x: float in [-bounds.position.x + CASING, -bounds.end.x - CASING]:
-		for down: float in [-CASING, SCREEN_SIZE.y + CASING]:
+		for down: float in [-CASING, bounds.size.y + CASING]:
 			corners.append(hinge + Basis(Vector3.RIGHT, -fold) * Vector3(x, -down, 0.0))
 	return corners
 
@@ -500,13 +552,14 @@ func _step_folds(dt: float, at_once: bool) -> void:
 ## (the cradle's +z).
 func _turn_folds() -> void:
 	_fold_left.basis = Basis(Vector3.RIGHT, -_folded.x)
-	_fold_right.basis = Basis(Vector3.RIGHT, -_folded.y)
+	if _fold_right:
+		_fold_right.basis = Basis(Vector3.RIGHT, -_folded.y)
 
 
 ## A point of face() (face coordinates) in a pair's panel `side`'s own pixels.
 func _on_panel(point: Vector2, side: int) -> Vector2:
-	var metres := pair_panel_size(side) / Vector2(PAIR_LEFT_PX if side == 0 else PAIR_RIGHT_PX)
-	return Vector2((point.x - _panel_left_edge(side)) / metres.x, (SCREEN_SIZE.y / 2.0 - point.y) / metres.y)
+	var metres := _panel_size(side) / Vector2(_panel_px(side))
+	return Vector2((point.x - _panel_left_edge(side)) / metres.x, (_top() - point.y) / metres.y)
 
 
 ## Where a pair's panel `side` starts along face() x (the crew's right).
@@ -617,7 +670,7 @@ func face() -> Pointing.Face:
 		return face
 	if paired:
 		face.transform = face_transform()
-		face.bounds = pair_bounds()
+		face.bounds = wide_bounds() if wide else pair_bounds()
 	for rect in _screen.text_rects():
 		face.readings.append(_to_face(rect))
 	for d in _screen.picture_count():
@@ -629,7 +682,7 @@ func face() -> Pointing.Face:
 					share.size * picture.size)))
 	for inside in _screen.instrument_readings():
 		face.readings.append(_to_face(inside.rect))
-	if paired:
+	if _right:
 		for inside in _right.instrument_readings():
 			face.readings.append(_to_face(inside.rect, 1))
 	return face
@@ -641,9 +694,8 @@ func face() -> Pointing.Face:
 func face_transform() -> Transform3D:
 	if not paired or _screen == null:
 		return face_for(_pivot(), _cradle.basis).transform
-	var hinge := SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, 0.0)
 	var lying := Basis(Vector3.RIGHT, -_folded.x)
-	var front := hinge + lying * Vector3(0.0, -SCREEN_SIZE.y / 2.0, -0.01)
+	var front := _hinge() + lying * Vector3(0.0, -_top(), -0.01)
 	return Transform3D(_cradle.basis * lying * Basis(Vector3.UP, PI), _pivot() + _cradle.basis * front)
 
 
@@ -657,9 +709,14 @@ func panels() -> Array[Rect2]:
 	if not paired:
 		found.append(Rect2(-SCREEN_SIZE / 2.0, SCREEN_SIZE))
 		return found
-	for side in 2:
-		found.append(Rect2(Vector2(_panel_left_edge(side), -SCREEN_SIZE.y / 2.0), pair_panel_size(side)))
+	for side in _sides():
+		found.append(Rect2(Vector2(_panel_left_edge(side), _top() - _panel_size(side).y), _panel_size(side)))
 	return found
+
+
+## The sides a pair has: the left and the right, or a wide Station's one.
+func _sides() -> Array[int]:
+	return [0] if wide else [0, 1]
 
 
 ## A rectangle of a panel's own pixels in face coordinates: the screen's
@@ -667,9 +724,9 @@ func panels() -> Array[Rect2]:
 func _to_face(pixels: Rect2, side := 0) -> Rect2:
 	if not paired:
 		return _on_face(pixels)
-	var metres := pair_panel_size(side) / Vector2(PAIR_LEFT_PX if side == 0 else PAIR_RIGHT_PX)
+	var metres := _panel_size(side) / Vector2(_panel_px(side))
 	return Rect2(_panel_left_edge(side) + pixels.position.x * metres.x,
-			SCREEN_SIZE.y / 2.0 - pixels.end.y * metres.y, pixels.size.x * metres.x, pixels.size.y * metres.y)
+			_top() - pixels.end.y * metres.y, pixels.size.x * metres.x, pixels.size.y * metres.y)
 
 
 ## A rectangle of the screen's own pixels (StationScreen: x across, y down
@@ -714,7 +771,7 @@ func instrument(index: int) -> StringName:
 	if i >= 0 and i < _instrument_names.size():
 		return _instrument_names[i]
 	var inside := _screen.instrument_readings()
-	if paired:
+	if _right:
 		inside.append_array(_right.instrument_readings())
 	i -= _instrument_names.size()
 	return inside[i].name if i >= 0 and i < inside.size() else &""

@@ -268,7 +268,7 @@ func test_in_a_glide_the_column_close_up_says_there_is_no_column() -> void:
 	_run(habitat, 1.0)
 	_view(habitat).panel().refresh()
 
-	assert_str(_words(habitat)).contains("No Column in the Bore")
+	assert_str(_words(habitat)).contains("NO COLUMN")
 
 
 # --- The rock's names on the zoom (#223) -----------------------------------------

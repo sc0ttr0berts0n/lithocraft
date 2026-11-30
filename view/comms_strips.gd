@@ -94,7 +94,7 @@ func content(strip: StringName) -> Dictionary:
 				said.unit = ["m to the seal", StationTheme.LEGEND]
 			else:
 				said.big = ["%.2f" % sim.link_rate(), StationTheme.NOW if light else StationTheme.CAUTION]
-				said.unit = ["m/s %s" % ("up the open tunnel" if light else "through the rock"), StationTheme.LEGEND]
+				said.unit = ["m/s", StationTheme.LEGEND]
 		CommsStation.MESSAGES:
 			var count := comms.unread()
 			said.sub = ["%d new" % count if count > 0 else "none new",
@@ -103,9 +103,9 @@ func content(strip: StringName) -> Dictionary:
 			if not messages.is_empty():
 				said.text = [messages.back(), StationTheme.LEGEND]
 			elif sim.messages_on_the_way() > 0:
-				said.text = ["one coming down the link", StationTheme.LEGEND]
+				said.text = ["incoming", StationTheme.LEGEND]
 			else:
-				said.text = ["nothing yet", StationTheme.LEGEND]
+				said.text = ["none yet", StationTheme.LEGEND]
 		CommsStation.RESCUE:
 			var rescue := sim.rescue_time()
 			var clock := sim.stranding_clock()
@@ -114,7 +114,6 @@ func content(strip: StringName) -> Dictionary:
 			said.unit = ["hull %s" % DiveNotices.duration(clock), StationTheme.LEGEND]
 		CommsStation.STORE:
 			var share := sim.emergency_store() / sim.emergency_store_capacity()
-			said.sub = ["the link runs on it", StationTheme.LEGEND]
 			said.bar = share
 			said.bar_meaning = StationTheme.CAUTION
 			said.left = ["%d%% left" % roundi(share * 100.0), StationTheme.LEGEND]

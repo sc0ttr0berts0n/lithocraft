@@ -300,3 +300,25 @@ func test_pulsing_at_any_width_keeps_the_cloud_at_its_bound() -> void:
 
 		assert_int(sim.pulses_sent()).is_greater_equal(150)
 		assert_int(most).is_less_equal(sim.point_capacity())
+
+
+func test_aimed_toward_a_way_ahead_the_beams_axis_points_that_way() -> void:
+	var sim := DiveSimulation.new(_banded())
+	sim.set_course(0.0, 30.0)
+	DiveTestKit.run(sim, 5.0, 0.1)
+	var way := (sim.heading() + sim.vessel_right() * 0.5 + sim.vessel_top() * 0.3).normalized()
+
+	sim.aim_beam_toward(way)
+
+	assert_float(rad_to_deg(sim.beam_axis().angle_to(way))).is_less(0.5)
+	assert_float(sim.beam_aim().x).is_greater(0.0)
+	assert_float(sim.beam_aim().y).is_greater(0.0)
+
+
+func test_aimed_toward_a_way_behind_the_beam_goes_no_further_than_square_across() -> void:
+	var sim := DiveSimulation.new(_banded())
+	DiveTestKit.run(sim, 1.0, 0.1)
+
+	sim.aim_beam_toward(-sim.heading() + sim.vessel_right() * 0.1)
+
+	assert_float(sim.beam_axis().dot(sim.heading())).is_greater_equal(-0.001)

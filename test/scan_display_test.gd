@@ -335,10 +335,10 @@ func test_the_display_reads_the_scan_and_never_the_layout_or_a_clock() -> void:
 
 # --- The Beam's width and the scope's range ---------------------------------
 
-## The size of Navigation's scan display in the game: its picture on the
-## pair's right panel (#197).
+## About the size of one pane of Navigation's scope in the game (#246): its
+## section, beside the plan on the one wide screen.
 static func _game_display_px() -> Vector2i:
-	return NavigationDetail.picture_px()
+	return Vector2i(700, 600)
 
 
 ## Sets a display up as Navigation's pair shows it (#197): unframed, in the
@@ -410,49 +410,6 @@ func test_while_the_beam_pulses_by_itself_the_display_counts_down_to_its_next_pu
 
 	sim.set_beam_pulsing(false)
 	assert_str(display.beam_label()).not_contains("PULSE IN")
-
-
-func test_navigation_s_beam_line_counts_down_to_the_next_pulse_as_the_strip_does() -> void:
-	# #201, the developer's ruling: the status line shows the strip's countdown.
-	var sim := DiveSimulation.new(_banded())
-	sim.set_power(1.0)
-	assert_str(NavigationStation._beam_line(sim)).not_contains("next pulse")
-
-	sim.set_beam_pulsing(true)
-	var first := NavigationStation._beam_line(sim)
-	assert_str(first).contains("next pulse in %d m" % ceili(sim.beam_next_pulse_in()))
-	var before := sim.pulses_sent()
-	var half := sim.beam_next_pulse_in() / 2.0
-	while sim.pulses_sent() == before and sim.beam_next_pulse_in() > half:
-		sim.advance(0.1)
-	assert_str(NavigationStation._beam_line(sim)).contains("next pulse in %d m" % ceili(sim.beam_next_pulse_in()))
-	assert_str(NavigationStation._beam_line(sim)).is_not_equal(first)
-
-
-func test_navigation_s_listening_line_shows_the_transducer_heating_and_cooling() -> void:
-	# #192: Navigation's screen shows the transducer heat.
-	var sim := DiveSimulation.new(_banded())
-	sim.set_quiet_ship(true)
-	var cool := NavigationStation._listening_line(sim)
-	assert_str(cool[0]).contains("transducer 0%")
-	assert_that(cool[1]).is_equal(StationTheme.NOW)
-
-	var tries := 0
-	while sim.transducer_heat() <= sim.transducer_mark() and tries < 100:
-		sim.pulse()
-		sim.advance(0.05)
-		tries += 1
-	var hot := NavigationStation._listening_line(sim)
-	assert_str(hot[0]).contains("transducer %d%%" % roundi(sim.transducer_heat() * 100.0))
-	assert_that(hot[1]).is_equal(StationTheme.CAUTION)
-
-	tries = 0
-	while not sim.transducer_locked() and tries < 200:
-		sim.pulse()
-		sim.advance(0.05)
-		tries += 1
-	assert_bool(sim.transducer_locked()).is_true()
-	assert_str(NavigationStation._listening_line(sim)[0]).contains("TRANSDUCER HOT: COOLING")
 
 
 func test_the_display_names_the_sweep_s_range_and_how_far_a_running_one_has_got() -> void:

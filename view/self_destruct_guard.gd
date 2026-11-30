@@ -1,6 +1,7 @@
 ## Self-destruct as a guarded switch (#196), at the foot of Thermal's left
 ## panel (ThermalStrips), as the prototype draws it: a toggle under a striped
-## cover, and beside it what the switch is doing and how to work it.
+## cover, and beside it what the switch is doing and its placard: how long
+## to hold it, and its key.
 ##
 ## The cover must be raised (a click on it, PanelButton `self_destruct_cover`)
 ## before the switch can be held: closed, it lies over the switch and takes
@@ -37,16 +38,14 @@ var _switch := PanelButton.for_key("SELF-DESTRUCT", &"self_destruct")
 var _cover := PanelButton.new()
 
 
-## What the switch is doing, as [words, meaning]: running and how to cancel,
-## the hold filling, the cover up, or covered; or why it would do nothing
-## (stranded with the store empty: nothing to dump into the hull).
+## What the switch is doing, as [words, meaning]: running, the hold filling,
+## the cover up, or covered; or why it would do nothing (stranded with the
+## store empty: nothing to dump into the hull; or the dive over).
 func status() -> Array:
 	if sim.self_destructing():
-		return ["SELF-DESTRUCT RUNNING · flip the switch back or press %s to cancel" % KeyMap.label(&"self_destruct"),
-				StationTheme.WARNING]
+		return ["SELF-DESTRUCT RUNNING", StationTheme.WARNING]
 	if not sim.can_self_destruct():
-		return ["SELF-DESTRUCT · %s" % ("store empty, nothing to dump into the hull"
-				if sim.stranded() else "the dive is over"), StationTheme.LEGEND]
+		return ["SELF-DESTRUCT · %s" % ("STORE EMPTY" if sim.stranded() else "DIVE OVER"), StationTheme.LEGEND]
 	var held := sim.self_destruct_hold()
 	if held > 0.0:
 		return ["HOLDING %.1f / %.0f s" % [held * sim.self_destruct_hold_length(), sim.self_destruct_hold_length()],
@@ -125,7 +124,7 @@ func _switch_rect() -> Rect2:
 
 func _place() -> void:
 	var held := sim.self_destruct_hold_length() if sim != null else 3.0
-	_how.text = "raise the cover, then hold the switch %.0f seconds · shortcut: hold %s" % [held,
+	_how.text = "HOLD %.0f s  %s" % [held,
 			KeyMap.label(&"self_destruct")]
 	var x := _PAD_PX + _SWITCH.x + 12.0
 	var wide := maxf(0.0, size.x - x - _PAD_PX)

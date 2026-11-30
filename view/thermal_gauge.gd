@@ -221,24 +221,20 @@ func _draw_figure(row: Rect2) -> void:
 			StationTheme.LEGEND_COLOUR)
 	var bar := wear_bar()
 	var words := bar.position.y - 4.0
-	draw_string(font, Vector2(bar.position.x, words), "WEAR (creep)", HORIZONTAL_ALIGNMENT_LEFT, -1,
+	draw_string(font, Vector2(bar.position.x, words), "WEAR", HORIZONTAL_ALIGNMENT_LEFT, -1,
 			StationTheme.PANEL_FONT_TINY, StationTheme.LEGEND_COLOUR)
 	draw_string(font, Vector2(bar.position.x, words), "%d%%" % roundi(sim.vessel_wear() * 100.0),
 			HORIZONTAL_ALIGNMENT_RIGHT, bar.size.x, StationTheme.PANEL_FONT_TINY, StationTheme.colour(wear_meaning()))
 	StationTheme.draw_bar(self, bar, sim.vessel_wear(), StationTheme.colour(wear_meaning()))
 
 
-## Which way the hull goes, in its range's colour, then the thresholds, dim.
+## Which way the hull goes, in its range's colour (the thresholds are on the
+## scale under it).
 func _draw_caption(row: Rect2) -> void:
 	var font := StationTheme.font()
 	var base := row.position.y + 11.0
-	var going := trend_words()
-	draw_string(font, Vector2(row.position.x, base), going, HORIZONTAL_ALIGNMENT_LEFT, -1,
+	draw_string(font, Vector2(row.position.x, base), trend_words(), HORIZONTAL_ALIGNMENT_LEFT, -1,
 			StationTheme.PANEL_FONT_SMALL, StationTheme.colour(range_of(kelvin_at(trend_place()))))
-	var x := row.position.x + font.get_string_size(going, HORIZONTAL_ALIGNMENT_LEFT, -1, StationTheme.PANEL_FONT_SMALL).x
-	draw_string(font, Vector2(x, base), " · warns at %s °C · bears %s °C" % [degrees(sim.hull_warning_temperature()),
-			degrees(sim.hull_damage_temperature())], HORIZONTAL_ALIGNMENT_LEFT, row.end.x - x,
-			StationTheme.PANEL_FONT_SMALL, StationTheme.LEGEND_COLOUR)
 
 
 ## The trend arrow, in its lane over the bar: from the hull's place to where

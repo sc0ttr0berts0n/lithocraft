@@ -1,6 +1,7 @@
 # Navigation's screens
 
-- Navigation's point cloud (`ScanDisplay`, `view/scan_display.gd`) is three candidate views of one scan, awaiting the developer's pick (`docs/design/14-after-second-checkpoint-as-built.md`); the simulation holds which is shown (`scan_view()`, one of `scan_views()`, the forward scope when a dive starts).
+- Navigation's point cloud (`ScanDisplay`, `view/scan_display.gd`) was three candidate views of one scan (`docs/design/14-after-second-checkpoint-as-built.md`) (`scan_view()`, one of `scan_views()`).
+  Since #246 the one scope (`screen-navigation-pair.md`) draws the plan beside the section or the 3D view; the forward scope is drawn only by a framed `ScanDisplay` (`panes_at` empty).
   The forward scope is the vessel's own vertical plane with ahead up the screen, range rings about the Head and a plumb line to where down is (in a dive, onward along the compass heading is to the right, so a turn bends as it does on the section).
   Its range steps between a few fixed ranges (`SCOPE_RANGES_M`, `scope_shown()`) to keep the nearest Inferred Boundary ahead in view, changing only on a pulse; the heading line is a share of the range, so a Boundary 30 m ahead is drawn clear of the marker. The world-up view keeps its one scale.
   The plan and section pair is a top-down view beside a side-on one, ahead to the right in both and at one scale, nothing in 3D.
@@ -12,18 +13,16 @@
   The scan's layer is drawn again only when it would look otherwise (`_marks_stale()`): the cloud or the view changed, where the world lies on the pane moved by half a pixel (`_marks_key()`), or `SCAN_REFRESH_S` of the dive passed, so the fade steps by about a hundredth at most; the other two are redrawn every `REDRAW_FRAMES`.
   So a mark of the scan's own changes only with what `_marks_stale()` watches; anything that moves by itself goes under or over it.
   Each point's look is worked out as the cloud is fetched (`_look_up_marks()`), and the whole cloud and every patch's corners go through the view at once (`_world_to_pane()`, the view's `place` as one transform, exact since every `place` is linear in the offset): no `place.call()` a point.
-- The Beam shows in every view as its cone (faint cyan fans out to `beam_reach()`) and the label `beam_label()` ("BEAM NARROW 30 deg") on the strip under the views; Navigation's status lines give it a line of its own (width, cone, reach, and "pulses as it goes" or "by hand only"), so the screen had six lines with the rock's.
-  It has seven with the Glide's after it (`NAVIGATION_LINES`): the plot against what the scan shows, or the range left (`NavigationStation._glide_plot_line()`).
-  Aimed off the vessel's axis (#120) the cone is drawn about `beam_axis()`, a small hollow cyan diamond sits a fixed few pixels along the aim (`AIM_MARK_AT_PX`; on the Head when seen end-on), and the label and the Beam line add the aim in `ScanDisplay.aim_words()` ("AIM R45 U15"); dead ahead, none of these show; `navigation.txt`'s "Beam aimed" tiles show them.
+- The Beam shows in every view as its cone (faint cyan fans out to `beam_reach()`); a framed display labels it `beam_label()` ("BEAM NARROW 30 deg") on the strip under the views, and the one scope shows its width on its control (WID · MID · NAR). Navigation has no status lines since #246.
+  Aimed off the vessel's axis (#120) the cone is drawn about `beam_axis()`, with a small hollow cyan diamond a fixed few pixels along the aim (`AIM_MARK_AT_PX`) on a framed display and the cone's handles on the scope (`beam_handles()`); the label adds the aim in `ScanDisplay.aim_words()` ("AIM R45 U15"); `navigation.txt`'s "Beam aimed" tiles show them.
 - A target the Orders name shows in every view as a fuzzy cyan region, denser toward its middle, "TARGET A" beside it, narrowing as its points come in (`ScanDisplay._draw_targets()`, `region_outline()`; `targets.md`); `navigation.txt`'s "target before / after prospecting" tiles show it.
 - A running Sweep shows in every view as a faint green band each side of its axis, in the Beam's two planes, from the Beam's edge out to where its spiral has reached, and a faint ring round its axis between the two at its range, so a view looking along the axis (the plan, diving) still shows it (#159).
   Its leading edge (the bands' edges and the reached ring) is strong and drawn over the points (`_draw_sweep_edge()`); its points join the cloud a batch at a time.
   The recipe's Sweep tiles show it diving and level in every view.
   `sweep_label()`, on the strip's line over the Beam's, names its range and, while it runs, its share done and the time left ("SWEEP 200 m  45%  1:06 left"), else how long it takes and its key.
-  The status lines are unchanged: the Sweep lives in the display.
 - The plotted Glide is a broad cyan bar down the Course from the vessel with a bar across its end, the running one green to its end (`ScanDisplay._draw_glide()`, one call in `_draw_over_scan()`, so every view has it).
 - The rock between Inferred Boundaries is coloured by its density in every view, through `DensityPalette` (#175, `rock-estimate.md`; its chips evenly spaced in Oklab lightness, #214), and surface control's names for the rocks it expects are at the pane's right, marked as a guess until the Column shows them.
-  The sixth status line (`ScanDisplay.rock_label()`) says it for the Boundary ahead; how, in `rock-estimate.md`.
+  `ScanDisplay.rock_label()` says it for the Boundary ahead (no line of Navigation's shows it since #246); how, in `rock-estimate.md`.
 - **The words on the scan display (#151): one layout in all three views.**
   Over the panes, a strip for the caption; under them, a strip (`ScanDisplay.TOOL_STRIP_PX`) with a line for each tool's state, the Sweep's over the Beam's (`tool_labels()`, `over_labels()`), so a tool's label keeps one place and never lies over the scan, a scale or another word; these shrink below the small font only as a narrow display needs (`FONT_SIZE_LEAST`).
   Inside a pane every word goes through `_pane_labels()` and `ScanLabels` (`view/scan_labels.gd`), placed in order: the pane's title, the scope's ring ranges (every fourth ring where every second would crowd), surface control's rock names (moved a line or two, or to the pane's left, to clear them), the other scale words (a depth, DOWN, N, "+100 m"), then the targets' names.
@@ -41,8 +40,8 @@
   The ring is drawn only when it is whole in the pane (`ScanDisplay.surface_ring()`), never clipped (#201).
   World-up's "N" tries its old places, then a grid out to 80 px nearest first, clear of the marks, and only then is placed by force (#201).
 - **The Beam's countdown (#171):** `ScanDisplay.beam_label()` adds "PULSE IN N m" (rounded up) while `beam_next_pulse_in()` (`Beam.to_next_pulse()`; INF while the switch is off) is finite, falling as the vessel covers ground.
-  `tool_labels()` drops that part (`beam_label(false)`) only when the label will not fit at `FONT_SIZE_LEAST`. Navigation's status line (`NavigationStation._beam_line()`) says "next pulse in N m" while pulsing, else "by hand only" (#201).
+  `tool_labels()` drops that part (`beam_label(false)`) only when the label will not fit at `FONT_SIZE_LEAST`. On the one scope NEXT PULSE in the readouts row and the next-pulse tick on the ARC show it (#246).
 
-**The Glide's heat reach** (#172): Navigation's Glide line shows the heat reach and the scan's extent, PAST SCAN when the plot runs beyond the scan, and the scan view draws the reach as a cap line (`NavigationStation._glide_plot_line`, `glide_metres()`, `StationView.glide_refusal_words()`).
+**The Glide's heat reach** (#172): the Glide plot's REACH in the left column shows the heat reach, and the scan view draws the reach as a cap line (`glide_metres()`); `StationView.glide_refusal_words()` (short capitals since #244, "QUIET SHIP", "HEAD AT HEAT LIMIT") is the Drive's.
 
-**The transducer's heat (#192)** is on Navigation's third status line beside the noise (`NavigationStation._listening_line()`): its heat in percent, amber past its mark, "TRANSDUCER HOT: COOLING" while it refuses pulses.
+**The transducer's heat (#192)** is the bar in the left column under the Beam (#246), and on the Reactor's STANDBY lane (`PlasmaDisplay.transducer_text()`).

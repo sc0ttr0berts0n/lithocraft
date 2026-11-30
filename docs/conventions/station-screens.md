@@ -44,7 +44,10 @@
   Set `call_tone_hz` / `call_pips` before `_ready`.
   The autopilot's disconnect tone (`disengage_tone()`) is soft on purpose: no note above the Stations' call tones, no hard edge, quieter than a call (`autopilot_caption_test.gd`).
 
-Since wave 7 every Station but Navigation is a pair: Thermal (`screen-thermal.md`), the Reactor (`screen-reactor.md`), the Drive (`screen-drive.md`), Comms (`screen-comms.md`) and the Bore Station (`screen-bore.md`).
+Since wave 7 every Station is a pair: Thermal (`screen-thermal.md`), the Reactor (`screen-reactor.md`), the Drive (`screen-drive.md`), Comms (`screen-comms.md`) and the Bore Station (`screen-bore.md`); Navigation's is wide since #246.
+
+**A panel's words (#244)** are labels and figures, never a sentence, none explaining a control: `panel_wording_test.gd` fails a visible Label ending in a full stop in any of its `STATES` (add a new state worth guarding there); surface control's messages are exempt, and overlays keep their sentences.
+Pair close-ups have no subtitle, but the Drive's COURSE (NAV COMPASS).
 Caution lamps besides LOW POWER: the Reactor's three steadiness causes, the Drive's SLIPPING and EXEC (#195), Thermal's HULL HOT, Comms' TUNNEL SEALING, the Bore Station's ARM LOCKED and NEAR THE TAIL (wave 7, the prototype's; CORING and REFILLING wait for coring).
 
 `StationScreen._fit_status()` refits the status lines' font only when their text or room changes (`_fitted_for`): a line too long for any size measures every size, so a screen whose lines change every frame pays that each frame (wave 4).
@@ -52,6 +55,7 @@ Caution lamps besides LOW POWER: the Reactor's three steadiness causes, the Driv
 **A pair of panels (#184).** A Station becomes a pair by its class's `paired()` returning true (the Habitat sets `GimballedStation.paired` from it before `_ready`): its left panel is its `StationScreen`, its right `right_panel().set_instrument(control)` (`StationPanel`); `set_open()`, `button_at()`, `buttons()`, `reading_point()` and `pair_corners()` serve it.
 The fold steps in `follow_up(up, dt)`; its class calls `set_open()` from `show(at)` (the Reactor's opens only while the crew is at it, folded back 0.7 rad otherwise).
 A pair has no key list (`show_keys()` does nothing): every key is printed on its control (`PanelButton.for_key()`), and a test holds that.
+**A wide pair (#246)**: `wide()` true on a `StationView` sets `GimballedStation.wide`: one `WIDE_PX` panel as wide as a pair, hung from its hinge (`wide_bounds()`); `pair_corners(fold, wide_bounds())` must stay inside the room.
 A click (`&"click"`, once captured) runs `CentreDot.press()` (`Habitat.press_under_dot()`) before locking on, pressing the `PanelButton` under the centre dot at the crew's Station; a button's command is `{action, index}` (runs `Habitat.run_key()`, the same as its key) or `{select_channel}`.
 A `PanelButton` names itself as a reading (`<action>`, `<action>_<index>`, `pick_<channel>`); clickables come later in tree order than the readings they lie over; a control that would do nothing is dimmed; one click is one step; a control whose action is in `Habitat.REPEATING` repeats while held under the dot (`HoldRepeat`, #194).
 

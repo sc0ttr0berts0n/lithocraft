@@ -1,6 +1,6 @@
-# The deviation as the screens state it (ticket #65): the Drive's screen and
-# Navigation's say the same thing of the same dive, in the same words, and
-# nothing while the Drive follows the Course. The words are plain static code
+# The deviation as the screens state it (ticket #65): the Drive's screen
+# says it, and nothing while the Drive follows the Course; Navigation's one
+# scope (#246) leaves it to the Drive and shows the same Course on its dials. The words are plain static code
 # (CourseDeviation), tested directly; the screens through a staged Habitat.
 extends GdUnitTestSuite
 
@@ -22,6 +22,9 @@ func _written(habitat: Node, station_name: String) -> String:
 	var words := station.screen().texts()
 	if station.right_panel() and station.right_panel().instrument().has_method(&"texts"):
 		words.append_array(station.right_panel().instrument().call(&"texts"))
+	# Navigation's one screen (#246) writes on its one panel.
+	for screen in station.screen().root().find_children("*", "NavigationScreen", true, false):
+		words.append_array((screen as NavigationScreen).texts())
 	return "\n".join(words)
 
 
@@ -40,7 +43,7 @@ func test_following_the_course_neither_screen_says_the_drive_is_off_it() -> void
 	var habitat := await _staged(["0 set_power 1"])
 
 	assert_str(CourseDeviation.of(habitat.simulation())).is_empty()
-	assert_str(_written(habitat, "Drive")).contains("Following the Course")
+	assert_str(_written(habitat, "Drive")).contains("ON COURSE")
 	assert_str(_written(habitat, "Drive").to_lower()).not_contains("off course")
 	assert_str(_written(habitat, "Navigation").to_lower()).not_contains("off the course")
 
@@ -51,8 +54,9 @@ func test_nudged_off_the_course_both_screens_state_the_same_deviation() -> void:
 
 	var deviation := CourseDeviation.of(habitat.simulation())
 	assert_str(deviation).contains("up").contains("right")
-	assert_str(_written(habitat, "Drive")).contains("off Course: " + deviation)
-	assert_str(_written(habitat, "Navigation")).contains("Drive is off the Course by " + deviation)
+	assert_str(_written(habitat, "Drive")).contains("OFF COURSE  " + deviation)
+	# Navigation states no deviation since its one scope (#246): the Drive does.
+	assert_str(_written(habitat, "Navigation").to_lower()).not_contains("off the course")
 
 
 func test_both_screens_write_the_same_course() -> void:
@@ -61,4 +65,6 @@ func test_both_screens_write_the_same_course() -> void:
 	var sim: DiveSimulation = habitat.simulation()
 	var course := "Course %03.0f  %+.0f deg" % [sim.course_heading(), sim.course_pitch()]
 	assert_str(_written(habitat, "Drive")).contains(course)
-	assert_str(_written(habitat, "Navigation")).contains(course)
+	# Navigation's dials show the same Course (#246).
+	var dials := DiveTestKit.station(habitat, "Navigation").screen().root().find_children("*", "CourseDial", true, false)
+	assert_str((dials[0] as CourseDial).figure()).contains("%03d" % roundi(sim.course_heading()))
