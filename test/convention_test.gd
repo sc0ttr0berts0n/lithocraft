@@ -196,6 +196,9 @@ const OTHER_SENSES := {
 	},
 	"view/habitat.gd": {
 		"seat": "what the Arm does to the crew member (seat_at()); not a name for a Station",
+		"tube": "the shape of the mesh the Column is drawn on (HabitatRoom); not a name for the Bore",
+	},
+	"view/habitat_room.gd": {
 		"tube": "the shape of the mesh the Column is drawn on (_column_tube()); not a name for the Bore",
 		"cylinder": "Godot's cylinder meshes; not the Bore",
 		"ink": "the colour of an end cap's lettering; not Feedstock",

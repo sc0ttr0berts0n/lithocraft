@@ -24,10 +24,6 @@ const RING_ABOVE_HEAD_FLOOR := 1.4
 ## ring by the Tail end in a shallow dive a key panel's corner would reach
 ## that floor from any nearer.
 const RING_ABOVE_TAIL_FLOOR := 1.45
-## The room's ribs round the outer wall are this far apart along the Bore, and
-## its lamps on the Bore's axis this far apart.
-const RIB_SPACING := 0.8
-const LAMP_SPACING := 2.4
 ## Stations pivot this far in from the outer wall: close to it, so the crew
 ## stand between the Bore and the screen, and far enough in that no corner of
 ## a screen or key panel reaches the wall at any pitch.
@@ -72,10 +68,9 @@ const COCKPIT_ANGLE := -PI / 2.0
 ## Each end cap's ring of window round the Bore (EndWindow): from this far out
 ## from the Bore's axis to this far, wide enough that diving or climbing the
 ## crew stand on it; the end cap's lettering is on the metal rim outside it,
-## at LETTERING_RADIUS.
+## at HabitatRoom.LETTERING_RADIUS.
 const WINDOW_INNER := BORE_RADIUS + 0.15
 const WINDOW_OUTER := 2.75
-const LETTERING_RADIUS := 3.05
 ## How quickly the look settles onto a Station's screen while carried, per second.
 const LOOK_SETTLE_RATE := 4.0
 ## The Column inside the Bore glass.
@@ -84,9 +79,6 @@ const COLUMN_RADIUS := BORE_RADIUS - 0.08
 ## length of the Head section the Column passes through first. A guess for
 ## play, not a commitment.
 const HABITAT_BEHIND_HEAD_M := 3.0
-## Resolution of the Column's surface texture. LENGTH times this should be a
-## whole number of pixels so the texture spans the Bore exactly.
-const COLUMN_PIXELS_PER_METRE := 125.0
 ## How close the crew must be to a Station's pivot to work it, in metres.
 const STATION_REACH := 2.0
 ## The actions a held key repeats, at the keyboard's own repeat rate (#173,
@@ -120,25 +112,14 @@ var _stations: Array[GimballedStation] = []
 var _struts: Array[MeshInstance3D] = []
 var _drive: DriveStation
 var _bore_station: BoreStation
-## A ring on the Bore glass that rides along with the feature being observed.
-var _feature_ring: MeshInstance3D
 ## The Bore Station's analysis head on the Arm's rail, and its laser spot on
 ## the Column: the Assay of the feature locked on to (#193).
 var _analysis_head := AnalysisHead.new()
 ## Locking on to a feature from the Arm and riding along the Column (#179).
 var _riding := ArmRiding.new()
-## The strip that draws the Column in the Bore.
-var _column_strip: ColumnStrip
-## The Column tube's material, and the melt a Glide leaves in its place.
-var _column_look: ShaderMaterial
-var _bore_melt := BoreMelt.new()
-## The view through the Head end cap's window (#181), and each end cap's ring
-## of glass, the Head's first.
-var _front_window := FrontWindow.new()
-## The view through the Tail end cap's window (#182): the Column's end melting
-## and the spiral bead it is laid as, or a Glide's jet.
-var _aft_window := AftWindow.new()
-var _end_windows: Array[EndWindow] = []
+## The room's walls, the Bore and its Column, the end caps' windows and the
+## lamps (HabitatRoom).
+var _room := HabitatRoom.new()
 var _thermal: ThermalStation
 var _navigation: NavigationStation
 var _cockpit := Cockpit.new()
@@ -171,9 +152,8 @@ var _controls := ControlsPanel.new()
 var _debug_menu := DebugPanel.new()
 ## The checklist (Tab): the Orders and the next step.
 var _checklist := ChecklistPanel.new()
-## The room's lamps and ambient light, dimming to blue as Quiet Ship sheds
-## them, and the sound of each step of the shed and restore.
-var _room_lights := HabitatLights.new()
+## The sound of each step of Quiet Ship's shed and restore of the room's
+## lamps (HabitatRoom.lights).
 var _power_steps := PowerStepSound.new()
 
 
@@ -195,8 +175,8 @@ func _ready() -> void:
 	var jet_roar := JetRoar.new()
 	jet_roar.sim = _sim
 	add_child(jet_roar)
-	_room_lights.sim = _sim
-	add_child(_room_lights)
+	_room.lights.sim = _sim
+	add_child(_room.lights)
 	add_child(_power_steps)
 	_hull_feel.sim = _sim
 	_hull_feel.ring_radius = OUTER_RADIUS
@@ -253,32 +233,32 @@ func analysis_head() -> AnalysisHead:
 
 ## The strip that draws the Column in the Bore, wrapped round its tube.
 func column_strip() -> ColumnStrip:
-	return _column_strip
+	return _room.column_strip
 
 
 ## The Glide's melt in the Bore, where it has no Column, and its light.
 func bore_melt() -> BoreMelt:
-	return _bore_melt
+	return _room.bore_melt
 
 
 ## What the front window shows: the Head's chamber, its plasma and the funnel.
 func front_window() -> FrontWindow:
-	return _front_window
+	return _room.front_window
 
 
 ## What the aft window shows: the Tail's chamber, the bead and the jet.
 func aft_window() -> AftWindow:
-	return _aft_window
+	return _room.aft_window
 
 
 ## The ring of window in each end cap, the Head's first, then the Tail's.
 func end_windows() -> Array[EndWindow]:
-	return _end_windows
+	return _room.end_windows
 
 
 ## The room's lights (HabitatLights), dimming to blue as Quiet Ship sheds them.
 func room_lights() -> HabitatLights:
-	return _room_lights
+	return _room.lights
 
 
 ## The centre notice and what it says (DiveNotices).
@@ -489,8 +469,8 @@ func _physics_process(delta: float) -> void:
 	_sim.advance(delta)
 	# The Column in the Bore moves smoothly between steps only while the game
 	# runs its own; stepped by hand (a tool, a test) it shows the step's own.
-	_column_strip.interpolate = is_physics_processing()
-	_column_strip.stepped()
+	_room.column_strip.interpolate = is_physics_processing()
+	_room.column_strip.stepped()
 	for event in _sim.take_events():
 		match event.type:
 			&"stranded": _notices.stranded(event)
@@ -513,7 +493,7 @@ func _physics_process(delta: float) -> void:
 	_riding.ride(up)
 	_arm.step(delta, _crew.eye(), _station_poses())
 	_analysis_head.step(delta, _sim.assay(), _riding.locked_z,
-			_column_strip.features_face * TAU, _arm.rail_z())
+			_room.column_strip.features_face * TAU, _arm.rail_z())
 	if _arm.is_holding():
 		# Riding, the look is the crew's own, on the Column.
 		var settle := 0.0 if _arm.arrived() or _arm.riding() else 1.0 - exp(-delta * LOOK_SETTLE_RATE)
@@ -526,11 +506,7 @@ func _physics_process(delta: float) -> void:
 	# settling to still before the outcome shows. The sparks and groans
 	# keep to the wall near the crew, wherever along the Bore they are.
 	_hull_feel.step(delta, felt, _crew.position.z)
-	_bore_melt.step()
-	_front_window.step()
-	_aft_window.step()
-	for window in _end_windows:
-		window.step()
+	_room.step()
 	if _sim.surfaced() or _sim.dead():
 		_shake_m = _notices.ending_shake(delta)
 	else:
@@ -680,105 +656,20 @@ func _build_dot() -> void:
 	_dot.build($Overlay)
 
 
+## The room's walls, the Bore and its Column, the end caps and their
+## windows, and the lamps (HabitatRoom), in the Habitat's shape.
 func _build_room() -> void:
-	var outer := CylinderMesh.new()
-	outer.top_radius = OUTER_RADIUS
-	outer.bottom_radius = OUTER_RADIUS
-	outer.height = LENGTH
-	outer.radial_segments = 64
-	outer.cap_top = false
-	outer.cap_bottom = false
-	outer.flip_faces = true
-	_add_along_axis(outer, _surface(Color(0.17, 0.2, 0.22)), 0.0)
-
-	# The Bore: glass round the Column, which stays in view from anywhere. The
-	# glass is clear over the Column (BoreGlass), so its colours are as painted.
-	var column := MeshInstance3D.new()
-	column.mesh = _column_tube()
-	_column_look = _column_material()
-	column.material_override = _column_look
-	add_child(column)
-	var glass := CylinderMesh.new()
-	glass.top_radius = BORE_RADIUS
-	glass.bottom_radius = BORE_RADIUS
-	glass.height = LENGTH
-	glass.cap_top = false
-	glass.cap_bottom = false
-	_add_along_axis(glass, BoreGlass.material(COLUMN_RADIUS, BORE_RADIUS), 0.0)
-	var ring := TorusMesh.new()
-	ring.inner_radius = BORE_RADIUS + 0.005
-	ring.outer_radius = BORE_RADIUS + 0.035
-	var ring_material := _surface(FeatureLook.OBSERVING_COLOUR)
-	ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_add_along_axis(ring, ring_material, 0.0)
-	_feature_ring = get_child(get_child_count() - 1)
-	_feature_ring.visible = false
-
-	# Ribs round the outer wall and along it, so walking and turning show.
-	for i in roundi(LENGTH / RIB_SPACING):
-		var z := -LENGTH / 2.0 + (i + 0.5) * RIB_SPACING
-		var rib := TorusMesh.new()
-		rib.inner_radius = OUTER_RADIUS - 0.04
-		rib.outer_radius = OUTER_RADIUS
-		_add_along_axis(rib, _surface(Color(0.36, 0.45, 0.5)), z)
-	for i in 12:
-		var a := TAU * i / 12.0
-		var strip := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.05, 0.02, LENGTH)
-		strip.mesh = box
-		strip.material_override = _surface(Color(0.36, 0.45, 0.5))
-		strip.position = Vector3(cos(a), sin(a), 0) * (OUTER_RADIUS - 0.01)
-		strip.basis = Basis(Vector3.BACK, a + PI / 2.0)
-		add_child(strip)
-
-	# End caps: the Head is warm, the Tail cool; each a ring of window round
-	# the Bore in a metal rim.
-	_add_cap(-LENGTH / 2.0, Color(0.36, 0.22, 0.1), "HEAD", Color("e0964a"))
-	_add_cap(LENGTH / 2.0, Color(0.09, 0.16, 0.24), "TAIL", Color("5aa2e0"))
-
-	# Lamps along the Bore's axis, the first at the ring of Stations.
-	var lamp_z := ring_z()
-	while lamp_z < LENGTH / 2.0:
-		var light := OmniLight3D.new()
-		light.omni_range = 8.0
-		light.position = Vector3(0, 0, lamp_z)
-		add_child(light)
-		_room_lights.add_lamp(light)
-		lamp_z += LAMP_SPACING
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color.BLACK
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.5, 0.55, 0.6)
-	_room_lights.set_environment(environment)
-	# Glow only while a Glide's melt is lit (BoreMelt): it blooms only what is
-	# brighter than the screens' white, which only the melt is.
-	environment.glow_hdr_threshold = 1.1
-	environment.glow_intensity = 0.9
-	environment.glow_bloom = 0.05
-	var world := WorldEnvironment.new()
-	world.environment = environment
-	add_child(world)
-	# The melt's lights along the Bore's axis, one in each quarter of it.
-	var melt_z: Array[float] = []
-	var melt_behind: Array[float] = []
-	for i in BoreMelt.LIGHTS:
-		var z := -LENGTH / 2.0 + (i + 0.5) * LENGTH / BoreMelt.LIGHTS
-		melt_z.append(z)
-		melt_behind.append(behind_head_at(z))
-	_bore_melt.sim = _sim
-	add_child(_bore_melt)
-	_bore_melt.attach(_column_look, environment, melt_z, melt_behind)
-	# Through the Head end cap's window: the Head's chamber out to the face.
-	_front_window.sim = _sim
-	add_child(_front_window)
-	_front_window.build(-LENGTH / 2.0, HABITAT_BEHIND_HEAD_M, BORE_RADIUS, COLUMN_RADIUS,
-			OUTER_RADIUS, behind_head_at)
-	# Through the Tail end cap's window: the Tail's chamber and the tunnel behind.
-	_aft_window.sim = _sim
-	add_child(_aft_window)
-	_aft_window.build(LENGTH / 2.0, COLUMN_RADIUS, OUTER_RADIUS)
+	_room.sim = _sim
+	_room.outer_radius = OUTER_RADIUS
+	_room.bore_radius = BORE_RADIUS
+	_room.column_radius = COLUMN_RADIUS
+	_room.length = LENGTH
+	_room.window_inner = WINDOW_INNER
+	_room.window_outer = WINDOW_OUTER
+	_room.behind_head_m = HABITAT_BEHIND_HEAD_M
+	_room.first_lamp_z = ring_z()
+	_room.behind_head_at = behind_head_at
+	_room.build(self)
 
 
 ## A Station place's angle round the Bore axis, radians from +X toward +Y.
@@ -809,7 +700,7 @@ func _build_stations() -> void:
 		rod.bottom_radius = 0.03
 		rod.height = STATION_HANG
 		strut.mesh = rod
-		strut.material_override = _surface(Color(0.54, 0.6, 0.64))
+		strut.material_override = HabitatRoom.surface(Color(0.54, 0.6, 0.64))
 		strut.position = outward * (OUTER_RADIUS - STATION_HANG / 2.0) + Vector3(0, 0, ring_z())
 		strut.basis = Basis(Vector3.BACK, a - PI / 2.0)
 		add_child(strut)
@@ -820,7 +711,7 @@ func _build_stations() -> void:
 		var bar := BoxMesh.new()
 		bar.size = Vector3(0.1, 0.06, ring_z(1.0) - ring_z(0.0) + 0.3)
 		rail.mesh = bar
-		rail.material_override = _surface(Color(0.54, 0.6, 0.64))
+		rail.material_override = HabitatRoom.surface(Color(0.54, 0.6, 0.64))
 		rail.position = outward * (OUTER_RADIUS - 0.03)
 		rail.basis = Basis(Vector3.BACK, a + PI / 2.0)
 		add_child(rail)
@@ -849,8 +740,8 @@ func _build_riding() -> void:
 	_riding.sim = _sim
 	_riding.arm = _arm
 	_riding.crew = _crew
-	_riding.column_strip = _column_strip
-	_riding.feature_ring = _feature_ring
+	_riding.column_strip = _room.column_strip
+	_riding.feature_ring = _room.feature_ring
 	_riding.bore_station = _bore_station.station
 	_riding.column_radius = COLUMN_RADIUS
 	_riding.length = LENGTH
@@ -881,114 +772,3 @@ func _build_view(view: StationView, station: GimballedStation, place: int) -> vo
 		_bore_station.behind_head_at = behind_head_at
 	view.build(self)
 	_views.append(view)
-
-
-## The Column as an open tube along the Bore, with the whole texture on its
-## side: u runs round it, v from 0 at the Tail end (+Z) to 1 at the Head end
-## (-Z), matching ColumnStrip, which draws the Head end at the bottom.
-## (Godot's CylinderMesh shares its texture with its caps, so it can't.)
-func _column_tube() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segments := 48
-	var tail := LENGTH / 2.0
-	var head := -LENGTH / 2.0
-	for i in segments:
-		var u0 := float(i) / segments
-		var u1 := float(i + 1) / segments
-		var r0 := Vector3(cos(u0 * TAU), sin(u0 * TAU), 0)
-		var r1 := Vector3(cos(u1 * TAU), sin(u1 * TAU), 0)
-		var quad := [
-			[r0, tail, Vector2(u0, 0)], [r1, tail, Vector2(u1, 0)], [r1, head, Vector2(u1, 1)],
-			[r0, tail, Vector2(u0, 0)], [r1, head, Vector2(u1, 1)], [r0, head, Vector2(u0, 1)],
-		]
-		for corner in quad:
-			tool.set_normal(corner[0])
-			tool.set_uv(corner[2])
-			tool.add_vertex(corner[0] * COLUMN_RADIUS + Vector3(0, 0, corner[1]))
-	return tool.commit()
-
-
-## The Column's surface: a ColumnStrip drawn in a SubViewport and wrapped
-## round the Column tube. The strip's height is the Bore's length at the same
-## metres as the room, so the Column slides past at exactly the simulation's
-## speed(), and its width is the Column's circumference.
-func _column_material() -> ShaderMaterial:
-	var viewport := SubViewport.new()
-	viewport.size = Vector2i(
-			roundi(TAU * COLUMN_RADIUS * COLUMN_PIXELS_PER_METRE),
-			roundi(LENGTH * COLUMN_PIXELS_PER_METRE))
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	viewport.disable_3d = true
-	# Clear where the strip draws no Column: the tube's shader paints the
-	# Glide's melt there (BoreMelt).
-	viewport.transparent_bg = true
-	var strip := ColumnStrip.new()
-	_column_strip = strip
-	strip.sim = _sim
-	strip.pixels_per_metre = COLUMN_PIXELS_PER_METRE
-	strip.cell_m = 0.1
-	strip.grain_m = Vector2(0.07, 0.05)
-	strip.behind_head_m = HABITAT_BEHIND_HEAD_M
-	strip.show_readout = false
-	strip.snap_to_pixels = true
-	strip.size = Vector2(viewport.size)
-	viewport.add_child(strip)
-	add_child(viewport)
-	# The Bore lights its own Column, so its colours read true from anywhere
-	# in the room (the room's lamp sits on the axis, inside the Column): the
-	# material is unshaded, and paints melt where the strip is clear.
-	var material := BoreMelt.material(viewport.get_texture())
-	strip.shifted = material
-	return material
-
-
-## An end cap at `z`: metal round the Bore and in a rim at the wall, a ring of
-## window (EndWindow) between, and its name on the rim at four places round it.
-func _add_cap(z: float, colour: Color, label: String, ink: Color) -> void:
-	var material := _surface(colour)
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for edge in [[BORE_RADIUS, WINDOW_INNER - EndWindow.FRAME_M], [WINDOW_OUTER + EndWindow.FRAME_M, OUTER_RADIUS]]:
-		var cap := MeshInstance3D.new()
-		cap.mesh = EndWindow.ring(edge[0], edge[1], 64)
-		cap.material_override = material
-		cap.position.z = z
-		add_child(cap)
-	var window := EndWindow.new()
-	window.sim = _sim
-	window.position.z = z
-	add_child(window)
-	window.build(WINDOW_INNER, WINDOW_OUTER)
-	_end_windows.append(window)
-	# Words on the rim, readable from inside the room, at four places round it,
-	# each upright to one standing nearer the Bore looking out at it. None is
-	# in the Cockpit's view ahead, which is all window.
-	var inward := 1.0 if z < 0.0 else -1.0
-	for i in 4:
-		var a := TAU * i / 4.0
-		var text := Label3D.new()
-		text.text = label
-		text.modulate = ink
-		text.font_size = 96
-		text.pixel_size = 0.0035
-		text.position = Vector3(cos(a), sin(a), 0) * LETTERING_RADIUS + Vector3(0, 0, z + inward * 0.01)
-		text.basis = Basis(Vector3.BACK, a - PI / 2.0)
-		if inward < 0.0:
-			text.basis = text.basis * Basis(Vector3.UP, PI)
-		add_child(text)
-
-
-func _add_along_axis(mesh: Mesh, material: Material, z: float) -> void:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = material
-	# Godot's cylinders and tori stand on Y; the Habitat's axis is Z.
-	node.basis = Basis(Vector3.RIGHT, PI / 2.0)
-	node.position.z = z
-	add_child(node)
-
-
-static func _surface(colour: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = colour
-	return m
