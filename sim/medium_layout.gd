@@ -46,6 +46,18 @@ var _waves: Array = []
 var _amplitudes: PackedFloat64Array = PackedFloat64Array()
 ## The step in metres a line is sampled at for meeting a wavy surface.
 var _sample_m := INF
+## Each Boundary's waves as twelve plain numbers (for each of its three waves:
+## wavenumber along x, along z, phase, amplitude), the very values of _waves,
+## so meets() works out a wavy surface's depth in one expression, as
+## boundary_depth_at() does, without a call a sample (#211). Empty for a flat
+## one, or one with other than three waves, which meets() asks the slow way.
+var _wave_terms: Array[PackedFloat64Array] = []
+## The Medium below each Boundary as echoes_along() names it, worked out once.
+var _below_media: Array[Medium] = []
+## The Medium at the place echoes_along() was last asked from: every ray of a
+## pulse leaves the same place.
+var _asked_from := Vector3(NAN, NAN, NAN)
+var _asked_from_medium: Medium = null
 
 
 ## layers: [[top_depth_m, Medium], ...], shallowest first, the first at 0.
@@ -59,6 +71,9 @@ func _init(layers: Array) -> void:
 	for i in _tops.size() - 1:
 		_waves.append([])
 		_amplitudes.append(0.0)
+		_wave_terms.append(PackedFloat64Array())
+	for i in _tops.size() - 1:
+		_below_media.append(medium_at(_tops[i + 1] + 1.0))
 
 
 ## A layout of one Medium at every depth.
@@ -130,6 +145,12 @@ func with_waviness(amplitude_m: float, wavelength_m: float, seed: int) -> Medium
 					rng.randf() * TAU, amplitude_m * weights[k] / total))
 		_waves[i] = waves if amplitude_m > 0.0 else []
 		_amplitudes[i] = amplitude_m
+		var terms := PackedFloat64Array()
+		if _waves[i].size() == 3:
+			for wave: Vector4 in _waves[i]:
+				terms.append_array([wave.x, wave.y, wave.z, wave.w])
+		_wave_terms[i] = terms
+	_asked_from = Vector3(NAN, NAN, NAN)
 	if amplitude_m > 0.0:
 		_sample_m = minf(_sample_m, wavelength_m / _SAMPLES_PER_WAVELENGTH)
 	return self
@@ -251,6 +272,9 @@ func meets(from: Vector3, to: Vector3) -> Array:
 				continue
 			lo = 0.0
 			hi = 1.0
+		if _wave_terms[index].size() == 12:
+			_meet_wavy(index, from, to, lo, hi, length, found)
+			continue
 		var samples := maxi(1, ceili((hi - lo) * length / _sample_m))
 		var share := lo
 		var below := _below(index, from.lerp(to, share))
@@ -264,8 +288,61 @@ func meets(from: Vector3, to: Vector3) -> Array:
 						_media[index + (0 if deeper else 1)], _media[index + (1 if deeper else 0)]])
 			share = next
 			below = next_below
-	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	if found.size() > 1:
+		found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	return found
+
+
+## meets() over the stretch from share `lo` to `hi` of the piece from `from`
+## to `to` (`length` metres) for wavy Boundary `index` of three waves, each
+## crossing appended to `found`: the same samples and the same narrowing by
+## halving as the plain way (_below(), _narrow()), each depth worked out as
+## boundary_depth_at() works it, term by term in the same order, so every
+## crossing is the very number the plain way finds, in a third of the time
+## (#211: a pulse casts hundreds of rays, each narrowed a dozen times or more).
+func _meet_wavy(index: int, from: Vector3, to: Vector3, lo: float, hi: float, length: float,
+		found: Array) -> void:
+	var terms := _wave_terms[index]
+	var top := _tops[index + 1]
+	var ax := terms[0]
+	var az := terms[1]
+	var ap := terms[2]
+	var aa := terms[3]
+	var bx := terms[4]
+	var bz := terms[5]
+	var bp := terms[6]
+	var ba := terms[7]
+	var cx := terms[8]
+	var cz := terms[9]
+	var cp := terms[10]
+	var ca := terms[11]
+	var samples := maxi(1, ceili((hi - lo) * length / _sample_m))
+	var share := lo
+	var p := from.lerp(to, share)
+	var below := -p.y >= top + aa * sin(ax * p.x + az * p.z + ap) + ba * sin(bx * p.x + bz * p.z + bp) \
+			+ ca * sin(cx * p.x + cz * p.z + cp)
+	for s in samples:
+		var next := lerpf(lo, hi, float(s + 1) / samples)
+		p = from.lerp(to, next)
+		var next_below := -p.y >= top + aa * sin(ax * p.x + az * p.z + ap) \
+				+ ba * sin(bx * p.x + bz * p.z + bp) + ca * sin(cx * p.x + cz * p.z + cp)
+		if next_below != below:
+			# Narrowed as _narrow() narrows it.
+			var a := share
+			var b := next
+			while (b - a) * length > _MEET_PRECISION_M:
+				var mid := (a + b) * 0.5
+				p = from.lerp(to, mid)
+				if (-p.y >= top + aa * sin(ax * p.x + az * p.z + ap) + ba * sin(bx * p.x + bz * p.z + bp)
+						+ ca * sin(cx * p.x + cz * p.z + cp)) == below:
+					a = mid
+				else:
+					b = mid
+			var deeper := next_below
+			found.append([(a + b) * 0.5 * length, index,
+					_media[index + (0 if deeper else 1)], _media[index + (1 if deeper else 0)]])
+		share = next
+		below = next_below
 
 
 ## The first Boundary the line from `origin` along `direction` (a unit
@@ -359,7 +436,10 @@ func echoes_along(origin: Vector3, direction: Vector3, gain: float, reach: float
 	var travelled := 0.0
 	var time := 0.0
 	var squared := 0.0
-	var here := medium_at_point(origin)
+	if origin != _asked_from:
+		_asked_from = origin
+		_asked_from_medium = medium_at_point(origin)
+	var here := _asked_from_medium
 	for met in _reflectors_along(origin, origin + direction * reach):
 		var r: float = met[0]
 		if r <= 0.0:
@@ -387,7 +467,7 @@ func echoes_along(origin: Vector3, direction: Vector3, gain: float, reach: float
 			here = after
 			contrast = contrast_between(before, after)
 			seed = boundary_seed(met[1])
-			below = 1.0 if after == medium_at(boundary_depths()[met[1]] + 1.0) else -1.0
+			below = 1.0 if after == _below_media[met[1]] else -1.0
 		var reflected := absf(contrast)
 		if reflected <= 0.0:
 			continue  # Rock that sounds the same either side returns no echo.
@@ -436,4 +516,4 @@ static func contrast_between(from: Medium, to: Medium) -> float:
 ## (the look-ahead) and of the contrast its echoes carry (echoes_along()), so
 ## the two err alike and never jitter.
 func boundary_seed(index: int) -> int:
-	return hash(boundary_depths()[index])
+	return hash(_tops[index + 1])

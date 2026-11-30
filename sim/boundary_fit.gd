@@ -114,35 +114,114 @@ static func furthest(patches: Array[BoundaryPatch], origin: Vector3, direction: 
 
 ## The patches the points imply, in no order. No points, no patches.
 static func fit(points: Array[ScanPoint]) -> Array[BoundaryPatch]:
-	return refit(points, {})
-
-
-## fit() of these points, worked out again only in the cells whose points
-## have changed (#207): a cell's patches are its points' alone, so a cell
-## holding the very points it held when `kept` was last given to this, in
-## the same order, keeps the very patches it had. `kept` is the caller's,
-## empty at first, and is brought up to date. The patches are the whole
-## fit's, in its order; a pulse changes a few cells of hundreds, so its
-## cost is a pass over the points and the changed cells' fits.
-static func refit(points: Array[ScanPoint], kept: Dictionary) -> Array[BoundaryPatch]:
 	var cells := {}
 	for point in points:
-		var key := Vector2i(floori(point.position.x / _CELL_M), floori(point.position.z / _CELL_M))
+		var key := cell_of(point.position)
 		if not cells.has(key):
 			cells[key] = []
 		cells[key].append(point)
 	var patches: Array[BoundaryPatch] = []
 	for key: Vector2i in cells:
-		var cell: Array = cells[key]
-		var was: Array = kept.get(key, [])
-		if was.is_empty() or was[0] != cell:
-			was = [cell, _fit_cell(cell)]
-			kept[key] = was
-		patches.append_array(was[1])
-	for key: Vector2i in kept.keys():
-		if not cells.has(key):
-			kept.erase(key)
+		patches.append_array(_fit_cell(cells[key]))
 	return patches
+
+
+## The cell of ground a place falls in.
+static func cell_of(place: Vector3) -> Vector2i:
+	return Vector2i(floori(place.x / _CELL_M), floori(place.z / _CELL_M))
+
+
+## fit() of a cloud kept up to date point by point (#207, #211): told each
+## point as it joins (add()) and leaves (remove()), it holds every cell's
+## points in the cloud's own order and works out again only the cells that
+## changed, so patches() is the very list fit() of the cloud gives, in its
+## order, at the cost of the changed cells' fits alone: no pass over the
+## cloud. The cloud's order is the survey's soundings first, then the
+## vessel's own points, each in the order they joined (Scan.points()).
+class Cells:
+	extends RefCounted
+
+	## Where each point stands in the cloud's order: the survey's from 0, the
+	## vessel's own from _OWN_FROM, so the survey's come first.
+	const _OWN_FROM := 1 << 40
+
+	## Each cell's points (Vector2i -> Array), in the cloud's order.
+	var _cells := {}
+	## Each point's place in the cloud's order (ScanPoint -> int).
+	var _standing := {}
+	var _next_surveyed := 0
+	var _next_own := _OWN_FROM
+	## The cells in the order fit() meets them, by where their first point
+	## stands, and those standings, rising.
+	var _order: Array[Vector2i] = []
+	var _order_standing := PackedInt64Array()
+	## Each cell's patches as last fitted, and the cells changed since.
+	var _patches := {}
+	var _changed := {}
+
+	## A point joins the cloud, at its end (the survey's: at the end of the
+	## survey's).
+	func add(point: ScanPoint) -> void:
+		var standing := _next_surveyed if point.surveyed else _next_own
+		if point.surveyed:
+			_next_surveyed += 1
+		else:
+			_next_own += 1
+		_standing[point] = standing
+		var key := BoundaryFit.cell_of(point.position)
+		_changed[key] = true
+		if not _cells.has(key):
+			_cells[key] = [point]
+			_place(key, standing)
+			return
+		var cell: Array = _cells[key]
+		var at := cell.size()
+		while at > 0 and _standing[cell[at - 1]] > standing:
+			at -= 1
+		if at == 0:
+			_unplace(key, _standing[cell[0]])
+			_place(key, standing)
+		cell.insert(at, point)
+
+	## A point leaves the cloud.
+	func remove(point: ScanPoint) -> void:
+		var standing: int = _standing[point]
+		_standing.erase(point)
+		var key := BoundaryFit.cell_of(point.position)
+		var cell: Array = _cells[key]
+		var at := cell.find(point)
+		cell.remove_at(at)
+		if at == 0:
+			_unplace(key, standing)
+		if cell.is_empty():
+			_cells.erase(key)
+			_patches.erase(key)
+			_changed.erase(key)
+			return
+		if at == 0:
+			_place(key, _standing[cell[0]])
+		_changed[key] = true
+
+	## The patches of the cloud, as fit() gives them: a new list.
+	func patches() -> Array[BoundaryPatch]:
+		for key: Vector2i in _changed:
+			_patches[key] = BoundaryFit._fit_cell(_cells[key])
+		_changed.clear()
+		var all: Array[BoundaryPatch] = []
+		for key in _order:
+			all.append_array(_patches[key])
+		return all
+
+	func _place(key: Vector2i, standing: int) -> void:
+		var at := _order_standing.bsearch(standing)
+		_order_standing.insert(at, standing)
+		_order.insert(at, key)
+
+	func _unplace(key: Vector2i, standing: int) -> void:
+		var at := _order_standing.bsearch(standing)
+		assert(_order[at] == key, "A cell is in the order by its first point")
+		_order_standing.remove_at(at)
+		_order.remove_at(at)
 
 
 ## The patches of one cell's points: split into layers at a height gap,
