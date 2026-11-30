@@ -131,7 +131,7 @@ func _key_mark_column(index: int) -> void:
 
 
 ## A click on a strip of the left panel selects it.
-func _key_pick_bore_strip(index: int) -> void:
+func _key_bore_strip(index: int) -> void:
 	marks.pick_strip(index)
 	_refresh()
 

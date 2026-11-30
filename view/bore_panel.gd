@@ -359,7 +359,7 @@ func _init() -> void:
 		writing.name.text = BoreMarks.STRIPS[i]
 		_strips.append(writing)
 		var pick := PanelButton.new()
-		pick.command = {action = &"pick_bore_strip", index = i}
+		pick.command = {action = &"bore_strip", index = i}
 		pick.framed = false
 		pick.reading_name = StringName("pick_%s" % BoreMarks.STRIPS[i].to_lower())
 		_picks.append(pick)

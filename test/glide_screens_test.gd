@@ -16,13 +16,22 @@ func _staged(look: String, seconds: float, commands: Array) -> Node:
 
 
 ## Every word a Station writes: its screen's, and a pair's right panel's
-## (the Reactor's power lines are there, #218).
+## (the Reactor's power lines are on its POWER tab, #194).
 func _written(habitat: Node, station_name: String) -> String:
 	var station := DiveTestKit.station(habitat, station_name)
 	var words := station.screen().texts()
 	if station.right_panel() and station.right_panel().instrument().has_method(&"texts"):
 		words.append_array(station.right_panel().instrument().call(&"texts"))
 	return "\n".join(words)
+
+
+## Turns the Reactor's left panel to its POWER tab, where its power lines
+## are since #194, and gives the words it shows.
+func _power_tab(habitat: Node) -> PackedStringArray:
+	var display: PlasmaDisplay = habitat.find_children("*", "PlasmaDisplay", true, false)[0]
+	display.tab = PlasmaDisplay.TAB_POWER
+	display.refresh()
+	return display.texts()
 
 
 func test_a_plotted_glide_shows_on_navigation_and_the_drive() -> void:
@@ -42,7 +51,7 @@ func test_a_running_glide_shows_its_range_left_and_state() -> void:
 
 	assert_str(_written(habitat, "Navigation")).contains("GLIDING  " + left)
 	assert_str(_written(habitat, "Drive")).contains("GLIDE  " + left)
-	assert_str(_written(habitat, "Reactor")).contains("GLIDE: no Wobble")
+	assert_str("\n".join(_power_tab(habitat))).contains("GLIDE: no Wobble")
 	assert_str(_written(habitat, "Reactor").to_lower()).not_contains("nan")
 	assert_str(_written(habitat, "Bore Station")).contains("No Column in the Bore")
 
@@ -53,7 +62,7 @@ func test_after_a_glide_the_screens_say_the_head_is_at_idle() -> void:
 	assert_str(sim.glide_state()).is_equal(DiveSimulation.GLIDE_IDLE)
 
 	assert_str(_written(habitat, "Drive")).contains("HEAD AT IDLE")
-	assert_str(_written(habitat, "Reactor")).contains("AT IDLE")
+	assert_str("\n".join(_power_tab(habitat))).contains("AT IDLE")
 
 
 func test_a_running_glide_s_line_to_hold_is_a_place_on_the_drive_s_ball() -> void:

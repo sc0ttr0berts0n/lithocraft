@@ -221,7 +221,7 @@ func _init() -> void:
 	clip_contents = true
 	for strip in STRIPS:
 		var pick := PanelButton.new()
-		pick.command = {action = &"pick_drive", index = STRIPS.find(strip)}
+		pick.command = {action = &"drive_strip", index = STRIPS.find(strip)}
 		pick.framed = false
 		pick.reading_name = StringName("pick_%s" % strip)
 		_picks[strip] = pick

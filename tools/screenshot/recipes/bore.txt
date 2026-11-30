@@ -1,0 +1,19 @@
+# The Bore Station's pair of panels (#199): BorePanel on the left (COLUMN, ASSAY, CHAMBERS greyed), BoreDetail on the
+# right (COLUMN's overview over a 5 m zoom, MARK A [Q] / MARK B [R], CORE SAMPLE PLAN NOT FITTED, DRIVE HALT, AUTOPILOT).
+# From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/bore.txt
+# Flat beside the prototype (#218): tools/screenshot/flat.sh --look "Bore Station" --time 3 --do "0 start_below 131.5" --do "0 set_power 0" --do "1 set_observed_feature 1"
+# ASSAY's and CHAMBERS' close-ups need a strip clicked (#222). The Bore Station in a Glide is in glide.txt.
+# Debug commands: none.
+
+# Halted past the concretions, locked on to them (feature 1) at 1 s: the lock on COLUMN's strip and in words, the zoom
+# following the spot, ASSAY's trace building; ARM LOCKED lit.
+locked on: --look "Bore Station" --time 3 --do "0 start_below 131.5" --do "0 set_power 0" --do "1 set_observed_feature 1"
+
+# Locked on and under way slowly: by 40 s the feature nears the Tail, NEAR THE TAIL lit, the time to the Tail short.
+near the Tail: --look "Bore Station" --time 40 --do "0 start_below 131.5" --do "0 set_power 0.3" --do "1 set_observed_feature 1"
+
+# Riding the Arm (#199): turned 70 deg to the right from facing the Column, the pair held beside the crew, to their right.
+riding, the pair beside the crew: --look column --time 4 --turn 70 --do "0 start_below 131.5" --do "0 set_power 0" --do "1 set_observed_feature 1"
+
+# Nothing locked: the COLUMN strip with its rock and features, no lock, no lamp lit.
+nothing locked: --look "Bore Station" --time 3 --do "0 start_below 131.5" --do "0 set_power 0"

@@ -213,7 +213,7 @@ func _key_exec_drive(_index: int) -> void:
 
 ## A click on a strip of the glance: its close-up on the right panel
 ## (DriveGlance.STRIPS, by index). No key; the panel's own command.
-func _key_pick_drive(index: int) -> void:
+func _key_drive_strip(index: int) -> void:
 	if _glance and index >= 0 and index < DriveGlance.STRIPS.size():
 		_glance.select(DriveGlance.STRIPS[index])
 

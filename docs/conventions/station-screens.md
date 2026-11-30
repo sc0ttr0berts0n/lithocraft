@@ -21,7 +21,7 @@
   A shot repeats byte for byte all the same: the simulation does not move while it is drawn, and the first frame always draws.
 - **Status lines** go through `station.show_lines(lines)` every frame from its class's `show()`: each line a String (white) or `[text, meaning]`, the meaning one of `StationTheme`'s.
   `show_reading(text)` is the same with every line white.
-  A line `[text, meaning, most]` wraps onto up to `most` lines, an ellipsis past them (`fitting_lines_size()`, `OVERRUN_ELLIPSIS` by number since Godot's name holds an avoided word); Comms' newest message wraps to `COMMS_NEWEST_LINES` through `CommsStation.message_line()`, older ones keep to one (#201).
+  A line `[text, meaning, most]` wraps onto up to `most` lines, an ellipsis past them (`fitting_lines_size()`, `OVERRUN_ELLIPSIS` by number since Godot's name holds an avoided word) (Comms' status lines and `message_line()` are gone since its pair, #198).
   The status fit is as wide as the screen itself (`size.x`), since a pair's left panel is narrower than `SIZE` (#184).
 - **Caution lamps** (`GLOSSARY.md`) are declared in `CautionLamps.of(sim, station)` (`view/caution_lamps.gd`): one line per lamp, its label and the simulation query that lights it.
   The Habitat hands each Station's to its header strip every frame (`show_lamps()`), so a lamp lights and clears from the simulation's state alone; a lamp keeps its place lit or not.
@@ -44,8 +44,8 @@
   Set `call_tone_hz` / `call_pips` before `_ready`.
   The autopilot's disconnect tone (`disengage_tone()`) is soft on purpose: no note above the Stations' call tones, no hard edge, quieter than a call (`autopilot_caption_test.gd`).
 
-**Comms' screen** (#191) is the whole `TunnelPanel` (`CommsStation.build()`) and its status lines (`CommsStation.status_lines(sim)`): the link's mode, the seal warning, surface control's newest `COMMS_MESSAGES_SHOWN` messages (or that one is coming down the link), and the rescue's ETA while stranded.
-Its Caution lamps (`CautionLamps`) are TUNNEL SEALING and LOW POWER on `PowerBudget.COMMS`; the Bore Station keeps LOW POWER alone, and its screen is `SurveyPanel` alone.
+Since wave 7 every Station but Navigation is a pair: Thermal (`screen-thermal.md`), the Reactor (`screen-reactor.md`), the Drive (`screen-drive.md`), Comms (`screen-comms.md`) and the Bore Station (`screen-bore.md`).
+Caution lamps besides LOW POWER: the Reactor's three steadiness causes, the Drive's SLIPPING and EXEC (#195), Thermal's HULL HOT, Comms' TUNNEL SEALING, the Bore Station's ARM LOCKED and NEAR THE TAIL (wave 7, the prototype's; CORING and REFILLING wait for coring).
 
 `StationScreen._fit_status()` refits the status lines' font only when their text or room changes (`_fitted_for`): a line too long for any size measures every size, so a screen whose lines change every frame pays that each frame (wave 4).
 
@@ -53,10 +53,13 @@ Its Caution lamps (`CautionLamps`) are TUNNEL SEALING and LOW POWER on `PowerBud
 The fold steps in `follow_up(up, dt)`; its class calls `set_open()` from `show(at)` (the Reactor's opens only while the crew is at it, folded back 0.7 rad otherwise).
 A pair has no key list (`show_keys()` does nothing): every key is printed on its control (`PanelButton.for_key()`), and a test holds that.
 A click (`&"click"`, once captured) runs `CentreDot.press()` (`Habitat.press_under_dot()`) before locking on, pressing the `PanelButton` under the centre dot at the crew's Station; a button's command is `{action, index}` (runs `Habitat.run_key()`, the same as its key) or `{select_channel}`.
-A `PanelButton` names itself as a reading (`<action>`, `<action>_<index>`, `pick_<channel>`); clickables come later in tree order than the readings they lie over; a control that would do nothing is dimmed; one click is one step, with no repeat while held (#194 adds it).
+A `PanelButton` names itself as a reading (`<action>`, `<action>_<index>`, `pick_<channel>`); clickables come later in tree order than the readings they lie over; a control that would do nothing is dimmed; one click is one step; a control whose action is in `Habitat.REPEATING` repeats while held under the dot (`HoldRepeat`, #194).
 
 **The pair's look (#218)** is in shared classes: `StationTheme.pair_theme()` (its `font()`, JetBrains Mono in `assets/fonts/` with its licence, Medium for weight 600), `dress()`, `panel_box()` and the pair's neutrals beside the screen's (panel, glass, grid and button greys); `StationScreen.set_pair()` (the small header strip, the autopilot word boxed, small lamps).
-`PanelButton` draws the prototype's buttons, key boxes and FREQ / AMP groups.
+`PanelButton` draws the prototype's buttons, key boxes and FREQ / AMP groups, and arrows (`for_arrow()`, #194).
+**The strips and the close-up (wave 7).** A pair's left panel is strips, its right the selected strip's close-up: a strip is picked by a keyless `PanelButton` command `{action = &"<station>_strip", index}` (`thermal_strip`, `comms_strip`, `bore_strip`, `drive_strip`) run by `_key_<action>` on its `StationView`, and the selection is view state there.
+The left panel is the paced screen (listed in `screen_pace_test.gd::PACED_AT`) and refreshes the right; the slim bar is `StationTheme.draw_bar()`; a lit `PanelButton` is re-placed (`set_words`) before it is sized.
+A pair can be held away from its ring place (`GimballedStation.hold(pivot, cradle)`, `let_go()`, `is_held()`, the Bore Station's while riding, #199): only the cradle moves; `position`, `pose()` and the Arm's stops stay at the ring place, while `face()` and `screen_centre()` follow the cradle.
 A pair's labels go through `StationTheme.dress()`; single screens keep their Theme, with the dimmer LEGEND grey.
 A pair's panels are sharpened (`StationPanel.sharpen()`): laid out in their own pixels and drawn at `RENDER_SCALE` (2x) through `size_2d_override`, so a pair's Controls use pair-pixel coordinates and the viewport's `size` is twice them: read `StationPanel.layout_size()`, never `size`.
 Every panel face (`GimballedStation.FACE_SHADER`, wave 6) averages a grid of taps over each screen pixel's footprint, since a viewport texture has no mipmaps: a pair's 9 px type and hairlines would shimmer below 1080p with one bilinear tap.
