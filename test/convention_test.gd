@@ -23,9 +23,6 @@ const DEBUG_CALLS := {
 	"test/autopilot_test.gd": {
 		"debug_surface": "ends the dive at once so new_dive() can be tested; what is asserted is the new dive, not the surfacing",
 	},
-	"test/moving_map_test.gd": {
-		"debug_surface": "ends the dive at once so new_dive() can be tested; what is asserted is the new dive, not the surfacing",
-	},
 	"test/scan_display_test.gd": {
 		"debug_next_scan_view": "the only command that picks the scan view; it sets nothing of the dive",
 	},
@@ -356,7 +353,7 @@ static func _words_of(identifier: String) -> String:
 const SCAN_SIDE: Array[String] = [
 	"sim/scan_point.gd", "sim/boundary_patch.gd", "sim/boundary_fit.gd",
 	"sim/look_ahead.gd", "sim/wobble_guess.gd", "sim/target_region.gd", "sim/scan.gd",
-	"view/scan_display.gd", "view/moving_map.gd", "view/navigation_station.gd", "view/navigation_strips.gd",
+	"view/scan_display.gd", "view/navigation_station.gd", "view/navigation_strips.gd",
 	"view/navigation_detail.gd", "view/down_the_path.gd",
 ]
 

@@ -34,6 +34,6 @@ crew, looking up the Bore, gliding: --look crew --time 5 --tilt 55 --do "1 plot_
 Bore Station, gliding: --look "Bore Station" --time 5 --do "1 plot_glide 400" --do "1 start_glide"
 
 # After the Glide, crawled on: the tunnel panel's strip behind the Tail names the rough wall, and
-# Navigation's moving map draws the glided stretch of the path behind as rough.
+# Navigation's SCOPE draws the path behind.
 Bore Station, after a Glide: --look "Bore Station" --time 40 --do "1 plot_glide 150" --do "1 start_glide" --do "9 shift" --do "9 set_power 1"
 Navigation, after a Glide: --look Navigation --time 40 --do "1 plot_glide 150" --do "1 start_glide" --do "9 shift" --do "9 set_power 1"

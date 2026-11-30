@@ -25,3 +25,7 @@ ASSAY close-up: --look column --time 3 --turn 70 --do "0 start_below 131.5" --do
 
 # The same, CHAMBERS clicked: its close-up, greyed, the chambers not fitted.
 CHAMBERS close-up: --look column --time 3 --turn 70 --do "0 start_below 131.5" --do "0 set_power 0" --do "1 set_observed_feature 1" --key "1 bore_strip 2"
+
+# The zoom's rock names (#223): halted past the concretions, not locked on, seated: COLUMN's 5 m zoom names each rock
+# run in its widest part no feature covers.
+zoom, rock names: --look "Bore Station" --time 3 --do "0 start_below 131.5" --do "0 set_power 0"

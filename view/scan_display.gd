@@ -1,4 +1,4 @@
-## Navigation's scan display, beside the moving map: the point cloud, drawn
+## Navigation's scan display: the point cloud, drawn
 ## as one of three candidate views the developer flips between with a debug
 ## key until one is picked (DiveSimulation.scan_view(), the forward scope
 ## when a dive starts). Each shows the same things from the same queries: the
@@ -7,8 +7,8 @@
 ## progress (green: the spiral swept so far and its leading edge), the points
 ## (surface control's survey hollow and fainter than the vessel's own) and
 ## the Inferred Boundaries, with the rock between them coloured by the scan's
-## estimate of its density (#175, DensityPalette, the palette the moving map
-## shares) and surface control's names for the rocks it expects; the centre
+## estimate of its density (#175, DensityPalette, its key at the plan's top
+## right: plan_key()) and surface control's names for the rocks it expects; the centre
 ## dot on a colour (hover()) lists the rocks that density could be, likeliest
 ## first at that depth (hover_lines()); a strip under the views names
 ## the Sweep's range and progress over the Beam's width, each on a line of
@@ -202,6 +202,12 @@ const DENSITY_MOST_PX := 120.0
 const DENSITY_ALPHA := 0.45
 const DENSITY_LEAST_ALPHA := 0.15
 const DENSITY_UNSOUNDED := 0.6
+## The density palette's key on the plan (#197: the plan zoomed out is the
+## map, so the key the moving map had is here): its share of the plan's
+## width, at most this many pixels wide, its font this share of the pane's.
+const KEY_SHARE := 0.4
+const KEY_MOST_PX := 320.0
+const KEY_FONT_SHARE := 0.75
 ## The colour the centre dot is on (hover()): outlined this wide, and its
 ## card of the rocks it could be written this far from the dot.
 const HOVER_OUTLINE_PX := 2.0
@@ -712,7 +718,8 @@ func _new_labels(within: Rect2) -> ScanLabels:
 ## `markers`, the vessel's and the aim's marks that words are kept off;
 ## `panes`, each pane's rectangle; and `over_scan`, the words that had to go
 ## over the scan's own marks (a title or the scope's range, nowhere else
-## clear); `scan`, where those marks lie (scan_marks()).
+## clear); `scan`, where those marks lie (scan_marks()); `key`, the density
+## palette's key on the plan (plan_key()), empty in another view.
 func label_boxes() -> Dictionary:
 	_lay_out_panes()
 	var over := over_labels()
@@ -722,6 +729,7 @@ func label_boxes() -> Dictionary:
 	var panes: Array[Rect2] = []
 	var over_scan_words := PackedStringArray()
 	var scan := PackedVector2Array()
+	var key := Rect2()
 	for i in over.boxes().size():
 		words.append([over.texts()[i], over.boxes()[i]])
 		if i > 0:
@@ -731,6 +739,9 @@ func label_boxes() -> Dictionary:
 		if not pane.visible:
 			continue
 		panes.append(Rect2(pane.position, pane.size))
+		var key_rect := plan_key(index, pane.size)
+		if key_rect.has_area():
+			key = Rect2(key_rect.position + pane.position, key_rect.size)
 		var frame := _frame(index, pane.size)
 		var laid := _pane_labels(index, pane.size, frame, _point_places(frame.place, pane.size))
 		for mark in scan_marks(frame.place, pane.size):
@@ -745,7 +756,7 @@ func label_boxes() -> Dictionary:
 		for marker in laid.markers():
 			markers.append(Rect2(marker.position + pane.position, marker.size))
 	return {labels = words, tools = tools, markers = markers, panes = panes, over_scan = over_scan_words,
-			scan = scan}
+			scan = scan, key = key}
 
 
 # --- Where a place in the world lies on the screen ---------------------------
@@ -757,7 +768,7 @@ func label_boxes() -> Dictionary:
 ## heading and straight down) turned so ahead is up the screen. A place off
 ## that plane is drawn where it meets it square on, so a level surface is one
 ## line whatever the pitch. In a dive, onward along the compass heading is to
-## the right, as on the moving map, so a turn bends the same way on both;
+## the right, as on the section, so a turn bends the same way on both;
 ## down then swings round to the left as the vessel levels. `heading` is the
 ## way the Head points; `bearing_degrees` its compass heading. Given the
 ## vessel's top (`top`, DiveSimulation.vessel_top(), #204), the plane is the
@@ -870,6 +881,10 @@ func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 		_drawn[index] = drawn
 		return
 	_draw_over_scan(canvas, place, frame.heading_m)
+	var key_rect := plan_key(index, area)
+	if key_rect.has_area():
+		canvas.draw_rect(key_rect.grow(3.0), StationTheme.faded(StationTheme.SCREEN_COLOUR, 0.8))
+		DensityPalette.draw_strip(canvas, key_rect, _key_font_size(), sim.density_ahead().x)
 	var hovered := rock_under(_hover)
 	if not hovered.is_empty() and hovered.pane == index:
 		var ring: PackedVector2Array = hovered.polygon.duplicate()
@@ -911,6 +926,25 @@ static func _same_key(kept: PackedVector2Array, key: PackedVector2Array) -> bool
 		if kept[i].distance_squared_to(key[i]) > 0.25:
 			return false
 	return true
+
+
+## Where the density palette's key (DensityPalette.draw_strip()) lies on
+## pane `index`, this big, in its pixels: at the plan's top right, under the
+## caption's line, the chip of the rock beyond the Boundary ahead
+## (density_ahead()) outlined; an empty Rect2 on any other pane or view.
+## Words are kept off it.
+func plan_key(index: int, area: Vector2) -> Rect2:
+	if view() != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION or index != 0:
+		return Rect2()
+	var wide := minf(area.x * KEY_SHARE, KEY_MOST_PX)
+	var high := _key_font_size() * 2.0 + 4.0
+	if area.y < high * 3.0:
+		return Rect2()
+	return Rect2(area.x - wide - 6.0, 6.0, wide, high)
+
+
+func _key_font_size() -> int:
+	return maxi(roundi(font_size * KEY_FONT_SHARE), 8)
 
 
 ## How one pane of the view shown draws the world, in a pane this big:
@@ -981,6 +1015,9 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVe
 	if aim.is_finite():
 		around = Vector2.ONE * (AIM_MARK_PX + MARKER_CLEAR_PX)
 		labels.block(Rect2(aim - around, around * 2.0))
+	var key_rect := plan_key(index, area)
+	if key_rect.has_area():
+		labels.block(key_rect.grow(3.0))
 	var legend := StationTheme.LEGEND_COLOUR
 	var top := font_size + 4.0
 	match view():

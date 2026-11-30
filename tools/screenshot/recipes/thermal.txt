@@ -9,7 +9,7 @@
 # At a fifth of full power: the hull well under the amber range, the HULL bar white, no lamp lit; HULL selected (cyan, SEL).
 cool: --look Thermal --time 20 --do "0 set_power 0.2"
 
-# A little over half power, 30% of the heat into the Column: HULL's close-up with the kelvin scale and a rising
+# A little over half power, 30% of the heat into the Column: HULL's close-up with the °C scale and a rising
 # trend arrow; SPLIT's strip shows the small heat flow at about 30%.
 hull, split at 30%: --look Thermal --time 30 --do "0 set_power 0.6" --do "0 set_heat_split 0.3"
 
@@ -34,3 +34,7 @@ STRANDING close-up: --look Thermal --time 5 --do "0 start_below 300" --do "1 deb
 
 # The same, EMERGENCY STORE clicked: its close-up, what is left of the store and how long it lasts at the draw.
 EMERGENCY STORE close-up: --look Thermal --time 5 --do "0 start_below 300" --do "1 debug_strand" --key "1 thermal_strip 4"
+
+# The hull's history (#223), a little over half power, 30% into the Column, at 90 s: every figure in °C, HULL's
+# close-up the gauge over its two-minute history chart, rising, "warns N" and "bears N" dashed.
+hull history, °C: --look Thermal --time 90 --do "0 set_power 0.6" --do "0 set_heat_split 0.3"

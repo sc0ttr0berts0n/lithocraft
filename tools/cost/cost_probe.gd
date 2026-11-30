@@ -33,7 +33,6 @@ const OTHER_DEFERRED := "Habitat / other deferred work"
 const SHOWN_AT := {
 	"FlightDisplay": "Drive",
 	"ScanDisplay": "Navigation",
-	"MovingMap": "Navigation",
 	"ColumnStrip": "Bore",
 }
 ## A frame's redraws may ask for more; this many rounds of them are waited for.

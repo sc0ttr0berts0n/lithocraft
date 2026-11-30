@@ -120,7 +120,7 @@ func test_on_the_forward_scope_down_swings_from_ahead_to_one_side_as_the_vessel_
 	assert_float(slanting.y).is_less(level.y)
 	assert_float(level.y).is_equal_approx(0.0, 0.001)
 	# To the left all the way, since in a dive onward along the compass
-	# heading is to the right, as the moving map has it.
+	# heading is to the right, as the section has it.
 	assert_float(slanting.x).is_less(0.0)
 	assert_float(level.x).is_less(slanting.x)
 	assert_float(ScanDisplay.scope_place(_heading(0.0, 0.0) * 100.0, _heading(0.0, 90.0), 0.0).x).is_greater(0.0)
@@ -276,7 +276,7 @@ func test_the_world_up_view_turns_with_the_compass_heading_and_shows_ahead_to_th
 
 	assert_float(heading_north.distance_to(heading_east)).is_greater(1.0)
 	for bearing in BEARINGS:
-		# Ahead along the compass heading: to the right, as on the moving map.
+		# Ahead along the compass heading: to the right, as on the section.
 		assert_float(ScanDisplay.world_up_place(_heading(bearing, 0.0) * 100.0, bearing).x).is_greater(0.0)
 
 
@@ -584,7 +584,7 @@ func test_the_point_cloud_and_the_ground_report_colour_by_one_palette() -> void:
 		for meaning in StationTheme.MEANINGS:
 			assert_bool(colour.is_equal_approx(StationTheme.colour(meaning))).is_false()
 	# Both of Navigation's displays take their colours of the rock from it alone.
-	for file in ["res://view/scan_display.gd", "res://view/moving_map.gd"]:
+	for file in ["res://view/scan_display.gd"]:
 		var source := (load(file) as GDScript).source_code
 		assert_bool(source.contains("DensityPalette.colour(")) \
 				.override_failure_message("%s does not colour by the density palette" % file).is_true()
@@ -803,6 +803,27 @@ func test_no_word_on_the_scan_display_overlaps_another_a_marker_or_the_scan_in_a
 					for pane: Rect2 in laid.panes:
 						assert_bool(tool.intersects(pane)) \
 								.override_failure_message("a tool's label over the scan in %s" % where).is_false()
+
+
+func test_the_density_key_lies_on_the_plan_alone_clear_of_every_word() -> void:
+	# #197: the moving map is gone, the plan zoomed out is the map, so the
+	# density palette's key moved to the plan's top right.
+	var game: Vector2i = _game_display_px()
+	for sim in _crowded():
+		for shown: Array in _laid_out_in_every_view(sim, game):
+			var laid: Dictionary = shown[1]
+			var key: Rect2 = laid.key
+			if shown[0] != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+				assert_bool(key.has_area()).override_failure_message("a key in %s" % shown[0]).is_false()
+				continue
+			assert_bool(key.has_area()).is_true()
+			var plan: Rect2 = laid.panes[0]
+			assert_bool(plan.encloses(key)).is_true()
+			assert_float(key.get_center().x).is_greater(plan.get_center().x)
+			assert_float(key.get_center().y).is_less(plan.get_center().y)
+			for word: Array in laid.labels:
+				assert_bool((word[1] as Rect2).intersects(key)) \
+						.override_failure_message("%s over the density key" % word[0]).is_false()
 
 
 func test_no_word_lies_over_the_scan_s_own_marks_but_a_title_or_the_scope_s_range() -> void:

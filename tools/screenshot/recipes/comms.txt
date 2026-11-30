@@ -7,7 +7,7 @@
 # Debug commands: debug_strand.
 
 # 585 m down at full power for four minutes: a record going up, the ribbon of pieces filling, others waiting in QUEUE,
-# LINK on LIGHT with the rate; the close-up's time to go, LINK [B] and AUTOPILOT [E].
+# LINK on SOUND with the rate (by then the tunnel behind has sealed: no light up it); the close-up's time to go, LINK [B] and AUTOPILOT [E].
 transmission with a queue: --look Comms --time 240 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true"
 
 # A minute into the First dive: nothing aboard yet to send, the link open.
@@ -30,3 +30,7 @@ RESCUE close-up: --look Comms --time 5 --do "0 start_below 300" --do "1 debug_st
 
 # The same, STORE clicked: its close-up, the emergency store as Comms draws on it.
 STORE close-up: --look Comms --time 5 --do "0 start_below 300" --do "1 debug_strand" --key "1 comms_strip 5"
+
+# PAID (#223): as "transmission with a queue", 2 s after a record pays (at about 45 s): "PAID · <record name>" in
+# green on TRANSMISSION's close-up, for 4 dive-seconds.
+PAID: --look Comms --time 47 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true"

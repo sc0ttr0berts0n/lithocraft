@@ -80,3 +80,9 @@ POWER tab: --look Reactor --time 20 --do "0 set_power 0.5" --key "1 reactor_tab"
 
 # Stranded as "stranded, the store close up", the POWER tab on: the left panel's POWER tab on the store's draw.
 stranded, POWER tab: --look Reactor --time 30 --do "0 start_below 300" --do "0 set_power 0.5" --do "1 debug_strand" --do "2 set_heat_split 0.6" --key "2 reactor_tab"
+
+# The spot shot's section (#221) under STANDBY's fan, the Shift drill at 20 s with STANDBY tuned at 2 s: an upright
+# side view, the path from the Head falling down the panel (a straight-down dive), the next Boundary with its doubt
+# band, the shot's cone at its width aimed at the crossing, Navigation's Beam dashed; under it the heat bar and
+# "n% · firms ×n.nn". Flat beside the prototype: tools/screenshot/flat.sh with these arguments.
+spot shot section, STANDBY: --scenario "Shift drill" --look Reactor --time 20 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
