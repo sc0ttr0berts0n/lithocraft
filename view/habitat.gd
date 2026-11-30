@@ -812,6 +812,8 @@ func _build_stations() -> void:
 		var view: StationView = null if STATIONS[i][5] == null else STATIONS[i][5].new()
 		# A Station's view logic says whether it is a pair of panels (#184).
 		station.paired = view != null and view.paired()
+		# Or one wide panel in place of a pair (#246, Navigation's).
+		station.wide = station.paired and view.has_method(&"wide") and view.call(&"wide")
 		add_child(station)
 		_stations.append(station)
 		if not station.station_name.is_empty():

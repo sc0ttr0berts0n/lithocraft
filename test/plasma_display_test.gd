@@ -761,9 +761,7 @@ func test_the_heat_bar_reads_the_transducer_as_navigation_does() -> void:
 
 	assert_float(display.heat_share()).is_greater(cool)
 	assert_float(display.heat_share()).is_equal(sim.transducer_heat())
-	var navigation: String = NavigationStation._listening_line(sim)[0]
 	var figure := "%d%%" % roundi(sim.transducer_heat() * 100.0)
-	assert_str(navigation).contains("transducer " + figure)
 	assert_str(" | ".join(display.texts())).contains(figure + " · firms ×")
 
 

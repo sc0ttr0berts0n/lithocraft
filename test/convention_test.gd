@@ -353,8 +353,7 @@ static func _words_of(identifier: String) -> String:
 const SCAN_SIDE: Array[String] = [
 	"sim/scan_point.gd", "sim/boundary_patch.gd", "sim/boundary_fit.gd",
 	"sim/look_ahead.gd", "sim/wobble_guess.gd", "sim/target_region.gd", "sim/scan.gd",
-	"view/scan_display.gd", "view/navigation_station.gd", "view/navigation_strips.gd",
-	"view/navigation_detail.gd", "view/down_the_path.gd",
+	"view/scan_display.gd", "view/navigation_station.gd", "view/navigation_screen.gd",
 ]
 
 ## Files that take scan points or patches and may still name the layout, each

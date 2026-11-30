@@ -808,6 +808,18 @@ func set_beam_aim(across: float, up: float) -> void:
 	_beam.set_aim(Vector2(across, up))
 
 
+## Navigation: aims the Beam along `direction` (world frame, any length),
+## as near as set_beam_aim() allows: the cone dragged on the scope (#246).
+## A way behind the vessel goes no further than square across.
+func aim_beam_toward(direction: Vector3) -> void:
+	var way := direction.normalized()
+	if way.is_zero_approx():
+		return
+	var up := asin(clampf(way.dot(vessel_top()), -1.0, 1.0))
+	var across := atan2(way.dot(vessel_right()), way.dot(_direction))
+	set_beam_aim(rad_to_deg(across), rad_to_deg(up))
+
+
 ## Navigation: start a Sweep, the prospecting scan, at the range set
 ## (set_sweep_range()). One narrow beam winds in a spiral about the way the
 ## Head points now, from the edge of the Beam's cone out to square across,
@@ -2663,6 +2675,12 @@ func vessel_right() -> Vector3:
 ## ground (set_beam_pulsing()). Off when a dive starts.
 func beam_pulsing() -> bool:
 	return _beam.pulsing()
+
+
+## Ground the Beam covers between the pulses it sends by itself, metres
+## (#246: Navigation names its switch by it).
+func beam_pulse_every() -> float:
+	return Beam.pulse_every()
 
 
 ## Metres of ground still to cover before the Beam pulses by itself; INF
