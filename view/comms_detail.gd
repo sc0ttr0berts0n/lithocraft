@@ -113,7 +113,7 @@ func figures() -> Array:
 		CommsStation.LINK:
 			var light := sim.link_mode() == DiveSimulation.LINK_LIGHT
 			var seal := sim.metres_to_seal()
-			return [["LIGHT" if light else "SOUND", "", "open tunnel" if light else "sealed",
+			return [["LIGHT" if light else "SOUND", "", "mode",
 					StationTheme.NOW if light else StationTheme.CAUTION],
 				["%.2f" % sim.link_rate(), "m/s", _rate_why(), StationTheme.NOW],
 				["—" if is_nan(seal) else "%d" % roundi(seal), "" if is_nan(seal) else "m",
@@ -404,7 +404,7 @@ func _write_messages(on: bool) -> void:
 	_message.text = ""
 	if on:
 		if shown >= 0:
-			_message_head.text = "SURFACE CONTROL · %d OF %d%s" % [shown + 1, messages.size(),
+			_message_head.text = "%d OF %d%s" % [shown + 1, messages.size(),
 					"" if comms.is_read(shown) else " · NEW"]
 			_message.text = messages[shown]
 		elif sim.messages_on_the_way() > 0:
