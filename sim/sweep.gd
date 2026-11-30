@@ -1,12 +1,12 @@
 ## Navigation's Sweep: the prospecting scan, one narrow beam wound in a spiral
 ## over the forward hemisphere (real basis: a spiral scan, the search
 ## pattern of a tracking antenna over a cone, and medical imaging's picture
-## built from one steered beam of sound). It starts at the edge of the Beam's cone and winds outward
-## to square across the axis it began about, spaced for equal area: each ray
-## a golden angle round from the last and as much solid angle further out
-## (spiral_at()), the most even spread of points known over what it covers,
-## so rock off the axis, where Targets are prospected, gets as many echoes as
-## rock ahead, which is the Beam's. None goes behind, where the vessel and its
+## built from one steered beam of sound). It starts at the edge of the
+## Beam's cone and winds outward to square across the axis it began about,
+## spaced for equal area: each ray a golden angle round from the last and as
+## much solid angle further out (spiral_at()), the most even spread of points
+## known over what it covers, so rock off the axis, where Targets are
+## prospected, gets as many echoes as rock ahead, which is the Beam's. None goes behind, where the vessel and its
 ## tunnel are. Owned by DiveSimulation (_sweep).
 ##
 ## One ray at a time: each listens for as long as sound takes to go out to
