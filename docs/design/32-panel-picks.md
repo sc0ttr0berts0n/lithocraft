@@ -42,3 +42,8 @@ Picked on 29 November 2026 from `prototype/station-panels` (#189); open points g
 - **After the core sample is cut, the gas blows the rest of the Column out past the Tail**, with a solid thunk as the last of it clears (the developer: "sounds fun"); the Bore is then empty and refills from the Head face as the vessel crawls, full after about a vessel length.
 - **The developer's idea: the autopilot takes changes as a pending set, committed by one command**, as an A320's: spin the heading and pitch dials and nothing happens until the change is committed. Hand-flying stays direct. Grilled below.
 - **The developer's look ahead: gases in the Column will one day matter**, when the vessel leaves for space.
+- **What fills the Bore after coring follows the rock just cut, reported only** (no effect yet): groundwork for the gases the developer foresees.
+- **Pending under the autopilot: the Course dials and the Glide plot**; throttle and steering effort are levers and act at once.
+- **EXEC commits a pending change, with its lamp lit while one waits**; a pending Course is drawn dashed beside the live one on the plan, the section and the 3D view, and becomes live on EXEC.
+  Real basis: a Boeing flight management computer shows a modified route dashed and marked MOD, and lights EXEC until it is pressed.
+- **Hand-flying stays direct**: in the Cockpit with the autopilot off, W/A/S/D and the dials steer at once; pending applies only while the autopilot holds the Drive.
