@@ -171,6 +171,9 @@ static func argued(sim: DiveSimulation) -> Dictionary:
 		# The scan display's colour under the centre dot (#175): a place a
 		# Boundary's depth ahead, and the rocks a middling density could be.
 		"density_at": [sim.head_position() + sim.heading() * 30.0], "candidate_rocks": [2.3, 0.05, 300.0],
+		# The Reactor's spot shot in section (#221): the Boundary across its
+		# panel, as many places as it draws.
+		"spot_shot_section": [100.0, 100.0, SpotShotSection.SECTION_PLACES],
 	}
 	var points := sim.points()
 	if not points.is_empty():

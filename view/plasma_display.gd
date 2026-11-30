@@ -847,7 +847,7 @@ func _write_spot_shot() -> void:
 	var heat := sim.transducer_heat()
 	var hot := heat > sim.transducer_mark()
 	_heat.text = transducer_text(heat, sim.transducer_mark(), sim.transducer_locked())
-	_heat_figure.text = "%d%%" % roundi(heat * 100.0)
+	_heat_figure.text = ReactorDetail.heat_figure_text(heat, sim.spot_shot_firming())
 	for label: Label in [_heat, _heat_figure]:
 		_mean(label, StationTheme.CAUTION if hot else StationTheme.LEGEND)
 	_pulse.set_state(not sim.transducer_locked(), false)

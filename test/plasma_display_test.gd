@@ -764,7 +764,7 @@ func test_the_heat_bar_reads_the_transducer_as_navigation_does() -> void:
 	var navigation: String = NavigationStation._listening_line(sim)[0]
 	var figure := "%d%%" % roundi(sim.transducer_heat() * 100.0)
 	assert_str(navigation).contains("transducer " + figure)
-	assert_array(Array(display.texts())).contains([figure])
+	assert_str(" | ".join(display.texts())).contains(figure + " · firms ×")
 
 
 func test_the_heat_bar_is_a_caution_past_the_mark_and_pulse_dims_while_refused() -> void:
