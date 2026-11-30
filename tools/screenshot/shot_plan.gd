@@ -44,8 +44,9 @@ var time := 0.0
 ## LOOK_CREW, LOOK_BORE, LOOK_COLUMN, LOOK_COCKPIT, or the simulation's name
 ## of the Station looked at.
 var look := &""
-## The commands to send, in the order they are sent: each {at = dive time,
-## method = a DiveSimulation method, arguments = its arguments}.
+## The commands to send and keys to press, in the order they are sent: each
+## {at = dive time, method = a DiveSimulation method, arguments = its
+## arguments}, or {at, key = an action Habitat.run_key() runs, index}.
 var commands: Array[Dictionary] = []
 var out := ""
 var overlay := false
@@ -76,7 +77,7 @@ static func parse(arguments: PackedStringArray) -> ShotPlan:
 		if flag == "--checklist":
 			plan.checklist = true
 			continue
-		if not flag in ["--scenario", "--look", "--time", "--do", "--out", "--tilt", "--turn"]:
+		if not flag in ["--scenario", "--look", "--time", "--do", "--key", "--out", "--tilt", "--turn"]:
 			plan.error = "unknown argument '%s'" % flag
 		elif i >= arguments.size():
 			plan.error = "%s needs a value" % flag
@@ -89,6 +90,7 @@ static func parse(arguments: PackedStringArray) -> ShotPlan:
 				"--time": time_text = value
 				"--out": plan.out = value
 				"--do": plan._add_command(value)
+				"--key": plan._add_key(value)
 				"--tilt", "--turn": angles[flag] = value
 	if not plan.error.is_empty():
 		return plan
@@ -117,7 +119,7 @@ static func parse(arguments: PackedStringArray) -> ShotPlan:
 	for command in plan.commands:
 		if command.at > plan.time:
 			plan.error = "'%s' is sent at %s s, after the shot at %s s" % [
-					command.method, command.at, plan.time]
+					command.get("method", command.get("key")), command.at, plan.time]
 	return plan
 
 
@@ -159,7 +161,7 @@ func stage(habitat: Node3D) -> String:
 	while true:
 		var now := sim.dive_time() + after_the_end
 		while sent < commands.size() and commands[sent].at <= now + STEP / 2.0:
-			var refused := _send(sim, commands[sent])
+			var refused := _send(habitat, commands[sent])
 			if not refused.is_empty():
 				return refused
 			sent += 1
@@ -174,9 +176,13 @@ func stage(habitat: Node3D) -> String:
 	return ""
 
 
-## Sends one command; returns why the simulation refused it, or "".
-func _send(sim: DiveSimulation, command: Dictionary) -> String:
-	var result: Variant = sim.callv(command.method, command.arguments)
+## Sends one command, or presses one key as the crew would; returns why the
+## simulation refused a command, or "".
+func _send(habitat: Node3D, command: Dictionary) -> String:
+	if command.has("key"):
+		habitat.run_key(command.key, command.index)
+		return ""
+	var result: Variant = habitat.simulation().callv(command.method, command.arguments)
 	# Only debug commands answer: a StringName, empty when they acted.
 	if result is StringName and result != &"":
 		return "'%s' at %s s was refused: %s" % [command.method, command.at, result]
@@ -248,11 +254,51 @@ func _add_command(text: String) -> void:
 	var arguments := []
 	for a in given:
 		arguments.append(_argument(words[a + 2], takes[a].type))
-	var command := {at = words[0].to_float(), method = StringName(words[1]), arguments = arguments}
+	_file({at = words[0].to_float(), method = StringName(words[1]), arguments = arguments})
+
+
+## Reads one --key value, "<seconds> <action> [index]": a key or a control's
+## command as the crew press it at a Station (Habitat.run_key()), whether a
+## key is bound to it or only a click (a strip's, a tab's), with the index
+## the key or control gives (0 if none: a step's -1 / +1 is 0 / 1). Checked
+## against the handlers run_key() asks, and filed by its time with the
+## commands, after those already there for the same time.
+func _add_key(text: String) -> void:
+	var words := text.split(" ", false)
+	if words.size() < 2 or words.size() > 3 or not words[0].is_valid_float() \
+			or words[0].to_float() < 0.0 or (words.size() == 3 and not words[2].is_valid_int()):
+		error = "--key needs \"<seconds> <action> [index]\", got \"%s\"" % text
+		return
+	if not words[1] in _key_actions():
+		error = "nothing in the Habitat handles the key '%s'" % words[1]
+		return
+	_file({at = words[0].to_float(), key = StringName(words[1]),
+			index = words[2].to_int() if words.size() == 3 else 0})
+
+
+## Files a command or key by its time, after those already there for it.
+func _file(command: Dictionary) -> void:
 	var place := commands.size()
 	while place > 0 and commands[place - 1].at > command.at:
 		place -= 1
 	commands.insert(place, command)
+
+
+## Every action Habitat.run_key() can run: the `_key_<action>` methods of the
+## Habitat, the other parts of the room that handle keys, and each Station's
+## view logic.
+static func _key_actions() -> PackedStringArray:
+	var scripts: Array[Script] = [Habitat as Script]
+	scripts.append_array(Habitat.ROOM_KEY_HANDLERS)
+	for station in Habitat.STATIONS:
+		if station[5] != null:
+			scripts.append(station[5])
+	var actions := PackedStringArray()
+	for script in scripts:
+		for method in script.get_script_method_list():
+			if (method.name as String).begins_with("_key_"):
+				actions.append((method.name as String).trim_prefix("_key_"))
+	return actions
 
 
 ## A word of a --do value as the type its parameter takes.

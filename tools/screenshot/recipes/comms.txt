@@ -2,7 +2,8 @@
 # stranded), CommsDetail on the right (the selected strip's close-up, TRANSMISSION by default).
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/comms.txt
 # Flat beside the prototype (#218): tools/screenshot/flat.sh --look Comms --time 240 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true"
-# QUEUE's, LINK's and MESSAGES' close-ups need a strip clicked (#222). Surface control's messages on Comms are also in checklist.txt.
+# A close-up other than TRANSMISSION's is its strip clicked: --key "<s> comms_strip <index>" (TRANSMISSION 0, QUEUE 1,
+# LINK 2, MESSAGES 3, RESCUE 4, STORE 5; RESCUE and STORE only while stranded; #222). Surface control's messages on Comms are also in checklist.txt.
 # Debug commands: debug_strand.
 
 # 585 m down at full power for four minutes: a record going up, the ribbon of pieces filling, others waiting in QUEUE,
@@ -12,5 +13,20 @@ transmission with a queue: --look Comms --time 240 --do "0 start_below 585" --do
 # A minute into the First dive: nothing aboard yet to send, the link open.
 early, nothing to send: --look Comms --time 60 --do "0 set_power 0.5"
 
-# Stranded at 1 s: RESCUE and STORE strips added under the others.
-stranded, rescue and store: --look Comms --time 5 --do "1 debug_strand"
+# Stranded at 1 s, 300 m down (a strand needs the Tail below the surface): RESCUE and STORE strips added under the others.
+stranded, rescue and store: --look Comms --time 5 --do "0 start_below 300" --do "1 debug_strand"
+
+# As "transmission with a queue", QUEUE clicked: its close-up, the records waiting in their order, MOVE and PRIORITY.
+QUEUE close-up: --look Comms --time 240 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true" --key "1 comms_strip 1"
+
+# The same, LINK clicked: its close-up, the link's rate and what it draws.
+LINK close-up: --look Comms --time 240 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true" --key "1 comms_strip 2"
+
+# The same, MESSAGES clicked: its close-up, surface control's newest message whole.
+MESSAGES close-up: --look Comms --time 240 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true" --key "1 comms_strip 3"
+
+# As "stranded, rescue and store", RESCUE clicked: its close-up, the rescue's way to the vessel.
+RESCUE close-up: --look Comms --time 5 --do "0 start_below 300" --do "1 debug_strand" --key "1 comms_strip 4"
+
+# The same, STORE clicked: its close-up, the emergency store as Comms draws on it.
+STORE close-up: --look Comms --time 5 --do "0 start_below 300" --do "1 debug_strand" --key "1 comms_strip 5"
