@@ -181,6 +181,9 @@ const GLIDE_END_PX := 10.0
 ## along the Course this opaque, with a shorter bar across where the heat
 ## stops it (#172).
 const GLIDE_REACH_ALPHA := 0.35
+## The Glide plot's colour (#246): the blue of a plan, as the prototype's
+## violet line, never the Course's cyan.
+const GLIDE_PLOT_COLOUR := StationTheme.PLANNED_COLOUR
 const GLIDE_REACH_END_PX := 6.0
 ## The aim's marker, drawn only while the Beam is aimed off the vessel's
 ## axis: a hollow diamond this many pixels from the Head along the aim (at
@@ -249,8 +252,42 @@ const PAIR_GAP_PX := 4.0
 ## at the nearest. Real basis: geological cross-sections stretch their
 ## vertical over long distances so thin layers stay visible. Built to grow
 ## (the developer: later, jumps between worlds).
-const ZOOM_STEPS_M: Array[float] = [100.0, 500.0, 2000.0, 10000.0]
-const EXAGGERATIONS: Array[float] = [1.0, 2.0, 4.0, 10.0]
+## Navigation's one scope (#246) gained 250 m; the section is true at the
+## two nearest.
+const ZOOM_STEPS_M: Array[float] = [100.0, 250.0, 500.0, 2000.0, 10000.0]
+const EXAGGERATIONS: Array[float] = [1.0, 1.0, 2.0, 5.0, 10.0]
+## Navigation's one scope (#246): in ARC the vessel sits back from the plan's
+## middle, opposite its heading, by this share of the plan's side, so most of
+## the plan lies ahead; and on the section it sits this far in from the
+## pane's edge, so the path runs through the middle. ROSE centres it on both.
+const ARC_BACK_SHARE := 0.36
+const ARC_INSET_SHARE := 0.08
+## The scope's plan: its range ring and compass arc about the vessel, as
+## shares of the span; the compass's ticks every TICK_DEG, longer every
+## LONG_TICK_DEG, where its bearings are written in tens.
+const RANGE_RING_SHARE := 0.2
+const COMPASS_SHARE := 0.4
+const TICK_DEG := 10
+const LONG_TICK_DEG := 30
+const TICK_PX := 6.0
+## The Beam's handles on the scope (#246): a disc on its axis this share of
+## the span out, dragged to swing it, and a ring on its edge as far out,
+## dragged to widen or narrow it; each this big, and found by a click within
+## HANDLE_REACH_PX of it.
+const HANDLE_SHARE := 0.25
+const HANDLE_PX := 5.0
+const HANDLE_REACH_PX := 14.0
+## The next automatic pulse's tick across the path, and the expected
+## crossing's bow-tie and its brackets (#246), pixels.
+const PULSE_TICK_PX := 7.0
+const CROSSING_PX := 7.0
+const BRACKET_PX := 8.0
+## A Target's diamond on the scope (#246), pixels from its middle to a tip,
+## and how near a click must be to pick it.
+const DIAMOND_PX := 6.0
+const DIAMOND_REACH_PX := 16.0
+## The Glide plot's flag at its end (#246), pixels.
+const FLAG_PX := 8.0
 ## The section's slice (#197): what lies within this share of the Beam's
 ## half-width at its reach of the slice is on it, drawn as the scan draws it;
 ## further off but within that half-width it is drawn this faint; beyond,
@@ -332,6 +369,16 @@ var span_m := ZOOM_STEPS_M[1]
 var orbit := Vector2.ZERO
 ## True while the crew drags the world-up view round: its eye is held.
 var holding := false
+## Navigation's one scope (#246): where the plan and the section lie on the
+## display, side by side, its pixels; while set, the plan stays in its pane
+## and the 3D view takes the section's (pane_view()). Empty for the older
+## layouts.
+var panes_at: Array[Rect2] = []
+## ARC (the vessel set back, most of the scope ahead) or ROSE (centred).
+var arc := true
+## The Target the crew has picked on the scope (NavigationStation), by its
+## label: its diamond is drawn filled.
+var picked_target := ""
 ## The words' size, pixels; the pair's own on Navigation's panels.
 var font_size := FONT_SIZE
 ## The words' face: the fallback font, or the pair's (StationTheme.font()).
@@ -474,7 +521,7 @@ static func _world_to_pane(place: Callable, head: Vector3) -> Transform3D:
 func _marks_stale(index: int, area: Vector2) -> bool:
 	var drawn: Dictionary = _drawn[index]
 	if drawn.is_empty() or drawn.sim != sim or drawn.revision != _revision_shown \
-			or drawn.view != view() or sim.dive_time() - drawn.time >= SCAN_REFRESH_S \
+			or drawn.view != pane_view(index) or sim.dive_time() - drawn.time >= SCAN_REFRESH_S \
 			or drawn.slice != _slice_half():
 		return true
 	return not _same_key(drawn.key, _marks_key(_frame(index, area).place, area))
@@ -488,6 +535,15 @@ static func title(view: StringName) -> String:
 ## The view drawn: shown_view, or the simulation's (scan_view()).
 func view() -> StringName:
 	return shown_view if shown_view != &"" else sim.scan_view()
+
+
+## The view pane `index` draws: view(), except on Navigation's one scope
+## (panes_at), where the plan stays on pane 0 and the 3D view, while shown,
+## takes the section's pane (#246).
+func pane_view(index: int) -> StringName:
+	if panes_at.is_empty():
+		return view()
+	return DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION if index == 0 else view()
 
 
 ## The display's size in its own pixels, where it is laid out: its size, or
@@ -522,11 +578,11 @@ func pane_rects() -> Array[Rect2]:
 ## pitch toward it from the vessel (y), + diving, as the exaggeration is
 ## undone, so the true pitch; NAN for the other, and for both elsewhere.
 func course_at(at: Vector2) -> Vector2:
-	if sim == null or view() != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+	if sim == null:
 		return Vector2(NAN, NAN)
 	var rects := pane_rects()
 	for index in 2:
-		if not rects[index].has_point(at):
+		if not rects[index].has_point(at) or pane_view(index) != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 			continue
 		var frame := _frame(index, rects[index].size)
 		var off: Vector2 = at - rects[index].position - frame.vessel
@@ -555,6 +611,15 @@ func exaggeration() -> float:
 static func next_zoom(metres: float) -> float:
 	var at := ZOOM_STEPS_M.find(metres)
 	return ZOOM_STEPS_M[(at + 1) % ZOOM_STEPS_M.size()]
+
+
+## The zoom step `by` steps wider (negative: nearer) than `metres`, held to
+## the nearest and the widest (#246: C out, Shift+C in, - and + on the scope).
+static func zoom_step(metres: float, by: int) -> float:
+	var at := ZOOM_STEPS_M.find(metres)
+	if at < 0:
+		at = 1
+	return ZOOM_STEPS_M[clampi(at + by, 0, ZOOM_STEPS_M.size() - 1)]
 
 
 ## A span in words: "500 m", "2 km".
@@ -851,7 +916,9 @@ static func _right(bearing_degrees: float) -> Vector3:
 func _lay_out_panes() -> void:
 	var whole := Rect2(Vector2(0.0, CAPTION_PX if framed else 0.0), single_pane())
 	var rects: Array[Rect2] = [whole, Rect2()]
-	if view() == DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+	if not panes_at.is_empty():
+		rects = panes_at.duplicate()
+	elif view() == DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 		var plan := roundf((whole.size.y - PAIR_GAP_PX) * PLAN_SHARE)
 		rects[0] = Rect2(whole.position, Vector2(whole.size.x, plan))
 		rects[1] = Rect2(whole.position + Vector2(0.0, plan + PAIR_GAP_PX),
@@ -884,7 +951,7 @@ func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 	var frame := _frame(index, area)
 	var place: Callable = frame.place
 	if layer == LAYER_UNDER:
-		match view():
+		match pane_view(index):
 			DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 				_draw_surface(canvas, place)
 				_draw_scope_marks(canvas, frame.vessel, frame.scale, place)
@@ -893,20 +960,24 @@ func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 				if index == 0:
 					_draw_ground_above(canvas, place)
 					_draw_slice(canvas, place)
+					if not panes_at.is_empty():
+						_draw_compass(canvas, frame)
 			DiveSimulation.SCAN_VIEW_WORLD_UP:
 				_draw_world_marks(canvas, place)
-		if view() != DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
+		if pane_view(index) != DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 			_draw_track(canvas, place)
 		_draw_under_scan(canvas, place)
 		return
 	var key := _marks_key(place, area)
 	if layer == LAYER_MARKS:
 		var drawn := _draw_scan(canvas, place, frame.get(&"slice", {}), pair_plan(index))
-		drawn.merge({sim = sim, revision = _revision_shown, view = view(), key = key,
+		drawn.merge({sim = sim, revision = _revision_shown, view = pane_view(index), key = key,
 				time = sim.dive_time(), slice = _slice_half()})
 		_drawn[index] = drawn
 		return
 	_draw_over_scan(canvas, place, frame.heading_m)
+	if not panes_at.is_empty():
+		_draw_scope_marks_over(canvas, index, frame)
 	var key_rect := plan_key(index, area)
 	if key_rect.has_area():
 		canvas.draw_rect(key_rect.grow(3.0), StationTheme.faded(StationTheme.SCREEN_COLOUR, 0.8))
@@ -960,7 +1031,7 @@ static func _same_key(kept: PackedVector2Array, key: PackedVector2Array) -> bool
 ## (density_ahead()) outlined; an empty Rect2 on any other pane or view.
 ## Words are kept off it.
 func plan_key(index: int, area: Vector2) -> Rect2:
-	if view() != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION or index != 0:
+	if pane_view(index) != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION or index != 0:
 		return Rect2()
 	var wide := minf(area.x * KEY_SHARE, KEY_MOST_PX)
 	var high := _key_font_size() * 2.0 + 4.0
@@ -988,7 +1059,7 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 	var place := func(offset: Vector3) -> Vector2:
 		return vessel + world_up_place(offset, bearing, turned) * scale
 	var frame := {}
-	match view():
+	match pane_view(index):
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 			vessel = Vector2(area.x * 0.5, area.y * SCOPE_VESSEL_AT)
 			scale = scope_scale(area, _scope.x)
@@ -999,12 +1070,18 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 			scale = area.x / span_m
 			if index == 0:
 				vessel = area * 0.5
+				if not panes_at.is_empty() and arc:
+					vessel = arc_plan_vessel(area, bearing)
 				place = func(offset: Vector3) -> Vector2:
 					return vessel + plan_place(offset) * scale
 			else:
 				vessel = area * PAIR_VESSEL_AT
-				var slice := sim.course_heading()
+				var slice := section_heading()
 				var stretch := exaggeration()
+				if not panes_at.is_empty():
+					vessel = area * 0.5
+					if arc:
+						vessel = arc_section_vessel(area, section_place(section_direction(), slice, stretch))
 				place = func(offset: Vector3) -> Vector2:
 					return vessel + section_place(offset, slice, stretch) * scale
 				frame = {vertical = scale * stretch, slice = {across = _right(slice), half = _slice_half(),
@@ -1027,6 +1104,7 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 ## in their place.
 func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVector2Array,
 		outlines: Array = [], grid: Dictionary = {}) -> ScanLabels:
+	var shown := pane_view(index)
 	var labels := _new_labels(Rect2(Vector2.ZERO, area))
 	var place: Callable = frame.place
 	var vessel: Vector2 = frame.vessel
@@ -1046,22 +1124,25 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVe
 		labels.block(key_rect.grow(3.0))
 	var legend := StationTheme.LEGEND_COLOUR
 	var top := font_size + 4.0
-	match view():
+	match shown:
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 			var ahead := "AHEAD  m"
 			labels.place(ahead, [Vector2(vessel.x + 8.0, top), Vector2(vessel.x - 8.0 - labels.width(ahead), top),
 					Vector2(8.0, top), Vector2(area.x - labels.width(ahead) - 6.0, top)], legend, 0, true)
 		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 			# At the top left, else wherever its corners are clear of the vessel.
-			var title := "PLAN  N UP" if index == 0 else "SECTION  ALONG THE COURSE"
-			var right := area.x - labels.width(title) - 6.0
-			labels.place(title, [Vector2(8.0, top), Vector2(right, top), Vector2(8.0, area.y - 6.0),
-					Vector2(right, area.y - 6.0)], legend, 0, true)
-			_pair_labels(labels, index, area, frame)
-	if view() == DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
+			if panes_at.is_empty():
+				var title := "PLAN  N UP" if index == 0 else "SECTION  ALONG THE COURSE"
+				var right := area.x - labels.width(title) - 6.0
+				labels.place(title, [Vector2(8.0, top), Vector2(right, top), Vector2(8.0, area.y - 6.0),
+						Vector2(right, area.y - 6.0)], legend, 0, true)
+				_pair_labels(labels, index, area, frame)
+			else:
+				_scope_labels(labels, index, area, frame)
+	if shown == DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 		_scope_ring_labels(labels, vessel, frame.scale, area)
 	_expected_labels(labels, place, area)
-	match view():
+	match shown:
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 			_surface_label(labels, place, area)
 			_scope_down_label(labels, vessel, frame.scale, place)
@@ -1307,7 +1388,7 @@ static func calm_crosses(places: PackedVector2Array) -> PackedVector2Array:
 ## Whether pane `index` is the pair's plan (#197), where the survey's
 ## crosses are calmer (#226).
 func pair_plan(index: int) -> bool:
-	return not framed and view() == DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION and index == 0
+	return not framed and pane_view(index) == DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION and index == 0
 
 
 ## What is drawn over the scan (see _draw_under_scan()); the vessel's
@@ -1348,7 +1429,7 @@ func _draw_glide(canvas: Control, place: Callable) -> void:
 		var bar := (cap - on).orthogonal().normalized() * GLIDE_REACH_END_PX
 		canvas.draw_line(cap - bar, cap + bar, faint, 2.0)
 	var to := Vector3.ZERO
-	var colour := StationTheme.SELECTED_COLOUR
+	var colour := GLIDE_PLOT_COLOUR
 	if sim.gliding():
 		to = sim.glide_end() - sim.head_position()
 		colour = StationTheme.ENGAGED_COLOUR
@@ -1358,8 +1439,18 @@ func _draw_glide(canvas: Control, place: Callable) -> void:
 		return
 	var from: Vector2 = place.call(Vector3.ZERO)
 	var end: Vector2 = place.call(to)
-	canvas.draw_line(from, end, StationTheme.faded(colour, GLIDE_ALPHA), GLIDE_PX)
 	var across := (end - from).orthogonal().normalized() * GLIDE_END_PX
+	if sim.gliding():
+		canvas.draw_line(from, end, StationTheme.faded(colour, GLIDE_ALPHA), GLIDE_PX)
+	else:
+		# The plot (#246): a line along the path for its length, an end bar
+		# and a flag.
+		canvas.draw_line(from, end, colour, 2.0)
+		if across.length() > 0.0:
+			var pole := end + across
+			var onward := (end - from).normalized() * FLAG_PX
+			canvas.draw_colored_polygon(PackedVector2Array([pole, pole + onward + across.normalized() * FLAG_PX * 0.4,
+					pole + across.normalized() * FLAG_PX * 0.8]), colour)
 	canvas.draw_line(end - across, end + across, colour, 2.0)
 
 
@@ -2205,3 +2296,292 @@ func _expected_labels(labels: ScanLabels, place: Callable, area: Vector2) -> voi
 			for x: float in [left, 8.0]:
 				places.append(Vector2(x, line.y + font_size * 0.5 - 2.0 + step * shift * font_size))
 		labels.place(text, places, CERTAIN if expected.confirmed else DOUBTFUL)
+
+
+# --- Navigation's one scope (#246) -------------------------------------------
+
+## The compass heading the section is sliced along: a pending Course's while
+## one waits, so the Target being turned to lies in it; else the Course's.
+func section_heading() -> float:
+	return sim.pending_course_heading() if sim.has_pending_course() else sim.course_heading()
+
+
+## The way the path the section is set back along runs: the pending Course's
+## while one waits, else the Course's; unit length.
+func section_direction() -> Vector3:
+	if sim.has_pending_course():
+		return DriveSteering.direction_of(sim.pending_course_heading(), sim.pending_course_pitch())
+	return sim.course_direction()
+
+
+## Where the vessel sits on the scope's plan in ARC: back from the middle,
+## opposite its heading (compass `bearing`), so most of the plan lies ahead.
+static func arc_plan_vessel(area: Vector2, bearing: float) -> Vector2:
+	var ahead := plan_place(_onward(bearing))
+	return area * 0.5 - ahead * area.x * ARC_BACK_SHARE
+
+
+## Where the vessel sits on the scope's section in ARC: in from the pane's
+## edge by ARC_INSET_SHARE, opposite the way the path runs on it (`along`,
+## the path's direction as the section draws it), so the path runs through
+## the middle and on to the far side.
+static func arc_section_vessel(area: Vector2, along: Vector2) -> Vector2:
+	var middle := area * 0.5
+	if along.length() < 0.001:
+		return middle
+	var way := along.normalized()
+	var room := middle - Vector2.ONE * minf(area.x, area.y) * ARC_INSET_SHARE
+	var reach := INF
+	if absf(way.x) > 0.001:
+		reach = room.x / absf(way.x)
+	if absf(way.y) > 0.001:
+		reach = minf(reach, room.y / absf(way.y))
+	return middle - way * reach
+
+
+## The meaning of the time to the next Boundary (NEXT BOUNDARY and the
+## expected crossing, #246): a caution under 30 s, a warning under 5 s, else
+## a reading.
+static func boundary_meaning(seconds: float) -> StringName:
+	if seconds < 5.0:
+		return StationTheme.WARNING
+	if seconds < 30.0:
+		return StationTheme.CAUTION
+	return StationTheme.NOW
+
+
+## A place from the Head, metres, on pane `index` of the scope, its pixels
+## (as _frame() places it).
+func pane_place(index: int, offset: Vector3) -> Vector2:
+	var area := pane_rects()[index].size
+	return _frame(index, area).place.call(offset)
+
+
+## The place from the Head, metres, under `at` (pane `index`'s pixels) on
+## the scope's plan (level with the Head) or section (in its slice, its
+## exaggeration undone); Vector3.INF on the 3D view.
+func pane_offset(index: int, at: Vector2) -> Vector3:
+	if pane_view(index) != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+		return Vector3.INF
+	var frame := _frame(index, pane_rects()[index].size)
+	var off: Vector2 = at - frame.vessel
+	if index == 0:
+		return Vector3(off.x, 0.0, off.y) / frame.scale
+	return _onward(section_heading()) * off.x / frame.scale + Vector3.DOWN * off.y / frame.vertical
+
+
+## Level and to the right of this compass heading (0 north), unit length.
+static func level_right(bearing_degrees: float) -> Vector3:
+	return _right(bearing_degrees)
+
+
+## The way square to the Beam's axis that pane `index` draws its cone's
+## edges along: across on the plan, up and down on the section.
+func cone_square(index: int) -> Vector3:
+	return aim_squares(sim.heading(), sim.vessel_right(), sim.beam_aim())[1 if index == 0 else 0]
+
+
+## The Beam's handles on pane `index` (#246), its pixels: {tip, the disc on
+## its axis that swings it; ring, the ring on its edge that widens it}, or {}
+## on the 3D view or while either lies off the pane.
+func beam_handles(index: int) -> Dictionary:
+	if pane_view(index) != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+		return {}
+	var area := pane_rects()[index].size
+	var place: Callable = _frame(index, area).place
+	var out := span_m * HANDLE_SHARE
+	var half := deg_to_rad(sim.beam_half_angle())
+	var axis := sim.beam_axis()
+	var tip: Vector2 = place.call(axis * out)
+	var ring: Vector2 = place.call((axis * cos(half) + cone_square(index) * sin(half)) * out)
+	var vessel: Vector2 = place.call(Vector3.ZERO)
+	if tip.distance_to(vessel) < HANDLE_REACH_PX:
+		return {}
+	return {tip = tip, ring = ring}
+
+
+## Whether `at` (pane `index`'s pixels) lies inside the Beam's cone as the
+## pane draws it: within the angle its ring makes with its axis about the
+## vessel, or, seen end-on, near the vessel.
+func in_cone(index: int, at: Vector2) -> bool:
+	if pane_view(index) != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+		return false
+	var vessel := pane_place(index, Vector3.ZERO)
+	var handles := beam_handles(index)
+	if handles.is_empty():
+		return at.distance_to(vessel) <= HANDLE_REACH_PX * 2.0
+	var off := at - vessel
+	var tip: Vector2 = handles.tip - vessel
+	if off.length() < 1.0:
+		return false
+	var spread := maxf(absf(tip.angle_to(handles.ring - vessel)), deg_to_rad(2.0))
+	return absf(tip.angle_to(off)) <= spread
+
+
+## The Target whose diamond lies within DIAMOND_REACH_PX of `at` (pane
+## `index`'s pixels), by its label; "" for none.
+func target_at(index: int, at: Vector2) -> String:
+	if pane_view(index) != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+		return ""
+	var head := sim.head_position()
+	var nearest := ""
+	var best := DIAMOND_REACH_PX
+	for region in _regions:
+		var seen := at.distance_to(pane_place(index, region.centre - head))
+		if seen < best:
+			best = seen
+			nearest = region.label
+	return nearest
+
+
+## The place `metres` along the projected path from the Head (from the
+## Head, metres), on along the Head's line past the path's end.
+func _along_path(metres: float) -> Vector3:
+	var head := sim.head_position()
+	var along := 0.0
+	for i in range(1, _projected.size()):
+		var piece := _projected[i].distance_to(_projected[i - 1])
+		if piece > 0.0 and along + piece >= metres:
+			return _projected[i - 1].lerp(_projected[i], (metres - along) / piece) - head
+		along += piece
+	var last := _projected[-1] - head if not _projected.is_empty() else Vector3.ZERO
+	return last + sim.heading() * maxf(metres - along, 0.0)
+
+
+## The plan's range ring and compass arc about the vessel (#246): a dotted
+## ring at RANGE_RING_SHARE of the span, the compass at COMPASS_SHARE with a
+## tick every TICK_DEG, and the Course's bug on it (cyan, a pending one's
+## amber). Their words: _scope_labels().
+func _draw_compass(canvas: Control, frame: Dictionary) -> void:
+	var vessel: Vector2 = frame.vessel
+	var ring: float = span_m * RANGE_RING_SHARE * frame.scale
+	for i in 48:
+		var from := TAU * i / 48.0
+		canvas.draw_arc(vessel, ring, from, from + TAU / 96.0, 3, StationTheme.RULE_COLOUR, 1.0)
+	var compass: float = span_m * COMPASS_SHARE * frame.scale
+	canvas.draw_arc(vessel, compass, 0.0, TAU, 128, StationTheme.LEGEND_COLOUR, 1.0)
+	for degrees in range(0, 360, TICK_DEG):
+		var way := plan_place(_onward(degrees))
+		var long := TICK_PX * (2.0 if degrees % LONG_TICK_DEG == 0 else 1.0)
+		canvas.draw_line(vessel + way * compass, vessel + way * (compass - long), StationTheme.LEGEND_COLOUR, 1.0)
+	var bugs := [[sim.course_heading(), StationTheme.SELECTED_COLOUR]]
+	if sim.has_pending_course():
+		bugs.append([sim.pending_course_heading(), StationTheme.CAUTION_COLOUR])
+	for bug: Array in bugs:
+		var way := plan_place(_onward(bug[0]))
+		var at: Vector2 = vessel + way * compass
+		var side := way.orthogonal() * TICK_PX
+		canvas.draw_colored_polygon(PackedVector2Array([at, at + way * TICK_PX * 1.6 + side,
+				at + way * TICK_PX * 1.6 - side]), bug[1])
+
+
+## What the scope draws over the scan on its plan and section (#246): the
+## next automatic pulse's tick on the path, the expected crossing's bow-tie
+## and brackets, the Beam's handles, and the Targets' diamonds.
+func _draw_scope_marks_over(canvas: Control, index: int, frame: Dictionary) -> void:
+	if pane_view(index) != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+		return
+	var place: Callable = frame.place
+	var next := sim.beam_next_pulse_in()
+	if is_finite(next):
+		var at := _along_path(next)
+		var p: Vector2 = place.call(at)
+		var way: Vector2 = ((place.call(at + sim.heading()) as Vector2) - p).normalized()
+		var across := way.orthogonal() * PULSE_TICK_PX
+		canvas.draw_line(p - across, p + across, StationTheme.NOW_COLOUR, 2.0)
+	_draw_crossing(canvas, place)
+	var handles := beam_handles(index)
+	if not handles.is_empty():
+		canvas.draw_circle(handles.tip, HANDLE_PX, StationTheme.NOW_COLOUR)
+		canvas.draw_arc(handles.ring, HANDLE_PX, 0.0, TAU, 16, StationTheme.NOW_COLOUR, 1.5)
+	var head := sim.head_position()
+	for region in _regions:
+		var p: Vector2 = place.call(region.centre - head)
+		var alpha := 1.0
+		if index == 1:
+			var across := absf((region.centre - head).dot(_right(section_heading())))
+			alpha = clampf(1.0 - across / (span_m * 0.5), 0.25, 1.0)
+		var colour := StationTheme.faded(TARGET_COLOUR, alpha)
+		var r := DIAMOND_PX
+		var diamond := PackedVector2Array([p + Vector2(0.0, -r), p + Vector2(r, 0.0), p + Vector2(0.0, r),
+				p + Vector2(-r, 0.0)])
+		if region.label == picked_target:
+			canvas.draw_colored_polygon(diamond, colour)
+		diamond.append(diamond[0])
+		canvas.draw_polyline(diamond, colour, 1.5)
+
+
+## The expected crossing (#246): a bow-tie across the path where it meets the
+## next Boundary, and a bracket each way where it may truly lie
+## (DiveSimulation.expected_crossing_doubt_m()), in NEXT BOUNDARY's colour;
+## nothing while nothing has found it, or in a Glide.
+func _draw_crossing(canvas: Control, place: Callable) -> void:
+	var crossing := sim.expected_crossing()
+	if not crossing.is_finite():
+		return
+	var off := crossing - sim.head_position()
+	var colour := StationTheme.colour(boundary_meaning(sim.boundary_countdown()))
+	var p: Vector2 = place.call(off)
+	var way: Vector2 = (place.call(off + sim.heading()) as Vector2) - p
+	if way.length() < 0.001:
+		way = Vector2.RIGHT
+	way = way.normalized()
+	var across := way.orthogonal()
+	var r := CROSSING_PX
+	for side: float in [-1.0, 1.0]:
+		canvas.draw_colored_polygon(PackedVector2Array([p, p + across * r * side + way * r * 0.6,
+				p + across * r * side - way * r * 0.6]), colour)
+	var doubt := sim.expected_crossing_doubt_m()
+	if not is_finite(doubt):
+		return
+	for side: float in [-1.0, 1.0]:
+		var at: Vector2 = place.call(off + sim.heading() * doubt * side)
+		var b := BRACKET_PX
+		canvas.draw_polyline(PackedVector2Array([at + across * b - way * side * b * 0.4, at + across * b,
+				at - across * b, at - across * b - way * side * b * 0.4]), colour, 1.5)
+
+
+## The scope's own words (#246), each through `labels`: on the plan its
+## bearings in tens round the compass and N E S W, the range ring's metres,
+## ARC or ROSE, and the Beam's width beside its axis away from its ring; on
+## the section the path's true pitch, "V.E. xn" while exaggerated, and
+## "SECTION n°" at its foot (amber while it is turned to a pending Course).
+func _scope_labels(labels: ScanLabels, index: int, area: Vector2, frame: Dictionary) -> void:
+	var legend := StationTheme.LEGEND_COLOUR
+	var vessel: Vector2 = frame.vessel
+	var foot := area.y - 6.0
+	var handles := beam_handles(index)
+	if not handles.is_empty():
+		var tip: Vector2 = handles.tip
+		var away: Vector2 = (tip - handles.ring).normalized()
+		var word := String(sim.beam_width()).to_upper()
+		var wide := labels.width(word)
+		var at := tip + away * 14.0
+		labels.place(word, [at - Vector2(wide * 0.5, -font_size * 0.35), at + away * 10.0 - Vector2(wide * 0.5, 0.0)],
+				StationTheme.NOW_COLOUR)
+	if index == 0:
+		var compass: float = span_m * COMPASS_SHARE * frame.scale
+		for degrees in range(0, 360, LONG_TICK_DEG):
+			var word: String = ["N", "E", "S", "W"][degrees / 90] if degrees % 90 == 0 else str(degrees / 10)
+			var at: Vector2 = vessel + plan_place(_onward(degrees)) * (compass - TICK_PX * 2.0 - font_size)
+			var wide := labels.width(word)
+			labels.place(word, [at + Vector2(-wide * 0.5, font_size * 0.35)], legend)
+		var ring: float = span_m * RANGE_RING_SHARE * frame.scale
+		var metres := span_words(span_m * RANGE_RING_SHARE)
+		var behind: Vector2 = vessel - plan_place(_onward(sim.heading_degrees())) * ring
+		labels.place(metres, [behind + Vector2(6.0, 0.0), behind - Vector2(labels.width(metres) + 6.0, 0.0)], legend)
+		_ground_above_labels(labels, frame.place, area)
+		var mode := "ARC" if arc else "ROSE"
+		var right := area.x - labels.width(mode) - 8.0
+		labels.place(mode, [Vector2(right, foot), Vector2(8.0, foot), Vector2(right, font_size + 4.0)], legend, 0, true)
+		return
+	var stretch := exaggeration()
+	var along: Vector2 = frame.place.call(section_direction() * span_m * 0.25)
+	_place_near(labels, "%s true" % signed_degrees(sim.steered_pitch()), along, StationTheme.NOW_COLOUR, area)
+	var slice := "SECTION %03d°" % (roundi(section_heading()) % 360)
+	labels.place(slice, [Vector2(8.0, foot)], StationTheme.CAUTION_COLOUR if sim.has_pending_course() else legend,
+			0, true)
+	if stretch > 1.0:
+		var words := "V.E. x%d" % roundi(stretch)
+		labels.place(words, [Vector2(area.x - labels.width(words) - 6.0, foot - font_size - 4.0),
+				Vector2(area.x - labels.width(words) - 6.0, font_size + 4.0)], StationTheme.CAUTION_COLOUR, 0, true)

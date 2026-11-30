@@ -22,6 +22,9 @@ func _written(habitat: Node, station_name: String) -> String:
 	var words := station.screen().texts()
 	if station.right_panel() and station.right_panel().instrument().has_method(&"texts"):
 		words.append_array(station.right_panel().instrument().call(&"texts"))
+	# Navigation's one screen (#246) writes on its one panel.
+	for screen in station.screen().root().find_children("*", "NavigationScreen", true, false):
+		words.append_array((screen as NavigationScreen).texts())
 	return "\n".join(words)
 
 
@@ -39,7 +42,8 @@ func test_a_plotted_glide_shows_on_navigation_and_the_drive() -> void:
 	var sim: DiveSimulation = habitat.simulation()
 	assert_float(sim.glide_plotted()).is_equal(300.0)
 
-	assert_str(_written(habitat, "Navigation")).contains("Glide 300 m plotted")
+	# Navigation's GLIDE PLOT shows its length (#246).
+	assert_str(_written(habitat, "Navigation")).contains("300 m")
 	assert_str(_written(habitat, "Drive").to_lower()).contains("glide 300 m plotted")
 
 
@@ -61,7 +65,8 @@ func test_a_running_glide_shows_its_range_left_and_state() -> void:
 	assert_bool(sim.gliding()).is_true()
 	var left := "%d m left" % roundi(sim.glide_range_left())
 
-	assert_str(_written(habitat, "Navigation")).contains("GLIDING  " + left)
+	# Navigation's GLIDE ENDS reads the range left (#246).
+	assert_str(_written(habitat, "Navigation")).contains(NavigationScreen.metres_words(sim.glide_range_left()))
 	assert_str(_written(habitat, "Drive")).contains("GLIDE  " + left)
 	assert_str("\n".join(_power_tab(habitat))).contains("GLIDE: no Wobble")
 	assert_str(_written(habitat, "Reactor").to_lower()).not_contains("nan")
@@ -131,7 +136,8 @@ func test_navigation_says_what_the_heat_allows_and_what_the_scan_shows() -> void
 	var habitat := await _staged("Navigation", 3.0, ["1 plot_glide 300"])
 	var written := _written(habitat, "Navigation")
 
-	assert_str(written).contains("Glide 300 m plotted")
-	assert_str(written).contains("heat ")
-	assert_str(written).contains("scan ")
+	var sim: DiveSimulation = habitat.simulation()
+	assert_str(written).contains("300 m")
+	assert_str(written).contains("REACH")
+	assert_str(written).contains(NavigationScreen.metres_words(sim.glide_reach()))
 	assert_str(written.to_lower()).not_contains("no rock")

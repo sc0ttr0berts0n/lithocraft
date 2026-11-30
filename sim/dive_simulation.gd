@@ -808,6 +808,18 @@ func set_beam_aim(across: float, up: float) -> void:
 	_beam.set_aim(Vector2(across, up))
 
 
+## Navigation: aims the Beam along `direction` (world frame, any length),
+## as near as set_beam_aim() allows: the cone dragged on the scope (#246).
+## A way behind the vessel goes no further than square across.
+func aim_beam_toward(direction: Vector3) -> void:
+	var way := direction.normalized()
+	if way.is_zero_approx():
+		return
+	var up := asin(clampf(way.dot(vessel_top()), -1.0, 1.0))
+	var across := atan2(way.dot(vessel_right()), way.dot(_direction))
+	set_beam_aim(rad_to_deg(across), rad_to_deg(up))
+
+
 ## Navigation: start a Sweep, the prospecting scan, at the range set
 ## (set_sweep_range()). One narrow beam winds in a spiral about the way the
 ## Head points now, from the edge of the Beam's cone out to square across,
@@ -2665,6 +2677,12 @@ func beam_pulsing() -> bool:
 	return _beam.pulsing()
 
 
+## Ground the Beam covers between the pulses it sends by itself, metres
+## (#246: Navigation names its switch by it).
+func beam_pulse_every() -> float:
+	return Beam.pulse_every()
+
+
 ## Metres of ground still to cover before the Beam pulses by itself; INF
 ## while its switch is off (Beam.to_next_pulse()).
 func beam_next_pulse_in() -> float:
@@ -3664,6 +3682,43 @@ func boundary_countdown() -> float:
 ## past where the scan put it. INF while boundary_countdown() is.
 func boundary_countdown_doubt() -> float:
 	return _look.countdown_doubt(_speed)
+
+
+## Metres to the next Boundary along the Head's direction, as listening or
+## an echo has found it (#246, Navigation's NEXT BOUNDARY): INF while neither
+## has. Like the countdown it knows only what was heard, never the layout.
+func boundary_ahead_m() -> float:
+	return _look.sighting_metres()
+
+
+## How far either way of boundary_ahead_m() the Boundary may truly lie,
+## metres: wide on listening alone, tight once echoes firm it. INF while
+## nothing has found it.
+func boundary_ahead_doubt_m() -> float:
+	return _look.sighting_doubt()
+
+
+## Where the vessel is expected to cross the next Boundary (#246), in the
+## world frame (as head_position()): where the projected path meets the
+## Inferred Boundary ahead (spot_shot_crossing()), or, on listening alone,
+## boundary_ahead_m() along the Head's direction. NAN in every part while
+## nothing has found the Boundary, and during a Glide.
+func expected_crossing() -> Vector3:
+	if gliding() or is_inf(boundary_ahead_m()):
+		return Vector3(NAN, NAN, NAN)
+	var crossing := spot_shot_crossing()
+	return crossing if crossing.is_finite() else _position + _direction * boundary_ahead_m()
+
+
+## How far either way along the path the expected crossing may truly lie,
+## metres; INF while there is none.
+func expected_crossing_doubt_m() -> float:
+	if not expected_crossing().is_finite():
+		return INF
+	var doubt := boundary_ahead_doubt_m()
+	if spot_shot_crossing().is_finite():
+		doubt = minf(doubt, spot_shot_crossing_doubt())
+	return doubt
 
 
 ## The seconds beyond which the countdown says no more than "beyond this".
