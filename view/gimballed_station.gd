@@ -165,7 +165,9 @@ func _ready() -> void:
 	_screen = StationScreen.new()
 	_screen.set_station_name(station_name)
 	if paired:
-		_screen.size = PAIR_LEFT_PX
+		# Laid out in the pair's pixels, drawn sharp (#218).
+		StationPanel.sharpen(_screen, PAIR_LEFT_PX)
+		_screen.set_pair()
 	add_child(_screen)
 	if paired:
 		_build_pair()

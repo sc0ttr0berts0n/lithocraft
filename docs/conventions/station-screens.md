@@ -54,3 +54,6 @@ The fold steps in `follow_up(up, dt)`; its class calls `set_open()` from `show(a
 A pair has no key list (`show_keys()` does nothing): every key is printed on its control (`PanelButton.for_key()`), and a test holds that.
 A click (`&"click"`, once captured) runs `CentreDot.press()` (`Habitat.press_under_dot()`) before locking on, pressing the `PanelButton` under the centre dot at the crew's Station; a button's command is `{action, index}` (runs `Habitat.run_key()`, the same as its key) or `{select_channel}`.
 A `PanelButton` names itself as a reading (`<action>`, `<action>_<index>`, `pick_<channel>`); clickables come later in tree order than the readings they lie over; a control that would do nothing is dimmed; one click is one step, with no repeat while held (#194 adds it).
+
+**Every panel ticket hands back a flat side-by-side (#218).** A ticket that builds or changes a Station's panels renders them flat under their prototype's picture and hands back that image, saying where they still differ.
+The tool: `tools/screenshot/flat.sh --look <Station> --time <s> [--do ...]`, the prototype's picture from `tools/screenshot/prototypes/<station>.png` or `--prototype <png>`.

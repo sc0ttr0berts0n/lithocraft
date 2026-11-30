@@ -1,49 +1,56 @@
-## The Reactor Station's right panel (#184, the prototype's variant A): the
-## selected lane's Residual close up, on the pair's StationPanel beside the
-## left panel (PlasmaDisplay), whose fetch of the waves it draws from and
-## whose pace it keeps (PlasmaDisplay.refresh()).
+## The Reactor Station's right panel (#184, the prototype's variant A; its
+## look #218): the selected lane's Residual close up, on the pair's
+## StationPanel beside the left panel (PlasmaDisplay), whose fetch of the
+## waves it draws from and whose pace it keeps (PlasmaDisplay.refresh()).
 ##
 ##   STANDBY selected  its predicted Residual as a fan: the Residual its
 ##                     Counter-wave would leave of each Wobble the scan's
-##                     guess allows, against the Band, amber for each line
-##                     that leaves it; under it the odds that the Residual
-##                     stays inside (DiveSimulation.standby_odds()) as a
-##                     figure, the verdict, and how sure the scan is. It says
-##                     BAND only once the guess is sure.
-##   ACTIVE selected   its Residual drawn bold against the Band, white inside
-##                     it and amber outside, its size as the figure, and the
+##                     guess allows, many fine lines against the Band, amber
+##                     for each that leaves it; under it the odds that the
+##                     Residual stays inside (DiveSimulation.standby_odds())
+##                     as a big figure, the verdict, and how sure the scan is.
+##                     It names the Band only once the guess is sure; before,
+##                     the Band's edges say what they mean (the Head bears
+##                     inside, wears outside), as the prototype's do.
+##   ACTIVE selected   its Residual drawn against the Band, white inside it
+##                     and amber outside, its size as the figure, and the
 ##                     verdict.
 ##
 ## Then the Band as a bar beside what it has narrowed from, and the Head's
-## wear; room for transducer heat and the emergency store (#194); and the
-## controls that are not tuning: RELIGHT, lit only while there is a lost
-## plasma to relight, the Reactor's autopilot, and the spot shot (#192),
-## dimmed while the transducer refuses pulses.
+## wear; then the Reactor's power lines (show_power()), here until its POWER
+## tab (#194) takes them; and the controls that are not tuning: RELIGHT, lit
+## amber only while there is a lost plasma to relight, the Reactor's
+## autopilot, green while engaged, and the spot shot (#192), dimmed while the
+## transducer refuses pulses.
 ##
 ## It reads only the simulation and keeps no state. Its writing is Labels
-## under the Theme; its colours are StationTheme's.
+## under the pair's Theme; its colours are StationTheme's.
 class_name ReactorDetail
 extends Control
 
 ## The value drawn at the plot's top edge: as PlasmaDisplay's Residual plot,
 ## so the Band reads the same size on both panels' scale.
 const RESIDUAL_SCALE := PlasmaDisplay.RESIDUAL_SCALE
+## The most power lines it shows (show_power()).
+const POWER_LINES_MOST := 5
 
-## The layout, in the panel's pixels: margins, the title's row, the plot's
-## height, the figure's row, the bars' row, and the controls' row.
-const _EDGE_PX := 12.0
-const _TITLE_PX := 34.0
-const _PLOT_PX := 200.0
-const _FIGURE_PX := 64.0
-const _BARS_PX := 46.0
-const _CONTROLS_PX := 38.0
+## The layout, in the panel's pixels (the prototype's CSS pixels): the
+## title's row, the gaps, the plot's least height, the readout's rows (the
+## figure, the verdict, the caption), a bar's row, and a power line's.
+const _TITLE_PX := 15.0
 const _GAP_PX := 8.0
-## How strongly each line of STANDBY's fan is drawn.
-const _FAINT := 0.4
-const _FIGURE_FONT := 46
-const _ROW_FONT := 17
-const _LEGEND_FONT := 15
-const _CONTROL_FONT := 16
+const _PLOT_LEAST_PX := 120.0
+const _FIGURE_ROW_PX := 50.0
+const _VERDICT_ROW_PX := 20.0
+const _CAPTION_ROW_PX := 16.0
+const _BAR_ROW_PX := 26.0
+const _LINE_PX := 15.0
+## The plot's grid: divisions across and down (the prototype's).
+const _GRID := Vector2i(8, 6)
+## The traces' widths, in the panel's pixels: ACTIVE's Residual, one of the
+## fan's many lines.
+const _RESIDUAL_PX := 2.6
+const _SPREAD_PX := 1.2
 
 var sim: DiveSimulation
 ## The left panel, whose fetch of the waves this one draws.
@@ -51,18 +58,19 @@ var display: PlasmaDisplay
 
 var _title := Label.new()
 var _channel := Label.new()
-var _band_name := Label.new()
 var _figure := Label.new()
 var _figure_legend := Label.new()
 var _verdict := Label.new()
 var _caption := Label.new()
 var _band := Label.new()
 var _wear := Label.new()
-var _relight := PanelButton.for_key("RELIGHT", &"relight", 0, _CONTROL_FONT)
-var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_reactor", 0, _CONTROL_FONT)
+var _power_title := Label.new()
+var _power: Array[Label] = []
+var _relight := PanelButton.for_key("RELIGHT", &"relight", 0)
+var _autopilot := PanelButton.for_key("AUTOPILOT", &"autopilot_reactor", 0)
 ## The spot shot (#192): a pulse aimed by itself where the path crosses the
 ## next Boundary, dimmed while the transducer refuses pulses.
-var _spot_shot := PanelButton.for_key("SPOT SHOT", &"spot_shot", 0, _CONTROL_FONT)
+var _spot_shot := PanelButton.for_key("SPOT SHOT", &"spot_shot", 0)
 
 
 ## The figure for a channel: STANDBY's odds of staying inside the Band (0 to
@@ -79,9 +87,11 @@ func channel() -> StringName:
 	return sim.selected_channel()
 
 
-## Where the Residual is drawn against the Band.
+## Where the Residual is drawn against the Band: under the title, as tall as
+## the rest of the panel leaves it.
 func plot_rect() -> Rect2:
-	return Rect2(_EDGE_PX, _TITLE_PX, size.x - 2.0 * _EDGE_PX, _PLOT_PX)
+	var top := _TITLE_PX + _GAP_PX
+	return Rect2(0.0, top, size.x, maxf(_PLOT_LEAST_PX, _readout_top() - _GAP_PX - top))
 
 
 ## The drawn Band's top and bottom edges in the plot, as Vector2(top,
@@ -121,6 +131,30 @@ func wear_text() -> String:
 	return "HEAD WEAR %d%%" % roundi(sim.head_wear() * 100.0)
 
 
+## The Reactor's power lines, under the bars until its POWER tab (#194)
+## takes them: each a String (white) or [text, meaning], as
+## StationScreen.show_lines() takes them; at most POWER_LINES_MOST.
+func show_power(lines: Array) -> void:
+	for i in _power.size():
+		var label := _power[i]
+		label.visible = i < lines.size()
+		if not label.visible:
+			continue
+		var line: Variant = lines[i]
+		label.text = line if line is String else str(line[0])
+		_mean(label, StationTheme.NOW if line is String else line[1])
+	_power_title.visible = not lines.is_empty()
+
+
+## The power lines as shown.
+func power_texts() -> PackedStringArray:
+	var words := PackedStringArray()
+	for label in _power:
+		if label.visible:
+			words.append(label.text)
+	return words
+
+
 ## Every word on the panel that is showing, its controls' among them.
 func texts() -> PackedStringArray:
 	var words := PackedStringArray()
@@ -132,8 +166,9 @@ func texts() -> PackedStringArray:
 
 ## Every Label of the panel, showing or not, its controls' among them.
 func labels() -> Array[Label]:
-	var all: Array[Label] = [_title, _channel, _band_name, _figure, _figure_legend, _verdict, _caption,
-			_band, _wear]
+	var all: Array[Label] = [_title, _channel, _figure, _figure_legend, _verdict, _caption,
+			_band, _wear, _power_title]
+	all.append_array(_power)
 	for button in buttons():
 		all.append_array(button.labels())
 	return all
@@ -166,23 +201,30 @@ func refresh() -> void:
 
 func _init() -> void:
 	clip_contents = true
-	_own(_title, StationTheme.FONT_SIZE_SMALL)
-	_own(_channel, StationTheme.FONT_SIZE_SMALL)
-	_own(_band_name, _LEGEND_FONT)
-	_band_name.text = "BAND"
-	_own(_figure, _FIGURE_FONT)
-	_own(_figure_legend, _LEGEND_FONT)
-	_own(_verdict, _ROW_FONT)
-	_own(_caption, _LEGEND_FONT)
-	_own(_band, _LEGEND_FONT)
-	_own(_wear, _LEGEND_FONT)
+	_own(_title, StationTheme.PANEL_FONT_SMALL, true, StationTheme.TRACKING_WIDE)
+	_own(_channel, StationTheme.PANEL_FONT_SMALL, false, StationTheme.TRACKING_WIDE)
+	_own(_figure, StationTheme.PANEL_FONT_FIGURE)
+	_own(_figure_legend, StationTheme.PANEL_FONT_UNIT)
+	_own(_verdict, StationTheme.PANEL_FONT_UNIT, false, StationTheme.TRACKING_WIDE)
+	_own(_caption, StationTheme.PANEL_FONT_SMALL)
+	_own(_band, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
+	_own(_wear, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
+	_own(_power_title, StationTheme.PANEL_FONT_SMALL, true, StationTheme.TRACKING_WIDE)
+	_power_title.text = "POWER"
+	_power_title.visible = false
+	for i in POWER_LINES_MOST:
+		var line := Label.new()
+		_own(line, StationTheme.PANEL_FONT_SMALL)
+		line.clip_text = true
+		line.visible = false
+		_power.append(line)
 	for button in buttons():
 		add_child(button)
 
 
-func _own(label: Label, font_size: int) -> void:
-	label.add_theme_font_size_override(&"font_size", font_size)
+func _own(label: Label, font_size: int, strong := false, tracking := 0) -> void:
 	add_child(label)
+	StationTheme.dress(label, StationTheme.NOW, font_size, strong, tracking)
 
 
 func _mean(label: Label, meaning: StringName) -> void:
@@ -196,15 +238,11 @@ func _write() -> void:
 	var sure := standby and sim.wobble_ahead_sure()
 	var residual := sim.residual(channel())
 	_title.text = "PREDICTED RESIDUAL" if standby else "RESIDUAL"
-	_mean(_title, StationTheme.NOW)
-	_channel.text = "STANDBY" if standby else "ACTIVE"
-	_mean(_channel, StationTheme.SELECTED)
-	# STANDBY names the Band only once its guess is sure.
-	_band_name.visible = not lost and (sure or not standby)
-	_mean(_band_name, StationTheme.ENGAGED)
+	_channel.text = "SELECTED: %s" % ("STANDBY" if standby else "ACTIVE")
+	_mean(_channel, StationTheme.LEGEND)
 	var odds := sim.standby_odds() if standby else NAN
 	_figure.text = figure_text(odds if standby else residual, standby)
-	_figure_legend.text = "PREDICTED IN" if standby else "AT ITS FULLEST"
+	_figure_legend.text = "predicted in" if standby else "at its fullest"
 	var doubtful := odds < 0.5 if standby else not is_nan(residual) and residual > band
 	_mean(_figure, StationTheme.CAUTION if doubtful else StationTheme.NOW)
 	_mean(_figure_legend, StationTheme.LEGEND)
@@ -213,46 +251,88 @@ func _write() -> void:
 		said = ["PLASMA LOST", StationTheme.WARNING]
 	_verdict.text = said[0]
 	_mean(_verdict, said[1])
-	_caption.text = PlasmaDisplay.sure_text(sim.wobble_ahead_frequency(), sure) if standby else "ON THE HEAD NOW"
+	_caption.text = _caption_text(standby, sure)
 	_mean(_caption, StationTheme.LEGEND)
 	_band.text = PlasmaDisplay.band_text(band, sim.band_widest())
 	_mean(_band, StationTheme.ENGAGED)
 	_wear.text = wear_text()
-	_mean(_wear, StationTheme.CAUTION if DiveSimulation.CAUSE_WORN in sim.steadiness_causes() else StationTheme.NOW)
-	_relight.set_state(sim.plasma_lost(), false)
-	_autopilot.set_state(true, sim.autopilot(DiveSimulation.STATION_REACTOR))
+	_mean(_wear, StationTheme.CAUTION if DiveSimulation.CAUSE_WORN in sim.steadiness_causes() else StationTheme.LEGEND)
+	_mean(_power_title, StationTheme.LEGEND)
+	_relight.set_state(lost, lost, StationTheme.CAUTION)
+	_autopilot.set_state(true, sim.autopilot(DiveSimulation.STATION_REACTOR), StationTheme.ENGAGED)
 	_spot_shot.set_state(not sim.transducer_locked(), false)
 
 
+## Under the verdict, dim: how sure STANDBY's scan is and what its figure
+## counts, or that ACTIVE's Residual is the one on the Head now.
+func _caption_text(standby: bool, sure: bool) -> String:
+	if not standby:
+		return "ON THE HEAD NOW"
+	var scan := PlasmaDisplay.sure_text(sim.wobble_ahead_frequency(), sure)
+	if is_nan(sim.wobble_ahead_frequency()):
+		return scan
+	return scan + " · of the rocks the guess allows, the share the Head bears"
+
+
 func _place() -> void:
-	_title.position = Vector2(_EDGE_PX, 4.0)
-	_right(_channel, size.x - _EDGE_PX, 4.0)
-	var plot := plot_rect()
-	_right(_band_name, plot.end.x - 4.0, plot.position.y + 2.0)
-	var figure_top := plot.end.y + _GAP_PX
-	_figure.position = Vector2(_EDGE_PX, figure_top - 4.0)
-	var beside := _EDGE_PX + _figure.get_minimum_size().x + 14.0
-	_figure_legend.position = Vector2(beside, figure_top)
-	_verdict.position = Vector2(beside, figure_top + 18.0)
-	_caption.position = Vector2(beside, figure_top + 40.0)
+	_title.position = Vector2.ZERO
+	_right(_channel, size.x, 0.0)
+	var top := _readout_top()
+	var figure_high := _figure.get_minimum_size().y
+	# The figure's capitals fill its row; its legend sits on its baseline.
+	_figure.position = Vector2(0.0, top + (_FIGURE_ROW_PX - figure_high) / 2.0)
+	var baseline := _figure.position.y + _baseline(_figure)
+	_figure_legend.position = Vector2(_figure.get_minimum_size().x + 6.0, baseline - _baseline(_figure_legend))
+	_verdict.position = Vector2(0.0, top + _FIGURE_ROW_PX)
+	_caption.position = Vector2(0.0, top + _FIGURE_ROW_PX + _VERDICT_ROW_PX)
+	_caption.size.x = size.x
+	_caption.clip_text = true
 	var bars := _bars()
-	_band.position = bars[0].position - Vector2(0.0, _band.get_minimum_size().y + 2.0)
-	_wear.position = bars[1].position - Vector2(0.0, _wear.get_minimum_size().y + 2.0)
-	var row := Rect2(_EDGE_PX, size.y - _CONTROLS_PX, size.x - 2.0 * _EDGE_PX, _CONTROLS_PX - 4.0)
-	var x := row.position.x
+	_band.position = Vector2(bars[0].position.x, bars[0].position.y - _band.get_minimum_size().y - 1.0)
+	_wear.position = Vector2(bars[1].position.x, bars[1].position.y - _wear.get_minimum_size().y - 1.0)
+	var y := bars[0].end.y + _GAP_PX + 2.0
+	_power_title.position = Vector2(0.0, y)
+	y += _TITLE_PX + 2.0
+	for line in _power:
+		line.position = Vector2(0.0, y)
+		line.size = Vector2(size.x, _LINE_PX)
+		y += _LINE_PX
+	var x := 0.0
 	for button in buttons():
-		button.position = Vector2(x, row.position.y)
-		button.size = Vector2(button.get_combined_minimum_size().x, row.size.y)
-		x += button.size.x + _GAP_PX
+		button.position = Vector2(x, size.y - PanelButton.HEIGHT_PX)
+		button.size = Vector2(button.get_combined_minimum_size().x, PanelButton.HEIGHT_PX)
+		x += button.size.x + 6.0
 
 
-## The Band's bar and the wear's, side by side under the figure.
+## Where the readout under the plot starts: what the bars, the power lines
+## and the controls leave above them.
+func _readout_top() -> float:
+	return _bars()[0].position.y - _BAR_ROW_PX + 8.0 - _GAP_PX - _CAPTION_ROW_PX - _VERDICT_ROW_PX - _FIGURE_ROW_PX
+
+
+## The Band's bar and the wear's, side by side over the power lines.
 func _bars() -> Array[Rect2]:
-	var top := _TITLE_PX + _PLOT_PX + _GAP_PX + _FIGURE_PX + _BARS_PX - 14.0
-	var half := (size.x - 2.0 * _EDGE_PX - 2.0 * _GAP_PX) / 2.0
-	var bars: Array[Rect2] = [Rect2(_EDGE_PX, top, half, 10.0),
-			Rect2(_EDGE_PX + half + 2.0 * _GAP_PX, top, half, 10.0)]
+	var power := _TITLE_PX + 2.0 + _LINE_PX * _power_lines() + _GAP_PX + 2.0 if _power_lines() > 0 else 0.0
+	var top := size.y - PanelButton.HEIGHT_PX - _GAP_PX - power - 8.0
+	var half := (size.x - 2.0 * _GAP_PX) / 2.0
+	var bars: Array[Rect2] = [Rect2(0.0, top, half, 6.0), Rect2(half + 2.0 * _GAP_PX, top, half, 6.0)]
 	return bars
+
+
+## How many power lines are shown.
+func _power_lines() -> int:
+	var shown := 0
+	for line in _power:
+		if line.visible:
+			shown += 1
+	return shown
+
+
+## A Label's baseline under its top, in pixels.
+func _baseline(label: Label) -> float:
+	var font := label.get_theme_font(&"font")
+	var font_size := label.get_theme_font_size(&"font_size")
+	return font.get_ascent(font_size) + (label.get_minimum_size().y - font.get_height(font_size)) / 2.0
 
 
 func _right(label: Label, x: float, y: float) -> void:
@@ -260,36 +340,44 @@ func _right(label: Label, x: float, y: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), StationTheme.SCREEN_COLOUR)
 	if sim == null or display == null:
 		return
 	var bars := _bars()
-	_draw_bar(bars[0], band_share(), StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.8))
+	_draw_bar(bars[0], band_share(), StationTheme.ENGAGED_COLOUR)
 	_draw_bar(bars[1], sim.head_wear(), StationTheme.colour(StationTheme.CAUTION
 			if DiveSimulation.CAUSE_WORN in sim.steadiness_causes() else StationTheme.NOW))
 	var plot := plot_rect()
-	PlasmaDisplay.draw_plot(self, plot)
+	PlasmaDisplay.draw_plot(self, plot, _GRID)
 	if sim.plasma_lost():
 		return
-	PlasmaDisplay.draw_band(self, plot, sim.band(), sim.band_widest(), RESIDUAL_SCALE)
-	if channel() == DiveSimulation.CHANNEL_STANDBY:
-		var waves := display.traced(DiveSimulation.CHANNEL_STANDBY)
-		var fan := residual_fan()
-		for i in fan.size():
-			var colour := StationTheme.NOW_COLOUR if waves.inside[i] else StationTheme.CAUTION_COLOUR
-			_draw_wave(fan[i], StationTheme.faded(colour, _FAINT), 2.0)
+	var standby := channel() == DiveSimulation.CHANNEL_STANDBY
+	var sure := sim.wobble_ahead_sure()
+	PlasmaDisplay.draw_band(self, plot, sim.band(), sim.band_widest(), RESIDUAL_SCALE,
+			"BAND" if sure or not standby else "")
+	if not standby:
+		var residual := sim.residual(DiveSimulation.CHANNEL_ACTIVE)
+		PlasmaDisplay.draw_trace(self, residual_points(), StationTheme.CAUTION_COLOUR
+				if not is_nan(residual) and residual > sim.band() else StationTheme.NOW_COLOUR, _RESIDUAL_PX)
 		return
-	var residual := sim.residual(DiveSimulation.CHANNEL_ACTIVE)
-	_draw_wave(residual_points(), StationTheme.CAUTION_COLOUR if not is_nan(residual) and residual > sim.band()
-			else StationTheme.NOW_COLOUR, 3.5)
+	var waves := display.traced(DiveSimulation.CHANNEL_STANDBY)
+	var fan := residual_fan()
+	var faint := PlasmaDisplay.spread_alpha(fan.size()) * 1.4
+	for i in fan.size():
+		var colour := StationTheme.NOW_COLOUR if waves.inside[i] else StationTheme.CAUTION_COLOUR
+		PlasmaDisplay.draw_trace(self, fan[i], StationTheme.faded(colour, faint), _SPREAD_PX)
+	if not sure and not fan.is_empty():
+		# Until the guess is sure the Band goes unnamed: its edges say what
+		# they mean.
+		var top := band_edges().x
+		var green := StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.8)
+		PlasmaDisplay.draw_caption(self, Vector2(plot.end.x - 6.0, top - 4.0), "the Head bears inside", green, true)
+		PlasmaDisplay.draw_caption(self, Vector2(plot.end.x - 6.0, plot.position.y + 12.0), "wears outside", green, true)
 
 
-func _draw_wave(points: PackedVector2Array, colour: Color, width: float) -> void:
-	if points.size() > 1:
-		draw_polyline(points, colour, width, true)
-
-
-## A bar filled to `share`, in `colour`.
+## A bar filled to `share`, in `colour`, as the prototypes draw one: a slim
+## box on the glass.
 func _draw_bar(bar: Rect2, share: float, colour: Color) -> void:
-	draw_rect(bar, StationTheme.RULE_COLOUR, false, 1.0)
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)), colour)
+	draw_style_box(StationTheme.panel_box(StationTheme.GLASS_COLOUR, StationTheme.GRID_STRONG_COLOUR, 1, 3),
+			bar.grow(1.0))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)),
+			StationTheme.faded(colour, 0.75))
