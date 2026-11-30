@@ -103,30 +103,31 @@ kbd{font:10px var(--mono);color:var(--dim);border:1px solid var(--faint);border-
    <button data-w="WIDE">WIDE</button>
    <button data-w="MIDDLE">MIDDLE</button>
    <button data-w="NARROW">NARROW</button>
+   <button id="bAhead">AHEAD<kbd>R</kbd></button>
    <button id="bPulse" style="margin-top:6px">PULSE<kbd>P</kbd></button>
    <button id="bAuto">EVERY 15 m</button>
    <div class="lbl">TRANSDUCER</div>
    <div class="heat" id="heat"><i></i></div>
    <div class="lbl" style="margin-top:22px">PROSPECT</div>
-   <button id="bSweep">SWEEP<kbd>S</kbd></button>
+   <button id="bSweep">SWEEP<kbd>V</kbd></button>
    <div class="lbl" style="margin-top:22px">SHIP</div>
    <button id="bQuiet">QUIET SHIP<kbd>Q</kbd></button>
+   <div class="lbl" style="margin-top:22px">GLIDE PLOT</div>
+   <div class="row" style="gap:4px"><button id="bGlMinus" style="width:auto;padding:5px 8px">−</button><span class="fig" id="glLen" style="flex:1;text-align:center"></span><button id="bGlPlus" style="width:auto;padding:5px 8px">+</button></div>
+   <div class="row" style="justify-content:space-between;font-size:11px;color:var(--dim);letter-spacing:.1em"><span>REACH</span><span id="glReach"></span></div>
   </div>
 
   <!-- the scope: plan and section -->
   <div class="abs pane" style="left:152px;top:66px;width:760px;height:760px"><canvas id="cvPlan"></canvas></div>
-  <div class="abs pane" style="left:924px;top:66px;width:660px;height:430px"><canvas id="cvSec"></canvas></div>
+  <div class="abs pane" style="left:924px;top:66px;width:660px;height:640px"><canvas id="cvSec"></canvas></div>
 
   <!-- right foot: the Course -->
-  <div class="abs" style="left:924px;top:508px;width:660px;height:318px;display:grid;grid-template-columns:170px 170px 1fr;gap:14px">
+  <div class="abs" style="left:924px;top:716px;width:660px;height:112px;display:grid;grid-template-columns:96px 96px 1fr;gap:14px;align-items:start">
    <div class="dial"><canvas id="cvHdg"></canvas><div class="lbl">HEADING<kbd>J</kbd><kbd>L</kbd></div></div>
    <div class="dial"><canvas id="cvPit"></canvas><div class="lbl">PITCH<kbd>Z</kbd><kbd>X</kbd></div></div>
-   <div class="blk">
-    <button id="bC2T" class="sel" style="padding:10px">COURSE TO TARGET<kbd>T</kbd></button>
-    <button id="bExec" style="padding:10px">EXEC<kbd>⌫</kbd></button>
-    <div class="lbl" style="margin-top:14px">GLIDE PLOT</div>
-    <div class="row"><button id="bGlMinus">−</button><span class="fig" id="glLen" style="flex:1;text-align:center"></span><button id="bGlPlus">+</button></div>
-    <div class="row" style="justify-content:space-between;font-size:11px;color:var(--dim);letter-spacing:.1em"><span>REACH</span><span id="glReach"></span></div>
+   <div class="blk" style="justify-content:center;height:96px">
+    <button id="bC2T" class="sel" style="padding:9px">COURSE TO TARGET<kbd>T</kbd></button>
+    <button id="bExec" style="padding:9px">EXEC<kbd>⌫</kbd></button>
    </div>
   </div>
 
@@ -136,7 +137,7 @@ kbd{font:10px var(--mono);color:var(--dim);border:1px solid var(--faint);border-
    <span class="fig" id="zoomLbl" style="min-width:86px;text-align:center"></span>
    <button id="bZoomIn">+</button>
    <span style="font-size:10px;color:var(--dim)"><kbd>C</kbd><kbd>⇧C</kbd></span>
-   <button id="bArc" style="margin-left:14px">ARC<kbd>R</kbd></button>
+   <button id="bArc" style="margin-left:14px">ARC<kbd>U</kbd></button>
    <button id="b3d">3D VIEW<kbd>G</kbd></button>
    <span style="margin-left:auto" class="row">
     <span class="lbl" style="font-size:10px;letter-spacing:.18em;color:var(--dim)">TARGET</span>
@@ -313,7 +314,7 @@ function step(dt){
 // ---------------- canvases ----------------
 const DPR = 2;
 function mk(id, w, h){ const c = document.getElementById(id); c.width = w * DPR; c.height = h * DPR; c.style.width = w + "px"; c.style.height = h + "px"; const x = c.getContext("2d"); x.scale(DPR, DPR); return { c, x, w, h }; }
-const PL = mk("cvPlan", 758, 758), SE = mk("cvSec", 658, 428), HD = mk("cvHdg", 170, 170), PT = mk("cvPit", 170, 170);
+const PL = mk("cvPlan", 758, 758), SE = mk("cvSec", 658, 638), HD = mk("cvHdg", 96, 84), PT = mk("cvPit", 96, 84);
 function line(x, pts, col, lw = 1, dash){ if (pts.length < 2) return; x.strokeStyle = col; x.lineWidth = lw; x.setLineDash(dash || []); x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (const p of pts) x.lineTo(p[0], p[1]); x.stroke(); x.setLineDash([]); }
 function text(x, s, px, py, col = C.dim, size = 11, align = "left", base = "alphabetic"){ x.font = `${size}px ui-monospace,Menlo,Consolas,monospace`; x.fillStyle = col; x.textAlign = align; x.textBaseline = base; x.fillText(s, px, py); }
 function hull(ps){ ps = ps.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = []; for (const p of ps){ while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); } for (const p of ps.slice().reverse()){ while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); } return lo.slice(0, -1).concat(up.slice(0, -1)); }
@@ -329,10 +330,14 @@ function planT(){
 }
 // ---- the section: sliced along the live Course's heading, exaggerated vertically ----
 function secT(){
-  const { w, h } = SE, span = SPAN[S.zoom], k = w / span, ve = VE[S.zoom];
-  const hd = { x: Math.sin(S.course.h * DEG), y: Math.cos(S.course.h * DEG) };
-  const nd = noseDir(), na = nd.x * hd.x + nd.y * hd.y, nz = nd.z * ve, l = Math.hypot(na, nz) || 1;
-  const v = S.arc ? [w / 2 - na / l * .36 * w, h / 2 + nz / l * .36 * h] : [w / 2, h / 2];
+  const { w, h } = SE, span = SPAN[S.zoom], k = w / span, ve = VE[S.zoom], sc = shownCourse();
+  const hd = { x: Math.sin(sc.h * DEG), y: Math.cos(sc.h * DEG) };
+  // set back opposite the way ahead (the pending Course while one waits), to the pane's inset edge,
+  // so the path runs through the middle and most of the height lies along it
+  const nd = S.pending ? dir3(sc.h, sc.p) : noseDir(), na = nd.x * hd.x + nd.y * hd.y, nz = nd.z * ve, l = Math.hypot(na, nz) || 1;
+  const ux = na / l, uy = -nz / l, m = .08;
+  const t = Math.min(Math.abs(ux) > 1e-3 ? (w / 2 - m * w) / Math.abs(ux) : 1e9, Math.abs(uy) > 1e-3 ? (h / 2 - m * h) / Math.abs(uy) : 1e9);
+  const v = S.arc ? [w / 2 - ux * t, h / 2 - uy * t] : [w / 2, h / 2];
   const along = p => (p.x - S.head.x) * hd.x + (p.y - S.head.y) * hd.y;
   const off = p => (p.x - S.head.x) * hd.y - (p.y - S.head.y) * hd.x;
   return { k, ve, v, hd, along, off, P: p => [v[0] + along(p) * k, v[1] - (p.z - S.head.z) * k * ve] };
@@ -347,7 +352,6 @@ function drawPlan(){
   for (let gx = Math.floor((S.head.x - span) / g) * g; gx < S.head.x + span; gx += g){ const sx = T.P({ x: gx, y: 0 })[0]; x.moveTo(sx, 0); x.lineTo(sx, h); }
   for (let gy = Math.floor((S.head.y - span) / g) * g; gy < S.head.y + span; gy += g){ const sy = T.P({ x: 0, y: gy })[1]; x.moveTo(0, sy); x.lineTo(w, sy); }
   x.stroke();
-  if (S.view3d){ draw3d(); return; }
   // remembered track
   line(x, S.track.slice(-4000).map(T.P), rgba(C.dim, .5), 1);
   // echoes, coloured by the rock beyond
@@ -382,10 +386,17 @@ function drawPlan(){
   // the vessel
   const a = S.nose.h * DEG, sx = Math.sin(a), sy = -Math.cos(a);
   x.fillStyle = C.white; x.beginPath(); x.moveTo(vx + sx * 11, vy + sy * 11); x.lineTo(vx - sx * 6 - sy * 6, vy - sy * 6 + sx * 6); x.lineTo(vx - sx * 6 + sy * 6, vy - sy * 6 - sx * 6); x.fill();
-  // density key
-  DENS.forEach((c, i) => { x.fillStyle = c; x.fillRect(w - 14 - (DENS.length - i) * 14, 12, 12, 8); });
-  text(x, "DENSITY", w - 14 - DENS.length * 14, 34, C.dim, 10);
-  text(x, S.arc ? "ARC" : "ROSE", 12, 22, C.dim, 11);
+  // density key and the ARC / ROSE word, in the corners furthest from the lines
+  const segs = [[T.v, T.P(add(S.head, noseDir(), far))], [T.v, T.P(add(S.head, dir3(S.course.h, S.course.p), far))]];
+  if (S.pending) segs.push([T.v, T.P(add(S.head, dir3(S.pending.h, S.pending.p), far))]);
+  const segD = (p, [a, b]) => { const dx = b[0] - a[0], dy = b[1] - a[1], q = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(p[0] - a[0] - q * dx, p[1] - a[1] - q * dy); };
+  const corners = [[1, 0], [0, 0], [1, 1], [0, 1]].map(([cx, cy]) => { const box = [cx ? w - 136 : 4, cy ? h - 40 : 8, 124, 30];
+    const pts = [[box[0], box[1]], [box[0] + box[2], box[1]], [box[0], box[1] + box[3]], [box[0] + box[2], box[1] + box[3]], [box[0] + box[2] / 2, box[1] + box[3] / 2]];
+    return { box, d: Math.min(...segs.flatMap(sg => pts.map(p => segD(p, sg)))) }; }).sort((a, b) => b.d - a.d);
+  const kb = corners[0].box;
+  DENS.forEach((c, i) => { x.fillStyle = c; x.fillRect(kb[0] + 12 + i * 14, kb[1] + 2, 12, 8); });
+  text(x, "DENSITY", kb[0] + 12, kb[1] + 24, C.dim, 10);
+  const ab = corners[1].box; text(x, S.arc ? "ARC" : "ROSE", ab[0] + 12, ab[1] + 18, C.dim, 11);
 }
 
 function drawEchoes(x, P, alphaOf){
@@ -411,7 +422,11 @@ function drawTargets(x, P, alphaOf){
 function drawGlide(x, P){
   const L = S.glide.on ? S.glide.left : S.glide.len, c = S.course;
   line(x, [P(S.head), P(add(S.head, dir3(c.h, c.p), L))], rgba(C.glide, S.glide.on ? .95 : .45), S.glide.on ? 4 : 2.5);
-  const e = P(add(S.head, dir3(c.h, c.p), L)); x.fillStyle = C.glide; x.beginPath(); x.arc(e[0], e[1], 3.5, 0, TAU); x.fill();
+  const e = P(add(S.head, dir3(c.h, c.p), L)), e0 = P(add(S.head, dir3(c.h, c.p), L - 1));
+  const ux = e[0] - e0[0], uy = e[1] - e0[1], ul = Math.hypot(ux, uy); if (ul < 1e-6) return;
+  const dx = ux / ul, dy = uy / ul, nx = -dy, ny = dx;
+  line(x, [[e[0] - nx * 11, e[1] - ny * 11], [e[0] + nx * 11, e[1] + ny * 11]], C.glide, 3);
+  x.fillStyle = C.glide; x.beginPath(); x.moveTo(e[0] + nx * 11, e[1] + ny * 11); x.lineTo(e[0] + nx * 11 - dx * 12, e[1] + ny * 11 - dy * 12); x.lineTo(e[0] + nx * 4 - dx * 6, e[1] + ny * 4 - dy * 6); x.closePath(); x.fill();
 }
 function drawPulseTick(x, P){
   if (!S.beam.auto || S.glide.on) return;
@@ -444,7 +459,11 @@ function drawConePlan(x, T){
   line(x, [T.P(S.head), hd.tip], rgba(C.ink, .7), 1);
   x.fillStyle = C.ink; x.beginPath(); x.arc(hd.tip[0], hd.tip[1], 6, 0, TAU); x.fill();
   x.strokeStyle = C.ink; x.lineWidth = 1.5; x.beginPath(); x.arc(hd.edge[0], hd.edge[1], 5, 0, TAU); x.stroke();
-  text(x, S.beam.w, hd.tip[0] + 10, hd.tip[1] - 8, C.ink, 11);
+  // the width's word beside the axis, on the side away from the edge ring
+  { const o = T.P(S.head), ax = hd.tip[0] - o[0], ay = hd.tip[1] - o[1], al = Math.hypot(ax, ay) || 1;
+    let px = -ay / al, py = ax / al; if ((hd.edge[0] - hd.tip[0]) * px + (hd.edge[1] - hd.tip[1]) * py > 0){ px = -px; py = -py; }
+    const ex = hd.tip[0] + px * 16, ey = hd.tip[1] + py * 16;
+    text(x, S.beam.w, ex, ey + (py > .5 ? 8 : py < -.5 ? -2 : 4), C.ink, 11, Math.abs(px) < .5 ? "center" : px > 0 ? "left" : "right"); }
 }
 
 // ---- Listening: the Head's own noise heard back off the next Boundary ----
@@ -501,6 +520,7 @@ function drawListenSec(x, T){
 function drawSection(){
   const { x, w, h } = SE, T = secT(), span = SPAN[S.zoom], ve = T.ve;
   x.fillStyle = C.glass; x.fillRect(0, 0, w, h);
+  if (S.view3d){ draw3d(); return; }
   // grid: depth lines labelled, distance lines
   const g = niceStep(span), gz = niceStep(span / ve * h / w);
   x.strokeStyle = C.grid; x.lineWidth = 1; x.beginPath();
@@ -561,65 +581,128 @@ function drawSection(){
   const lp = T.P(add(S.head, dir3(S.course.h, S.course.p), span * .22));
   text(x, sdeg(S.course.p) + (ve > 1 ? " TRUE" : ""), lp[0] + 8, lp[1] - 8, C.cyan, 12);
   if (ve > 1) text(x, "V.E. ×" + ve, w - 8, h - 10, C.amber, 11, "right");
-  text(x, "SECTION " + String(Math.round(S.course.h)).padStart(3, "0") + "°", 10, h - 10, C.dim, 10);
+  text(x, "SECTION " + String(Math.round(shownCourse().h)).padStart(3, "0") + "°", 10, h - 10, S.pending ? C.amber : C.dim, 10);
 }
 
-// ---- the 3D view (G): looking, not plotting; drag to orbit, springs back ----
+// ---- the 3D view (G): looking, not plotting; in the section's place; drag to orbit, springs back; a slow idle sway ----
+const SWAY_T0 = performance.now();
+function view3d(){
+  const { w, h } = SE, span = SPAN[S.zoom], o = S.orbit || { yaw: 0, pitch: 0 };
+  const sway = Math.sin((performance.now() - SWAY_T0) / 1000 * TAU / 14) * 5;      // a few degrees back and forth, 14 s a swing
+  const psi = (S.nose.h - 65 + sway + o.yaw) * DEG, th = clamp(18 + o.pitch, -20, 80) * DEG;
+  const cen = add(S.head, noseDir(), span * .28), D = span * 1.7, F = D * w / (span * 1.15);
+  const cam = p => { const dx = p.x - cen.x, dy = p.y - cen.y, dz = p.z - cen.z;
+    const rx = dx * Math.cos(psi) - dy * Math.sin(psi), ry = dx * Math.sin(psi) + dy * Math.cos(psi);
+    return { x: rx, d: ry * Math.cos(th) - dz * Math.sin(th), u: dz * Math.cos(th) + ry * Math.sin(th) }; };
+  const P = p => { const c = cam(p); if (D + c.d < D * .15) return [-9999, -9999]; const k = F / (D + c.d); return [w / 2 + c.x * k, h * .5 - c.u * k]; };
+  const fade = p => clamp(.95 - cam(p).d / span * .75, .22, 1);      // nearer brighter, farther dimmer
+  return { P, fade, cam, span };
+}
 function draw3d(){
-  const { x, w, h } = PL, span = SPAN[S.zoom], k = w / span * .8, o = S.orbit || { yaw: 0, pitch: 0 };
-  const yaw = (S.nose.h + 60 + o.yaw) * DEG, pit = (28 + o.pitch) * DEG;
-  const cen = add(S.head, noseDir(), span * .3);
-  const P = p => { const dx = p.x - cen.x, dy = p.y - cen.y, dz = p.z - cen.z;
-    const rx = dx * Math.cos(yaw) - dy * Math.sin(yaw), ry = dx * Math.sin(yaw) + dy * Math.cos(yaw);
-    return [w / 2 + rx * k, h / 2 - (dz * Math.cos(pit) - ry * Math.sin(pit)) * k]; };
-  const cr = nextCrossing(), n = 14;
-  for (let i = 0; i < BND.length; i++){
-    if (Math.abs(-depthAt(i, cen.x, cen.y) - cen.z) > span) continue;
-    const col = rgba(DENS[LAYER_DENS[i + 1]], cr && cr.i === i ? .7 : .35);
-    for (let a = 0; a <= n; a++){
-      const r1 = [], r2 = [];
-      for (let b = 0; b <= n; b++){
-        const px = cen.x + (a / n - .5) * span, py = cen.y + (b / n - .5) * span; r1.push(P({ x: px, y: py, z: -depthAt(i, px, py) }));
-        const qx = cen.x + (b / n - .5) * span, qy = cen.y + (a / n - .5) * span; r2.push(P({ x: qx, y: qy, z: -depthAt(i, qx, qy) }));
-      }
-      line(x, r1, col, 1); line(x, r2, col, 1);
+  const { x, w, h } = SE, V = view3d(), { P, fade, span } = V, hz = S.head.z;
+  const lev = (px, py) => ({ x: px, y: py, z: hz });
+  // the surface overhead: a faint plane when near, else a mark
+  const up = Math.min(-hz, span * .45);
+  if (-hz <= span * .45){
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => P({ x: S.head.x + a * span * .5, y: S.head.y + b * span * .5, z: 0 }));
+    x.fillStyle = rgba(C.amber, .025); x.strokeStyle = rgba(C.amber, .2); x.beginPath(); q.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill(); x.stroke();
+  }
+  const sTop = P({ ...S.head, z: hz + up }); line(x, [P(S.head), sTop], rgba(C.amber, .5), 1, [3, 4]);
+  text(x, "SURFACE " + Math.round(-hz) + " m ↑", sTop[0] + 6, Math.max(16, sTop[1] + 4), C.amber, 10);
+  // the next Boundary: a translucent surface with depth contours
+  const cr = nextCrossing(); const bi = cr ? cr.i : Math.min(BND.length - 1, layerAt(S.head));
+  const mid = cr ? cr.p : add(S.head, noseDir(), span * .3), n = 26, half = span * .6, ci = { 100: 2, 250: 5, 500: 10, 2000: 25, 10000: 100 }[span];
+  const g = []; for (let i = 0; i <= n; i++){ g.push([]); for (let j = 0; j <= n; j++){ const px = mid.x + (i / n - .5) * 2 * half, py = mid.y + (j / n - .5) * 2 * half, d = depthAt(bi, px, py); g[i].push({ x: px, y: py, z: -d, d }); } }
+  const col = DENS[LAYER_DENS[bi + 1]], cells = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++){ const c4 = [g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]]; cells.push({ c4, dep: V.cam(c4[0]).d + V.cam(c4[2]).d }); }
+  cells.sort((a, b) => b.dep - a.dep);
+  for (const { c4 } of cells){
+    const f = fade(c4[0]), edge = Math.min(...c4.map(p => Math.hypot(p.x - mid.x, p.y - mid.y))) / half, al = .16 * f * clamp((1 - edge) * 3, 0, 1);
+    if (al <= .002) continue;
+    const q = c4.map(P); x.fillStyle = rgba(col, al); x.beginPath(); q.forEach((p, k) => k ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill();
+    // contours through the cell (marching squares on depth)
+    const lo = Math.min(...c4.map(p => p.d)), hi = Math.max(...c4.map(p => p.d));
+    for (let L = Math.ceil(lo / ci) * ci; L <= hi; L += ci){
+      const pts = [];
+      for (let k = 0; k < 4; k++){ const a = c4[k], b = c4[(k + 1) % 4]; if ((a.d - L) * (b.d - L) < 0){ const t = (L - a.d) / (b.d - a.d); pts.push(P({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: -L })); } }
+      x.strokeStyle = rgba(col, (L % (ci * 5) === 0 ? .9 : .5) * f * clamp((1 - edge) * 3, 0, 1)); x.lineWidth = L % (ci * 5) === 0 ? 1.2 : .8;
+      for (let k = 0; k + 1 < pts.length; k += 2){ x.beginPath(); x.moveTo(pts[k][0], pts[k][1]); x.lineTo(pts[k + 1][0], pts[k + 1][1]); x.stroke(); }
     }
   }
-  line(x, S.track.slice(-4000).map(P), rgba(C.dim, .7), 1);
-  drawEchoes(x, P, () => 1);
-  const wd = WIDTHS[S.beam.w], rim = coneRim(beamDir(), wd.half, Math.min(wd.reach, span * .5)).map(P);
-  rim.forEach((p, i) => { if (i % 8 === 0) line(x, [P(S.head), p], rgba(C.ink, .45), 1); });
-  line(x, rim.concat([rim[0]]), rgba(C.ink, .45), 1, [2, 3]);
-  line(x, [P(S.head), P(add(S.head, dir3(S.course.h, S.course.p), span))], C.cyan, 1.5);
+  // Listening: a glow on the Boundary where the path will cross it, with rings rippling out on its surface
+  const Lh = listening();
+  if (Lh){
+    const c = P(Lh.cr.p), rr = Math.max(10, Math.abs(P(add(Lh.cr.p, { x: 1, y: 0, z: 0 }, Lh.spread * 2.5))[0] - c[0]) + 10);
+    const gr = x.createRadialGradient(c[0], c[1], 0, c[0], c[1], rr); gr.addColorStop(0, rgba(C.listen, .35 * Lh.fade)); gr.addColorStop(1, rgba(C.listen, 0));
+    x.fillStyle = gr; x.beginPath(); x.arc(c[0], c[1], rr, 0, TAU); x.fill();
+    for (let k = 0; k < 3; k++){
+      const ph = ((performance.now() / 1000 * .5 + k / 3) % 1), rad = Lh.spread * (.5 + ph * 2.5), ring = [];
+      for (let a = 0; a <= 32; a++){ const px = Lh.cr.p.x + Math.cos(a / 32 * TAU) * rad, py = Lh.cr.p.y + Math.sin(a / 32 * TAU) * rad; ring.push(P({ x: px, y: py, z: -listenSurface(Lh, px, py) })); }
+      line(x, ring, rgba(C.listen, .45 * (1 - ph) * Lh.fade), 1);
+    }
+  }
+  // the level disc at the vessel's depth, range rings as the plan's
+  const disc = r => { const ps = []; for (let a = 0; a <= 64; a++) ps.push(P(lev(S.head.x + Math.sin(a / 64 * TAU) * r, S.head.y + Math.cos(a / 64 * TAU) * r))); return ps; };
+  const d4 = disc(span * .4); x.fillStyle = rgba(C.ink, .035); x.beginPath(); d4.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.fill();
+  line(x, d4, rgba(C.ink, .3), 1); line(x, disc(span * .2), rgba(C.ink, .2), 1, [2, 4]);
+  for (let d = 0; d < 360; d += 30){ const a = d * DEG; line(x, [P(lev(S.head.x + Math.sin(a) * span * .38, S.head.y + Math.cos(a) * span * .38)), P(lev(S.head.x + Math.sin(a) * span * .4, S.head.y + Math.cos(a) * span * .4))], rgba(C.ink, .4), 1); }
+  const nP = P(lev(S.head.x, S.head.y + span * .44)); text(x, "N", nP[0], nP[1] + 4, C.ink, 11, "center");
+  const r2 = P(lev(S.head.x + span * .4 * .7, S.head.y - span * .4 * .7)); text(x, metres(span * .4), r2[0] + 4, r2[1] + 12, C.dim, 10);
+  // echo dust
+  drawEchoes(x, P, fade);
+  // stalks: from the disc to each Target and to points along the path; the foot gives bearing and range, the length how far below or above
+  const stalk = (p, colr, al) => { const foot = P(lev(p.x, p.y)), top = P(p); line(x, [foot, top], rgba(colr, .55 * al), 1); x.strokeStyle = rgba(colr, .7 * al); x.lineWidth = 1; x.beginPath(); x.ellipse(foot[0], foot[1], 4, 2, 0, 0, TAU); x.stroke(); };
+  for (const f of [.15, .3, .45]) stalk(add(S.head, noseDir(), span * f), C.white, fade(add(S.head, noseDir(), span * f)) * .8);
+  S.targets.forEach((t, i) => { if (Math.hypot(t.p.x - S.head.x, t.p.y - S.head.y) < span * 1.5) stalk(t.p, i === S.tsel ? C.cyan : C.ink, fade(t.p)); });
+  // the Beam: a translucent cone
+  const wd = WIDTHS[S.beam.w], reach = Math.min(wd.reach, span * .3), rim = coneRim(beamDir(), wd.half, reach).map(P);
+  const hl = hull([P(S.head), ...rim]);
+  x.fillStyle = rgba(C.ink, .07); x.beginPath(); hl.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill();
+  x.fillStyle = rgba(C.ink, .05); x.beginPath(); rim.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill();
+  line(x, rim.concat([rim[0]]), rgba(C.ink, .45), 1); line(x, hl.concat([hl[0]]), rgba(C.ink, .3), 1);
+  // Course, pending, Glide plot
+  line(x, [P(S.head), P(add(S.head, dir3(S.course.h, S.course.p), span))], rgba(C.cyan, .9), 1.3);
   if (S.pending) line(x, [P(S.head), P(add(S.head, dir3(S.pending.h, S.pending.p), span))], C.amber, 1.5, [8, 6]);
   drawGlide(x, P);
-  drawTargets(x, P, () => 1);
-  const [vx, vy] = P(S.head); x.fillStyle = C.white; x.beginPath(); x.arc(vx, vy, 5, 0, TAU); x.fill();
-  text(x, "3D", 12, 22, C.dim, 11);
+  // the path ahead as a thin tube: shaded edges, a bright core, thicker nearer
+  const pts = []; for (let s = 0; s <= span * .9; s += span / 60) pts.push(add(S.head, noseDir(), s));
+  for (let i = 0; i + 1 < pts.length; i++){
+    const a = P(pts[i]), b = P(pts[i + 1]), f = fade(pts[i]), wpx = 2 + 4 * f;
+    x.lineCap = "round"; line(x, [a, b], rgba(C.white, .22 * f), wpx); line(x, [a, b], rgba(C.white, .85 * f), 1.2);
+  }
+  x.lineCap = "butt";
+  drawPulseTick(x, P);
+  drawTargets(x, P, p => Math.hypot(p.x - S.head.x, p.y - S.head.y) < span * 1.5 ? fade(p) : 0);
+  // the vessel: a small solid dart showing its nose
+  { const nd = noseDir(), [u, v] = basisAbout(nd), L = span * .03, tip = add(S.head, nd, L), back = add(S.head, nd, -L * .7);
+    const ring = [0, 1, 2, 3].map(k => add(back, { x: u.x * Math.cos(k * TAU / 4) + v.x * Math.sin(k * TAU / 4), y: u.y * Math.cos(k * TAU / 4) + v.y * Math.sin(k * TAU / 4), z: u.z * Math.cos(k * TAU / 4) + v.z * Math.sin(k * TAU / 4) }, L * .45));
+    const faces = ring.map((p, k) => [tip, p, ring[(k + 1) % 4]]).sort((A, B) => V.cam(B[1]).d + V.cam(B[2]).d - V.cam(A[1]).d - V.cam(A[2]).d);
+    faces.forEach((fc, k) => { const q = fc.map(P); x.fillStyle = k % 2 ? "#dfe6ea" : "#9aa7ae"; x.strokeStyle = C.bg; x.lineWidth = .6; x.beginPath(); q.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fill(); x.stroke(); }); }
+  text(x, "3D", 10, h - 10, C.dim, 10);
 }
 
 // ---- the dials ----
 function drawHeading(){
-  const { x, w, h } = HD, cx = w / 2, cy = h / 2, R = 70; x.clearRect(0, 0, w, h);
+  const { x, w, h } = HD, cx = w / 2, cy = h / 2, R = h / 2 - 3; x.clearRect(0, 0, w, h);
   x.strokeStyle = C.faint; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, R, 0, TAU); x.stroke();
-  for (let d = 0; d < 360; d += 10){ const a = d * DEG, l = d % 30 ? 5 : 10; line(x, [[cx + Math.sin(a) * R, cy - Math.cos(a) * R], [cx + Math.sin(a) * (R - l), cy - Math.cos(a) * (R - l)]], d % 90 ? C.faint : C.dim, 1); }
-  ["N", "E", "S", "W"].forEach((l, i) => text(x, l, cx + Math.sin(i * 90 * DEG) * (R - 20), cy - Math.cos(i * 90 * DEG) * (R - 20) + 4, C.dim, 11, "center"));
+  for (let d = 0; d < 360; d += 10){ const a = d * DEG, l = d % 30 ? 3 : 6; line(x, [[cx + Math.sin(a) * R, cy - Math.cos(a) * R], [cx + Math.sin(a) * (R - l), cy - Math.cos(a) * (R - l)]], d % 90 ? C.faint : C.dim, 1); }
+  ["N", "E", "S", "W"].forEach((l, i) => text(x, l, cx + Math.sin(i * 90 * DEG) * (R - 13), cy - Math.cos(i * 90 * DEG) * (R - 13) + 3, C.dim, 9, "center"));
   const nd = S.nose.h * DEG; line(x, [[cx, cy], [cx + Math.sin(nd) * (R - 4), cy - Math.cos(nd) * (R - 4)]], rgba(C.white, .5), 1.5);
   const c = shownCourse(), col = S.pending ? C.amber : C.cyan, a = c.h * DEG;
   line(x, [[cx, cy], [cx + Math.sin(a) * (R - 2), cy - Math.cos(a) * (R - 2)]], col, 2.5);
-  x.fillStyle = C.glass; x.fillRect(cx - 32, cy - 13, 64, 24);
-  text(x, String(Math.round(c.h)).padStart(3, "0") + "°", cx, cy + 6, col, 17, "center");
+  x.fillStyle = rgba(C.glass, .85); x.fillRect(cx - 21, cy - 9, 42, 17);
+  text(x, String(Math.round(c.h)).padStart(3, "0") + "°", cx, cy + 5, col, 13, "center");
 }
 function drawPitch(){
-  const { x, w, h } = PT, cx = w / 2 - 20, cy = h / 2, R = 68; x.clearRect(0, 0, w, h);
+  const { x, w, h } = PT, cx = w / 2 - 4, cy = h / 2, R = h / 2 - 6; x.clearRect(0, 0, w, h);
   x.strokeStyle = C.faint; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, R, -Math.PI / 2, Math.PI / 2); x.stroke();
-  for (let d = -90; d <= 90; d += 15){ const a = -d * DEG, l = d % 45 ? 5 : 10; line(x, [[cx + Math.cos(a) * R, cy + Math.sin(a) * R], [cx + Math.cos(a) * (R - l), cy + Math.sin(a) * (R - l)]], d % 45 ? C.faint : C.dim, 1); }
-  text(x, "0", cx + R + 6, cy + 4, C.dim, 10); text(x, "+90", cx, cy - R - 6, C.dim, 10, "center"); text(x, "−90", cx, cy + R + 14, C.dim, 10, "center");
+  for (let d = -90; d <= 90; d += 15){ const a = -d * DEG, l = d % 45 ? 3 : 6; line(x, [[cx + Math.cos(a) * R, cy + Math.sin(a) * R], [cx + Math.cos(a) * (R - l), cy + Math.sin(a) * (R - l)]], d % 45 ? C.faint : C.dim, 1); }
+  text(x, "0", cx + R + 3, cy + 3, C.dim, 9);
   const na = -S.nose.p * DEG; line(x, [[cx, cy], [cx + Math.cos(na) * (R - 4), cy + Math.sin(na) * (R - 4)]], rgba(C.white, .5), 1.5);
   const c = shownCourse(), col = S.pending ? C.amber : C.cyan, a = -c.p * DEG;
   line(x, [[cx, cy], [cx + Math.cos(a) * (R - 2), cy + Math.sin(a) * (R - 2)]], col, 2.5);
   x.fillStyle = col; x.beginPath(); x.arc(cx, cy, 3.5, 0, TAU); x.fill();
-  text(x, sdeg(c.p), cx - 12, cy + 6, col, 17, "right");
+  text(x, sdeg(c.p), cx - 6, cy + 5, col, 13, "right");
 }
 
 // ---------------- the docked controls ----------------
@@ -685,7 +768,6 @@ function nearestWidth(deg){ return WORDER.reduce((b, k) => Math.abs(WIDTHS[k].ha
 let grab = null;
 $("cvPlan").addEventListener("pointerdown", e => {
   if (e.button) return; const m = local(PL.c, e, PL.w), cv = PL.c; cv.setPointerCapture(e.pointerId);
-  if (S.view3d){ S.orbit = { yaw: S.orbit?.yaw || 0, pitch: S.orbit?.pitch || 0, held: true, x: e.clientX, y: e.clientY }; grab = "orbit"; return; }
   const T = planT();
   const ti = S.targets.findIndex(t => Math.hypot(...T.P(t.p).map((v, i) => v - m[i])) < 12);
   if (ti >= 0){ S.tsel = ti; return; }
@@ -701,14 +783,13 @@ function movePlan(m){
 }
 $("cvPlan").addEventListener("pointermove", e => {
   const m = local(PL.c, e, PL.w);
-  if (grab === "orbit"){ S.orbit.yaw += (e.clientX - S.orbit.x) * .4; S.orbit.pitch = clamp(S.orbit.pitch + (e.clientY - S.orbit.y) * .3, -25, 60); S.orbit.x = e.clientX; S.orbit.y = e.clientY; return; }
   if (grab) return movePlan(m);
-  if (S.view3d) { PL.c.style.cursor = "grab"; return; }
   const T = planT(), hd = coneHandles(T);
   PL.c.style.cursor = S.targets.some(t => Math.hypot(...T.P(t.p).map((v, i) => v - m[i])) < 12) ? "pointer" : Math.hypot(hd.edge[0] - m[0], hd.edge[1] - m[1]) < 10 ? "ew-resize" : (Math.hypot(hd.tip[0] - m[0], hd.tip[1] - m[1]) < 12 || inPoly(m, coneHull(T))) ? "grab" : "crosshair";
 });
 $("cvSec").addEventListener("pointerdown", e => {
   if (e.button) return; const m = local(SE.c, e, SE.w), T = secT(); SE.c.setPointerCapture(e.pointerId);
+  if (S.view3d){ S.orbit = { yaw: S.orbit?.yaw || 0, pitch: S.orbit?.pitch || 0, held: true, x: e.clientX, y: e.clientY }; grab = "orbit"; return; }
   const ti = S.targets.findIndex(t => Math.hypot(...T.P(t.p).map((v, i) => v - m[i])) < 12);
   if (ti >= 0){ S.tsel = ti; return; }
   const wd = WIDTHS[S.beam.w], rim = coneRim(beamDir(), wd.half, wd.reach).map(T.P), ht = T.P(add(S.head, beamDir(), Math.min(wd.reach, SPAN[S.zoom] * .3)));
@@ -724,20 +805,24 @@ function moveSec(m){
 }
 $("cvSec").addEventListener("pointermove", e => {
   const m = local(SE.c, e, SE.w);
+  if (grab === "orbit"){ S.orbit.yaw += (e.clientX - S.orbit.x) * .4; S.orbit.pitch = clamp(S.orbit.pitch + (e.clientY - S.orbit.y) * .3, -25, 60); S.orbit.x = e.clientX; S.orbit.y = e.clientY; return; }
   if (grab === "secAim") return moveSec(m);
+  if (S.view3d){ SE.c.style.cursor = "grab"; return; }
   const T = secT(), wd = WIDTHS[S.beam.w], rim = coneRim(beamDir(), wd.half, wd.reach).map(T.P);
   SE.c.style.cursor = S.targets.some(t => Math.hypot(...T.P(t.p).map((v, i) => v - m[i])) < 12) ? "pointer" : inPoly(m, hull([T.P(S.head), ...rim])) ? "grab" : "crosshair";
 });
 addEventListener("pointerup", () => { grab = null; if (S.orbit) S.orbit.held = false; });
 // the wheel over the cone widens or narrows it
 for (const [cv, get] of [[PL, () => coneHull(planT())], [SE, () => { const T = secT(), wd = WIDTHS[S.beam.w]; return hull([T.P(S.head), ...coneRim(beamDir(), wd.half, wd.reach).map(T.P)]); }]]){
-  cv.c.addEventListener("wheel", e => { if (S.view3d && cv === PL) return; const m = local(cv.c, e, cv.w); if (!inPoly(m, get())) return; e.preventDefault(); const i = WORDER.indexOf(S.beam.w); S.beam.w = WORDER[clamp(i + (e.deltaY > 0 ? -1 : 1), 0, 2)]; }, { passive: false });
+  cv.c.addEventListener("wheel", e => { if (S.view3d && cv === SE) return; const m = local(cv.c, e, cv.w); if (!inPoly(m, get())) return; e.preventDefault(); const i = WORDER.indexOf(S.beam.w); S.beam.w = WORDER[clamp(i + (e.deltaY > 0 ? -1 : 1), 0, 2)]; }, { passive: false });
 }
 
 document.querySelectorAll("[data-w]").forEach(b => b.onclick = () => S.beam.w = b.dataset.w);
 $("bPulse").onclick = () => pulse(false);
 $("bAuto").onclick = () => S.beam.auto = !S.beam.auto;
 $("bSweep").onclick = startSweep;
+const aimAhead = () => { S.beam.az = 0; S.beam.el = 0; };
+$("bAhead").onclick = aimAhead;
 $("bQuiet").onclick = () => S.quiet = !S.quiet;
 $("bC2T").onclick = courseToTarget;
 $("bExec").onclick = exec;
@@ -753,10 +838,11 @@ addEventListener("keydown", e => {
   if (e.target.closest && e.target.closest("#debug") && e.key === " ") return;
   const k = e.key.toLowerCase();
   if (k === "c") zoom(e.shiftKey ? -1 : 1);
-  else if (k === "r") S.arc = !S.arc;
+  else if (k === "u") S.arc = !S.arc;
+  else if (k === "r") aimAhead();
   else if (k === "g"){ S.view3d = !S.view3d; S.orbit = null; }
   else if (k === "p") pulse(false);
-  else if (k === "s") startSweep();
+  else if (k === "v") startSweep();
   else if (k === "q") S.quiet = !S.quiet;
   else if (k === "t") courseToTarget();
   else if (k === "y") S.tsel = (S.tsel + 1) % S.targets.length;
@@ -775,7 +861,7 @@ function layout(){
   else { const s = Math.min(W / 1600, H / 900) * .46; sc.style.transform = `translate(${W * .52}px,${H * .3}px) perspective(${2200}px) rotateY(-38deg) rotateX(7deg) scale(${s})`; }
 }
 addEventListener("resize", layout);
-$("screen").addEventListener("contextmenu", e => { e.preventDefault(); framed = !framed; layout(); });
+$("screen").addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); framed = !framed; layout(); });
 $("stage").addEventListener("contextmenu", e => { e.preventDefault(); if (!framed){ framed = true; layout(); } });
 $("dFramed").onclick = () => { framed = true; layout(); };
 $("dArm").onclick = () => { framed = false; layout(); };
@@ -808,7 +894,7 @@ $("dClear").onclick = () => S.pts = [];
 // hash: stage a situation for a screenshot
 const tags = location.hash.slice(1).split(",").filter(Boolean);
 situation(tags.find(t => ["near", "wrong", "off45", "glide"].includes(t)) || "cruise");
-for (const t of tags){ if (/^z\d$/.test(t)) S.zoom = +t[1]; if (t === "rose") S.arc = false; if (t === "3d") S.view3d = true; if (t === "arm") framed = false; if (t === "ap0") S.autopilot = false; if (t === "pend") setCourse(S.course.h + 45, S.course.p - 10); if (t === "nodebug") $("debug").open = false; }
+for (const t of tags){ if (/^z\d$/.test(t)) S.zoom = +t[1]; if (t === "rose") S.arc = false; if (t === "3d") S.view3d = true; if (t === "arm") framed = false; if (t === "ap0") S.autopilot = false; if (t === "pend") setCourse(S.course.h + 45, S.course.p - 10); if (t === "nodebug") $("debug").open = false; if (t === "p45"){ S.nose.p = S.course.p = -45; } }
 layout();
 
 let last = performance.now();
