@@ -35,7 +35,7 @@ From then it is a feature of interest like any: observed (`set_observed_feature(
 `&"paid"` carries `targets` (the labels) and `target_worth` as a line of its own, not among `features`; the outcome's breakdown writes "Targets identified: A, worth ...".
 
 **How it is drawn.**
-Every scan view draws each region through `ScanDisplay._draw_targets()` from `_draw_scan()`, under the patches and points: `region_outline()` is the convex hull of the ellipsoid sampled and put through the view's own `place`, drawn at each of `TARGET_SHARES` of its size, filled faintly in cyan (what the crew aims for), so it builds toward its middle, with a faint rim and "TARGET A" beside it.
+Every scan view draws each region through `ScanDisplay._draw_targets()` from `_draw_under_scan()`, under the patches: `region_outline()` is the convex hull of the ellipsoid sampled and put through the view's own `place`, drawn at each of `TARGET_SHARES` of its size, filled faintly in cyan (what the crew aims for), so it builds toward its middle, with a faint rim and "TARGET A" beside it.
 The Bore Station's screen names it "Target A: Hematite Breccia"; `FeatureLook.LOOKS` has its look (wider than the Column, so it fills it all round).
 No key was added: the Beam's aim, the Sweep and the Course's keys prospect for it.
 

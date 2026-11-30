@@ -182,3 +182,48 @@ func test_the_queries_that_take_arguments_are_timed_with_representative_ones() -
 	assert_array(probe.time_queries().keys()).contains_exactly_in_any_order(
 			Array(CostProbe.queries()) + Array(argued))
 	assert_float(probe.twin_drift()).is_equal(0.0)
+
+
+# --- A worst frame over budget, played again (#207) ------------------------------
+
+## A budget whose one frame in TURNING is past the worst budget, as if
+## another program had the machine for that moment.
+func _hitch_in_turning() -> CostBudget:
+	var budget := _budget()
+	var hitch := _frame(1.0)
+	hitch["Navigation / MovingMap"] = CostBudget.WORST_FRAME_BASELINES * 1.5
+	budget.add_frame(TURNING, hitch)
+	return budget
+
+
+func test_a_first_run_whose_only_failures_are_worst_frames_names_their_conditions_to_play_again() -> void:
+	var budget := _hitch_in_turning()
+
+	assert_array(budget.to_play_again()).contains_exactly([TURNING])
+	# A mean frame over budget is believed at once: nothing is played again.
+	for frame in 100:
+		var slow := _frame(1.0)
+		slow["Reactor / PlasmaDisplay"] = CostBudget.MEAN_FRAME_BASELINES * 1.5
+		budget.add_frame(QUIET, slow)
+	assert_array(budget.to_play_again()).is_empty()
+
+
+func test_a_worst_frame_over_in_one_run_of_two_is_reported_and_does_not_fail() -> void:
+	var budget := _hitch_in_turning()
+	budget.played_again(PackedStringArray([QUIET]))
+
+	assert_array(budget.over()).is_empty()
+	assert_array(budget.to_play_again()).is_empty()
+	var report := "\n".join(budget.report())
+	assert_str(report).contains("in one run of two").contains(TURNING)
+	assert_str(budget.report()[-1]).is_equal("COST OK")
+
+
+func test_a_worst_frame_over_in_both_runs_fails() -> void:
+	var budget := _hitch_in_turning()
+	budget.played_again(PackedStringArray([TURNING]))
+
+	var over := budget.over()
+	assert_int(over.size()).is_equal(1)
+	assert_str(over[0]).contains("worst frame").contains(TURNING).contains("both runs")
+	assert_str(budget.report()[-1]).is_equal("COST OVER BUDGET")

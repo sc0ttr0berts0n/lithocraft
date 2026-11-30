@@ -1,7 +1,7 @@
 # The cost budget
 
 Tests assert relationships, so a query that is correct but slow passes them all; the cost budget is what catches it.
-`tools/cost/cost.sh` (from Git Bash at the repo root, `GODOT_BIN` set as for the tests) prints `COST OK` and exits 0, or `COST OVER BUDGET` and exits 1; it takes about half a minute and is no part of `./test.sh`.
+`tools/cost/cost.sh` (from Git Bash at the repo root, `GODOT_BIN` set as for the tests) prints `COST OK` and exits 0, or `COST OVER BUDGET` and exits 1; it takes about half a minute (a minute when it plays again) and is no part of `./test.sh`.
 
 - It plays the Shift drill headless in a real Habitat, in the game's own 1/60 s steps, through ten conditions of 4 s of dive time each (`--seconds` changes that).
   The first eight seat the crew at Navigation: under way with a Boundary ahead (the quiet frame), a Glide plotted and waiting (#159), a Glide, a slow turn, steering effort at zero, low power, a full point cloud with pulses still coming, and a Sweep running.
@@ -10,7 +10,7 @@ Tests assert relationships, so a query that is correct but slow passes them all;
   The Sweep is at its shortest range (its rays and batches come quickest), started on that full cloud and left running through the rest.
   The seventh seats the crew at the Reactor instead, so its screen is timed watched as well as unwatched.
   The eighth has the hull at its worst: heated at full power until it takes damage (`debug_skip`), then worn (`debug_wear_hull`) until it would fail within `HULL_WORST_S`, so every spark emitter spits and the groans come thick; the run fails if the sparks are short of their fullest as it ends.
-  It is the dearest condition and close to its limit: after #173 its mean frame is about 12.8 baselines against 13, most of it Navigation's `ScanDisplay`, so new per-frame work on the scan display must pay for itself.
+  It is the dearest condition with the Reactor seated: after #207 each is about 8 baselines against 13 (they were 13.4 and 12.8), and gliding, where the scan's layer is drawn afresh every redraw, about 7.
   A new way to be slow gets a line in `tools/cost/cost.gd::CONDITIONS`.
 - A frame is one Habitat step (the simulation's step, then every Station's status lines), one `_process` of every node that has one, and every redraw those ask for.
   `CostProbe` (`tools/cost/cost_probe.gd`) calls each itself and times it, and charges each cost to a Station by the name on its screen and to the part of the screen it was (the nearest named class: `Reactor / PlasmaDisplay`); a display that hangs off the Habitat itself names its Station in `CostProbe.SHOWN_AT`.
@@ -21,5 +21,10 @@ Tests assert relationships, so a query that is correct but slow passes them all;
 - A query a screen polls must stay inside the budget in every condition, however slowly the vessel moves or turns and however full the cloud is: run the command after adding one, or after changing what one costs or how often a screen asks.
 - The report lists the cost by condition, by Station and part, and by query, and names the slowest Station and the slowest query; over budget, each sentence names the condition and what took longest in it.
 - Headless nothing reaches a GPU: it measures the scripts' and the engine's work on the CPU (text shaping included), not drawing.
-  A worst frame is one frame, so another program busy at that moment can push it over: run it again before believing a lone worst-frame failure.
+- The worst frame is real, and the same every run: a pulse into a full point cloud (#207).
+  On a quiet machine it is about 37 baselines (after #207; it was about 51): the simulation's step about 10 ms (the pulse's rays through the layout, then the refit of the cells it changed), the scan display's fetch and its layer drawn afresh about 8, and the moving map's redraw when it falls on the same frame about 5.
+  The other conditions' worst frames are about 15 to 25 baselines, each a redraw of the moving map and the scan's layer falling together.
+- Another program's moment on the machine can push one frame over by itself: about one run in ten on a quiet machine added 15 to 20 ms to one part that is otherwise cheap (the moving map, a status line), and a machine loaded by other agents' runs did it often (the full cloud's pulse frame went to 133 baselines once).
+  So when nothing but a worst frame goes over, `cost.sh` plays the drill again in a fresh process (`cost.gd --again`, `CostBudget.played_again()`) and fails only a condition whose worst frame goes over both times; one over in one run alone is printed as `LONE FRAME`, not believed.
+  The drill plays the same every run and a fresh process meets every first use afresh, so a hitch the game makes, even once, goes over both times: a 60 ms delay put in one frame of a screen did (#207); never rerun the command by hand to pass it.
 - `tools/cost/` is GDScript, none of it loaded by the game; `CostBudget` and `CostProbe` are tested in `test/cost_budget_test.gd`, with costs made up in baselines; no test times anything.

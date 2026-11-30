@@ -20,7 +20,10 @@ extends RefCounted
 ## frame was 16 to 38 baselines from one run to the next (the simulation's
 ## step as a pulse comes in with a full point cloud, which #96 did not touch,
 ## and which another program can disturb), so the second is about half again
-## the worst seen; the dearest query was four times under the third.
+## the worst seen; the dearest query was four times under the third. After
+## #207 the dearest mean frame is about 8 baselines and the worst frame about
+## 37; a worst frame over budget is believed only when it goes over again in
+## a fresh run (played_again()).
 const MEAN_FRAME_BASELINES := 13.0
 const WORST_FRAME_BASELINES := 60.0
 const QUERY_BASELINES := 20.0
@@ -39,6 +42,10 @@ var _conditions: Array[String] = []
 var _tallies := {}
 ## Each query's tally: {calls, total_ms, worst_ms, worst_in}.
 var _queries := {}
+## Whether this run plays the drill again (played_again()), and the conditions
+## whose worst frame went over in the run before it.
+var _again := false
+var _over_before := PackedStringArray()
 
 
 ## One frame played under a condition: what each part of it cost.
@@ -109,6 +116,37 @@ func slowest_query() -> String:
 	return slowest
 
 
+## This run plays the drill again, in a fresh process, after one in which
+## nothing went over but the worst frames of these conditions (#207). The
+## drill plays the same every run, so a hitch it makes, even once (a first
+## use of something), comes again; another program's moment on the machine
+## does not. A worst frame over budget now fails only in a condition whose
+## worst frame went over both times; one over in this run alone is a lone
+## frame, reported and not believed.
+func played_again(over_before: PackedStringArray) -> void:
+	_again = true
+	_over_before = over_before
+
+
+## The conditions whose worst frame went over budget, when nothing else did
+## and this run is no replay: cost.sh plays the drill again and believes
+## those that go over again (played_again()). Empty otherwise.
+func to_play_again() -> PackedStringArray:
+	if _again:
+		return PackedStringArray()
+	var worst := _worst_over()
+	return worst if worst.size() == over().size() else PackedStringArray()
+
+
+## The conditions whose worst frame is past the budget in this run.
+func _worst_over() -> PackedStringArray:
+	var found := PackedStringArray()
+	for condition in _conditions:
+		if _tallies[condition].worst_ms > WORST_FRAME_BASELINES * baseline_ms:
+			found.append(condition)
+	return found
+
+
 ## What is over budget, one sentence each, naming the condition and the
 ## Station or query that took longest in it; empty when the run is inside the
 ## budget.
@@ -123,12 +161,8 @@ func over() -> PackedStringArray:
 			found.append("the mean frame in \"%s\" took %s, %.1f baselines against a budget of %.1f: %s took longest, %s of it (%s)" % [
 					condition, _ms(mean), mean / baseline_ms, MEAN_FRAME_BASELINES, group,
 					_ms(groups[group]), _largest_part(_scaled(tally.parts, 1.0 / tally.frames), group)])
-		if tally.worst_ms > WORST_FRAME_BASELINES * baseline_ms:
-			var groups := _by_group(tally.worst_parts)
-			var group := _largest(groups)
-			found.append("the worst frame in \"%s\" took %s, %.1f baselines against a budget of %.1f: %s took longest, %s of it (%s)" % [
-					condition, _ms(tally.worst_ms), tally.worst_ms / baseline_ms, WORST_FRAME_BASELINES,
-					group, _ms(groups[group]), _largest_part(tally.worst_parts, group)])
+		if tally.worst_ms > WORST_FRAME_BASELINES * baseline_ms and (not _again or condition in _over_before):
+			found.append(_worst_sentence(condition) + (", over in both runs" if _again else ""))
 	for query: String in _queries:
 		var tally: Dictionary = _queries[query]
 		if tally.worst_ms > QUERY_BASELINES * baseline_ms:
@@ -197,10 +231,24 @@ func report() -> PackedStringArray:
 		lines.append("slowest query: %s(), %s in one call in \"%s\"" % [query, _ms(_queries[query].worst_ms),
 				_queries[query].worst_in])
 	var found := over()
+	if _again:
+		for condition in _worst_over():
+			if not condition in _over_before:
+				lines.append("LONE FRAME: %s, over in one run of two: not believed" % _worst_sentence(condition))
 	for sentence in found:
 		lines.append("OVER BUDGET: " + sentence)
 	lines.append("COST OK" if found.is_empty() else "COST OVER BUDGET")
 	return lines
+
+
+## The worst frame of a condition in words, and what took longest in it.
+func _worst_sentence(condition: String) -> String:
+	var tally: Dictionary = _tallies[condition]
+	var groups := _by_group(tally.worst_parts)
+	var group := _largest(groups)
+	return "the worst frame in \"%s\" took %s, %.1f baselines against a budget of %.1f: %s took longest, %s of it (%s)" % [
+			condition, _ms(tally.worst_ms), tally.worst_ms / baseline_ms, WORST_FRAME_BASELINES,
+			group, _ms(groups[group]), _largest_part(tally.worst_parts, group)]
 
 
 ## Every part's mean cost a frame over the whole run.

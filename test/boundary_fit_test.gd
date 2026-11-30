@@ -321,3 +321,37 @@ func test_the_density_between_two_surfaces_is_the_layer_s_whichever_side_says() 
 	assert_float(within.z).is_greater(0.0)
 	# Off the patches' ground, the scan says nothing.
 	assert_bool(is_nan(BoundaryFit.density_at(patches, Vector3(500.0, -60.0, 0.0)).x)).is_true()
+
+
+# --- Refitting only what changed (#207) ----------------------------------------
+
+## Each patch as plain numbers, in the fit's order, to compare two fits by.
+static func _described(patches: Array[BoundaryPatch]) -> Array:
+	var found := []
+	for patch in patches:
+		# NAN is never equal to itself: an unknown density is written out.
+		found.append(var_to_str([patch.centre, patch.normal, patch.size, patch.support, patch.confidence,
+				patch.returned_at, patch.gap_above, patch.gap_below, patch.density_above, patch.density_below]))
+	return found
+
+
+func test_a_refit_gives_the_whole_fit_s_patches_and_keeps_those_of_cells_no_point_changed_in() -> void:
+	var kept := {}
+	var before := _sheet(-60.0, 60.0) + _sheet(-90.0, 60.0)
+	var first: Array[BoundaryPatch] = BoundaryFit.refit(before, kept)
+	assert_array(_described(first)).is_equal(_described(BoundaryFit.fit(before)))
+
+	# A new pulse's points over one corner of the ground, and an old one gone.
+	var after := before.slice(1)
+	after.append_array(_sheet(-70.0, 8.0, 2.0, 0.9, 5.0).map(func(p: ScanPoint) -> ScanPoint:
+		p.position += Vector3(24.0, 0.0, 24.0)
+		return p))
+	var second: Array[BoundaryPatch] = BoundaryFit.refit(after, kept)
+	assert_array(_described(second)).is_equal(_described(BoundaryFit.fit(after)))
+	# Most of the ground is as it was: its patches are the very ones kept.
+	var same := 0
+	for patch in second:
+		if first.has(patch):
+			same += 1
+	assert_int(same).is_greater(second.size() / 2)
+	assert_int(same).is_less(second.size())

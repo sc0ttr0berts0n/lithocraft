@@ -109,6 +109,9 @@ var _revision := 0
 ## were fitted at: refitted only when the cloud has changed and someone asks.
 var _inferred: Array[BoundaryPatch] = []
 var _inferred_at_revision := -1
+## Each cell's points and patches as last fitted (BoundaryFit.refit()), so a
+## refit works out only the cells a sounding changed.
+var _fit_cells := {}
 ## The Orders' fuzzy place of each target surface control's survey saw, and
 ## the regions the scan has narrowed them to, narrowed only when the cloud
 ## has changed and someone asks.
@@ -512,7 +515,7 @@ func revision() -> int:
 func inferred() -> Array[BoundaryPatch]:
 	if _inferred_at_revision != _revision:
 		_inferred_at_revision = _revision
-		_inferred = BoundaryFit.fit(points())
+		_inferred = BoundaryFit.refit(points(), _fit_cells)
 	return _inferred
 
 

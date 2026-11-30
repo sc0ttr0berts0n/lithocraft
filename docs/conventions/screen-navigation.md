@@ -8,6 +8,10 @@
   The debug key F4 (anywhere, `debug_next_scan_view()`) flips to the next, and the display's caption names the one shown, its number and the key.
   Surface control's survey points are drawn apart from the vessel's own in all three, small open crosses, faint in the legend's grey, never a filled square (`ScanDisplay.SURVEY_PX`, `SURVEY_ALPHA`), since they are one branch of `_draw_scan()`; `navigation.txt`'s "survey beside own" tiles show them.
   How the views are drawn, and the rules for changing them: `docs/conventions/scan.md`, "Drawing the scan".
+  Each pane draws in three layers (#207): under the scan (`_draw_under_scan()`: scale marks, the Beam's cone, a Sweep's fill, the targets), the scan's own marks (`_draw_scan()`: the rock's colours, the patches, the points) and over it (`_draw_over_scan()`, then the words).
+  The scan's layer is drawn again only when it would look otherwise (`_marks_stale()`): the cloud or the view changed, where the world lies on the pane moved by half a pixel (`_marks_key()`), or `SCAN_REFRESH_S` of the dive passed, so the fade steps by about a hundredth at most; the other two are redrawn every `REDRAW_FRAMES`.
+  So a mark of the scan's own changes only with what `_marks_stale()` watches; anything that moves by itself goes under or over it.
+  Each point's look is worked out as the cloud is fetched (`_look_up_marks()`), and the whole cloud and every patch's corners go through the view at once (`_world_to_pane()`, the view's `place` as one transform, exact since every `place` is linear in the offset): no `place.call()` a point.
 - The Beam shows in every view as its cone (faint cyan fans out to `beam_reach()`) and the label `beam_label()` ("BEAM NARROW 30 deg") on the strip under the views; Navigation's status lines give it a line of its own (width, cone, reach, and "pulses as it goes" or "by hand only"), so the screen had six lines with the rock's.
   It has seven with the Glide's after it (`NAVIGATION_LINES`): the plot against what the scan shows, or the range left (`habitat.gd::_glide_plot_line()`).
   Aimed off the vessel's axis (#120) the cone is drawn about `beam_axis()`, a small hollow cyan diamond sits a fixed few pixels along the aim (`AIM_MARK_AT_PX`; on the Head when seen end-on), and the label and the Beam line add the aim in `ScanDisplay.aim_words()` ("AIM R45 U15"); dead ahead, none of these show; `navigation.txt`'s "Beam aimed" tiles show them.
@@ -17,7 +21,7 @@
   The recipe's Sweep tiles show it diving and level in every view.
   `sweep_label()`, on the strip's line over the Beam's, names its range and, while it runs, its share done and the time left ("SWEEP 200 m  45%  1:06 left"), else how long it takes and its key.
   The status lines are unchanged: the Sweep lives in the display.
-- The plotted Glide is a broad cyan bar down the Course from the vessel with a bar across its end, the running one green to its end (`ScanDisplay._draw_glide()`, one call in `_draw_scan()`, so every view has it).
+- The plotted Glide is a broad cyan bar down the Course from the vessel with a bar across its end, the running one green to its end (`ScanDisplay._draw_glide()`, one call in `_draw_over_scan()`, so every view has it).
 - The rock between Inferred Boundaries is coloured by its density in every view and on the moving map, through `DensityPalette` (#175, `rock-estimate.md`), and surface control's names for the rocks it expects are at the pane's right, marked as a guess until the Column shows them.
   The sixth status line (`ScanDisplay.rock_label()`) says it for the Boundary ahead; how, in `rock-estimate.md`.
 - **The words on the scan display (#151): one layout in all three views.**
