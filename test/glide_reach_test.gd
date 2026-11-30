@@ -217,10 +217,9 @@ func test_a_refused_glide_names_its_real_reason_and_never_says_no_rock() -> void
 
 func test_navigation_s_glide_line_never_says_no_rock_in_unscanned_rock() -> void:
 	var sim := _dive(_uniform())
-	var line: Array = _Habitat._glide_plot_line(sim)
+	var line: Array = NavigationStation._glide_plot_line(sim)
 
 	assert_str(String(line[0]).to_lower()).not_contains("no rock")
 	assert_str(String(line[0])).contains("none plotted")
 
 
-const _Habitat := preload("res://view/habitat.gd")

@@ -45,7 +45,7 @@ const STATION_HANG := 0.85
 const STATIONS := [
 	["Reactor", Color("ff7a45"), DiveSimulation.STATION_REACTOR, 220.0, 1, preload("res://view/reactor_station.gd")],
 	["Drive", Color("ffd24a"), DiveSimulation.STATION_DRIVE, 294.0, 2, preload("res://view/drive_station.gd")],
-	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1, null],
+	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1, preload("res://view/navigation_station.gd")],
 	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3, null],
 	["", Color.GRAY, &"", 0.0, 0, null],
 	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2, null],
@@ -53,15 +53,6 @@ const STATIONS := [
 ]
 ## Each press of the faster key multiplies the time rate by this.
 const TIME_RATE_STEP := 4.0
-## How much one press moves the Course at Navigation, or the Drive's
-## override, and the Drive's power and steering effort.
-const PITCH_STEP := 15.0
-const HEADING_STEP := 15.0
-## Navigation: one press swings the Beam's aim this far off the vessel's axis,
-## degrees, as a Course step swings the Course.
-const AIM_STEP := 15.0
-## The Course's pitch for dive, level and climb (the keys 1, 2, 3).
-const PITCHES: Array[float] = [90.0, 0.0, -90.0]
 ## The Arm's rail runs round the Bore this far out from its glass.
 const RAIL_GAP := 0.15
 ## Running along the Bore to the crew member, the rail stops this short of an
@@ -137,11 +128,6 @@ const COMMS_MESSAGES_SHOWN := 3
 ## them; each older one keeps to one (#201), so one long message never shrinks
 ## the other lines to the least size.
 const COMMS_NEWEST_LINES := 3
-## The status lines each Station's screen usually shows under its instrument:
-## what its pictures' viewports are sized for (StationScreen.body_size()).
-const NAVIGATION_LINES := 7
-## Metres a press of Navigation's Glide keys lengthens or shortens the plot.
-const GLIDE_STEP_M := 50.0
 ## The debug menu's steps: wear per press (hull or Head), and time skipped.
 const DEBUG_WEAR_STEP := 0.1
 const DEBUG_SKIP_S := 300.0
@@ -185,7 +171,7 @@ var _thermal: GimballedStation
 var _heat_split := 0.0
 ## True while the crew holds K at Thermal to arm self-destruct.
 var _holding_self_destruct := false
-var _navigation: GimballedStation
+var _navigation: NavigationStation
 var _cockpit := Cockpit.new()
 var _crew := CrewMember.new()
 var _arm := new_arm()
@@ -207,8 +193,6 @@ var _hull_feel := HullFeel.new()
 var _shake_m := 0.0
 ## The centre dot: marks what the crew is looking at while the mouse looks.
 var _dot: Panel
-## Navigation's point cloud, which the centre dot hovers (#175).
-var _scan_view: ScanDisplay
 
 @onready var _dive_view: DiveView = %DiveView
 ## The F1 controls, built from the key map.
@@ -701,95 +685,6 @@ func _key_debug_self_destruct(_index: int) -> void:
 	_debug_menu.report(_sim.debug_self_destruct())
 
 
-## Navigation: plot the Course's pitch, dive / level / climb.
-func _key_plot_pitch(index: int) -> void:
-	_sim.set_course(_sim.course_heading(), PITCHES[index])
-
-
-func _key_plot_pitch_step(index: int) -> void:
-	_sim.set_course(_sim.course_heading(), _sim.course_pitch() + _minus_plus(index) * PITCH_STEP)
-
-
-func _key_plot_heading_step(index: int) -> void:
-	_sim.set_course(_sim.course_heading() + _minus_plus(index) * HEADING_STEP, _sim.course_pitch())
-
-
-func _key_pulse(_index: int) -> void:
-	_sim.pulse()
-
-
-func _key_quiet_ship(_index: int) -> void:
-	_sim.set_quiet_ship(not _sim.quiet_ship())
-
-
-## Navigation: the Beam one width wider (B) / narrower (N), stopping at the
-## widest and the narrowest.
-func _key_beam_width(index: int) -> void:
-	var widths := DiveSimulation.BEAM_WIDTHS
-	var at := clampi(widths.find(_sim.beam_width()) + int(_minus_plus(index)), 0, widths.size() - 1)
-	_sim.set_beam_width(widths[at])
-
-
-## Navigation: the switch that pulses the Beam by itself as the vessel moves.
-func _key_beam_pulsing(_index: int) -> void:
-	_sim.set_beam_pulsing(not _sim.beam_pulsing())
-
-
-## Navigation: the Glide's plot shorter (-) / longer (=), the simulation
-## holding it to what the scan shows.
-func _key_plot_glide_step(index: int) -> void:
-	_sim.plot_glide(maxf(_sim.glide_plotted() + _minus_plus(index) * GLIDE_STEP_M, 0.0))
-
-
-## Navigation: a Glide of all the scan shows along the Course (or all the
-## heat allows), or with one plotted, none: a second press undoes the first
-## (finding 13).
-func _key_plot_glide_all(_index: int) -> void:
-	_sim.plot_glide(0.0 if _sim.glide_plotted() > 0.0 else glide_plot_all(_sim))
-
-
-## The Glide M plots: as far as the scan shows the way along the Course,
-## held to the reach the Head's heat allows; with no Boundary on the line to
-## show the way to, all the heat allows.
-static func glide_plot_all(sim: DiveSimulation) -> float:
-	var shows := sim.glide_scan_shows()
-	return minf(shows, sim.glide_reach()) if shows > 0.0 else sim.glide_reach()
-
-
-## Navigation: start a Sweep (V), or cut the running one short.
-func _key_sweep(_index: int) -> void:
-	if _sim.sweep_running():
-		_sim.stop_sweep()
-	else:
-		_sim.start_sweep()
-
-
-## Navigation: the next Sweep's range one step shorter (G) / longer (T),
-## stopping at the shortest and the longest.
-func _key_sweep_range(index: int) -> void:
-	var ranges := DiveSimulation.SWEEP_RANGES
-	var at := clampi(ranges.find(_sim.sweep_range()) + int(_minus_plus(index)), 0, ranges.size() - 1)
-	_sim.set_sweep_range(ranges[at])
-
-
-## Navigation: the Beam's aim one step to the vessel's left (F) / right (H).
-func _key_beam_aim_across(index: int) -> void:
-	var aim := _sim.beam_aim()
-	_sim.set_beam_aim(aim.x + _minus_plus(index) * AIM_STEP, aim.y)
-
-
-## Navigation: the Beam's aim one step toward the vessel's underside (K) / top
-## (I).
-func _key_beam_aim_up(index: int) -> void:
-	var aim := _sim.beam_aim()
-	_sim.set_beam_aim(aim.x, aim.y + _minus_plus(index) * AIM_STEP)
-
-
-## Navigation: the Beam back to dead ahead (R), whatever its aim.
-func _key_beam_aim_ahead(_index: int) -> void:
-	_sim.set_beam_aim(0.0, 0.0)
-
-
 ## Bore Station: the Drive halt, to stop and look. The Drive's throttle is
 ## the simulation's now, so the Habitat's copy follows it.
 func _key_drive_halt(_index: int) -> void:
@@ -816,10 +711,6 @@ func _key_heat_split(index: int) -> void:
 ## E at each Station: its autopilot's switch, on / off.
 func _key_autopilot_thermal(_index: int) -> void:
 	_switch_autopilot(DiveSimulation.STATION_THERMAL)
-
-
-func _key_autopilot_navigation(_index: int) -> void:
-	_switch_autopilot(DiveSimulation.STATION_NAVIGATION)
 
 
 func _key_autopilot_bore(_index: int) -> void:
@@ -912,14 +803,13 @@ func _physics_process(delta: float) -> void:
 				+ _hull_feel.shake_metres() + _sim.glide_thrust() * GLIDE_SHAKE_M
 	_crew.shake(_shake_m)
 	_thermal.set_supplied(_sim.thermal_supplied())
-	_navigation.set_supplied(_sim.navigation_supplied())
 	_reactor.show(_at(_reactor.station))
 	_drive.show(_at(_drive.station))
 	_bore_station.show_lines(_bore_reading())
 	_comms.show_lines(comms_reading(_sim))
 	_place_feature_ring()
 	_show_thermal()
-	_show_navigation()
+	_navigation.show(_at(_navigation.station))
 
 
 func _process(_delta: float) -> void:
@@ -927,26 +817,7 @@ func _process(_delta: float) -> void:
 	var under := under_dot() if _dot.visible else {}
 	if _dot.visible:
 		_dot.self_modulate = DOT_ON_READING if under.get("reading", -1) >= 0 else DOT_OFF_READING
-	_hover_scan(under)
-
-
-## The centre dot hovers Navigation's point cloud while it is on it (#175):
-## where it lies on the display, in the display's pixels, so the colour of
-## the rock under it lists the rocks it could be (ScanDisplay.hover());
-## nowhere when the dot is elsewhere or hidden. `under` is under_dot().
-func _hover_scan(under: Dictionary) -> void:
-	if _scan_view == null:
-		return
-	var at := Vector2.INF
-	if not under.is_empty() and under.station == _navigation and _navigation.display_index(under.reading) == 0:
-		var face := _navigation.face()
-		var view := _crew.view()
-		var hit := Pointing.on_face(view.origin, -view.basis.z, face)
-		var rect: Rect2 = face.readings[under.reading]
-		if hit.is_finite() and rect.has_area():
-			at = Vector2((hit.x - rect.position.x) / rect.size.x, (rect.end.y - hit.y) / rect.size.y) \
-					* Vector2(_scan_view.size)
-	_scan_view.hover(at)
+	_navigation.hover(under, _crew.view())
 
 
 ## What lies under the centre dot: {} for no Station screen, else
@@ -1023,78 +894,6 @@ func _show_calls() -> void:
 		station.autopilot = _sim.autopilot(_sim_names[station])
 		station.footer = footer
 		station.show_lamps(CautionLamps.of(_sim, _sim_names[station]))
-
-
-## Navigation's line for the Glide: the one plotted against the reach the
-## Head's heat allows and how far the scan shows the way along the Course,
-## or the range left while one runs, or why none can be plotted.
-static func _glide_plot_line(sim: DiveSimulation) -> Array:
-	if sim.gliding():
-		return ["GLIDING  %d m left" % roundi(sim.glide_range_left()), StationTheme.ENGAGED]
-	if sim.glide_reach() <= 0.0:
-		var why := &"head_too_hot" if sim.head_heat() >= 1.0 else &"near_the_surface"
-		return ["Glide: %s" % StationView.glide_refusal_words(why), StationTheme.LEGEND]
-	var reach := "heat %s  scan %s" % [glide_metres(sim.glide_reach()), glide_metres(sim.glide_scan_shows())]
-	if sim.glide_plotted() <= 0.0:
-		return ["Glide: none plotted  %s  %s %s" % [reach, KeyMap.label(&"plot_glide_step"),
-				KeyMap.label(&"plot_glide_all")], StationTheme.LEGEND]
-	var past := "  PAST SCAN" if sim.glide_plotted() > sim.glide_scan_shows() else ""
-	return ["Glide %d m plotted  %s%s" % [roundi(sim.glide_plotted()), reach, past], StationTheme.SELECTED]
-
-
-## A Glide's length as Navigation writes it: metres, or kilometres from one.
-static func glide_metres(metres: float) -> String:
-	return "%d m" % roundi(metres) if metres < 1000.0 else "%.1f km" % (metres / 1000.0)
-
-
-## The Course as every screen that writes it does: what the crew has
-## selected, in cyan.
-func _course_line() -> Array:
-	return ["Course %03.0f  %+.0f deg" % [_sim.course_heading(), _sim.course_pitch()],
-			StationTheme.SELECTED]
-
-
-## Navigation's status lines, under its point cloud and moving map (which
-## show the Course): the Course plotted, whether the Drive follows it or how
-## far off it steers (the Drive's own words, CourseDeviation), how quiet the
-## vessel is, the points heard and the transducer's heat, the Beam's width,
-## reach and switch, the scan's estimate of the rock beyond the Boundary ahead (ScanDisplay's words),
-## and its power.
-func _show_navigation() -> void:
-	_navigation.show_lines([
-		_course_line(),
-		["Drive is off the Course by %s" % CourseDeviation.of(_sim), StationTheme.SELECTED]
-				if _sim.overriding() else ["Drive follows the Course", StationTheme.ENGAGED],
-		_listening_line(_sim),
-		[_beam_line(_sim), StationTheme.SELECTED],
-		ScanDisplay.rock_label(_sim),
-		_glide_plot_line(_sim),
-		_power_line(_sim.navigation_request(), _sim.navigation_draw()),
-	])
-
-
-## Navigation's line for how well it hears: how quiet the vessel is, the
-## points heard, and the transducer's heat (#192), amber past its mark (where
-## echoes are heard less clearly) and saying so while it refuses pulses.
-static func _listening_line(sim: DiveSimulation) -> Array:
-	var heat := "TRANSDUCER HOT: COOLING" if sim.transducer_locked() \
-			else "transducer %d%%" % roundi(sim.transducer_heat() * 100.0)
-	return ["%s  noise %d%%  %d points  %s" % ["QUIET SHIP" if sim.quiet_ship() else "under way",
-			roundi(sim.noise() * 100.0), sim.point_count(), heat],
-			StationTheme.CAUTION if sim.transducer_heat() > sim.transducer_mark() else StationTheme.NOW]
-
-
-## Navigation's line for the Beam: its width and cone, where it is aimed
-## once off the vessel's axis, how far it reaches in the rock the Head is in,
-## and, while it pulses by itself, the ground to its next pulse (the scan
-## strip's countdown, ScanDisplay.beam_label(), #201), else that it pulses by
-## hand only.
-static func _beam_line(sim: DiveSimulation) -> String:
-	var aimed := "" if sim.beam_aim() == Vector2.ZERO else "  aim %s" % ScanDisplay.aim_words(sim.beam_aim())
-	var next := sim.beam_next_pulse_in()
-	return "Beam %s  %d deg%s  reach %d m  %s" % [String(sim.beam_width()).to_upper(),
-			roundi(2.0 * sim.beam_half_angle()), aimed, roundi(sim.beam_reach()),
-			"by hand only" if is_inf(next) else "next pulse in %d m" % ceili(next)]
 
 
 ## A Station's power as a status line: set against actual, as shares of the
@@ -1564,37 +1363,8 @@ func _build_stations() -> void:
 		elif station.station_name == "Thermal":
 			_thermal = station
 			_thermal.screen().set_instrument(_thermal_instrument())
-		elif station.station_name == "Navigation":
-			_navigation = station
-			var navigation_displays: Array[Texture2D] = [_scan_display(), _moving_map()]
-			_navigation.show_displays(navigation_displays)
-
-
-## Navigation's scan display (the point cloud, as one of its candidate
-## views), shown on the left of the Navigation Station's screen.
-func _scan_display() -> Texture2D:
-	var display := ScanDisplay.new()
-	display.size = _navigation_display_px()
-	display.sim = _sim
-	add_child(display)
-	_scan_view = display
-	return display.get_texture()
-
-
-## The size in pixels of each of Navigation's two displays side by side.
-static func _navigation_display_px() -> Vector2i:
-	var body := StationScreen.body_size(NAVIGATION_LINES)
-	return Vector2i(int((body.x - StationScreen.GAP_PX) / 2.0), int(body.y))
-
-
-## Navigation's moving map, a cross-section of the whole dive, shown on the
-## right of its screen beside the point cloud.
-func _moving_map() -> Texture2D:
-	var map := MovingMap.new()
-	map.size = _navigation_display_px()
-	map.sim = _sim
-	add_child(map)
-	return map.get_texture()
+		elif view is NavigationStation:
+			_navigation = view
 
 
 ## The Column as an open tube along the Bore, with the whole texture on its
