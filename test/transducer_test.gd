@@ -327,3 +327,98 @@ func test_a_spot_shot_in_a_glide_is_drowned() -> void:
 	assert_bool(sim.gliding()).is_true()
 	assert_bool(sent[0].drowned).is_true()
 	assert_int(sim.point_count()).is_equal(points)
+
+
+# --- The Sweep's heat (#197) ------------------------------------------------------
+
+## A quiet, halted vessel in _banded(), its Sweep set to `range_m`, begun.
+func _sweeping(range_m: float) -> DiveSimulation:
+	var sim := DiveSimulation.new(_banded())
+	_go_quiet(sim)
+	sim.set_sweep_range(range_m)
+	sim.start_sweep()
+	return sim
+
+
+## Runs a Sweep to its end; the most heat the transducer reached on the way.
+func _hottest_until_ended(sim: DiveSimulation) -> float:
+	var hottest := sim.transducer_heat()
+	for i in 4000:
+		sim.advance(0.5)
+		hottest = maxf(hottest, sim.transducer_heat())
+		if not sim.sweep_running():
+			break
+	return hottest
+
+
+func test_a_sweep_heats_the_transducer_as_a_burst_of_pulses_does() -> void:
+	var still := DiveSimulation.new(_banded())
+	_go_quiet(still)
+	var sim := _sweeping(DiveSimulation.SWEEP_RANGES[1])
+
+	DiveTestKit.run(sim, 20.0, 0.5)
+	DiveTestKit.run(still, 20.0, 0.5)
+
+	assert_float(sim.transducer_heat()).is_greater(still.transducer_heat())
+	assert_int(sim.pulses_sent()).is_equal(still.pulses_sent())
+
+
+func test_one_sweep_from_cold_stays_under_the_mark_at_every_range() -> void:
+	for range_m in DiveSimulation.SWEEP_RANGES:
+		var sim := _sweeping(range_m)
+		var hottest := _hottest_until_ended(sim)
+		assert_float(hottest).is_greater(0.0)
+		assert_float(hottest).is_less(sim.transducer_mark())
+
+
+func test_a_sweep_heats_it_about_as_fast_at_every_range_its_further_rays_louder_and_fewer() -> void:
+	var short := _sweeping(DiveSimulation.SWEEP_RANGES[0])
+	var long := _sweeping(DiveSimulation.SWEEP_RANGES[-1])
+
+	DiveTestKit.run(short, 30.0, 0.5)
+	DiveTestKit.run(long, 30.0, 0.5)
+
+	assert_float(long.transducer_heat()).is_equal_approx(short.transducer_heat(), short.transducer_heat() * 0.2)
+
+
+func test_a_second_sweep_straight_after_the_first_starts_from_the_heat_it_left() -> void:
+	var sim := _sweeping(DiveSimulation.SWEEP_RANGES[0])
+	var cold := sim.transducer_heat()
+	_hottest_until_ended(sim)
+
+	sim.start_sweep()
+
+	assert_bool(sim.sweep_running()).is_true()
+	assert_float(sim.transducer_heat()).is_greater(cold + 0.1)
+
+
+func test_a_sweep_adds_its_heat_to_the_beams_so_pulsing_through_it_reaches_the_mark_sooner() -> void:
+	var alone := DiveSimulation.new(_banded())
+	_go_quiet(alone)
+	var sim := _sweeping(DiveSimulation.SWEEP_RANGES[1])
+	DiveTestKit.run(sim, 30.0, 0.5)
+	DiveTestKit.run(alone, 30.0, 0.5)
+	var presses := {}
+	for each: DiveSimulation in [alone, sim]:
+		for i in 100:
+			if each.transducer_heat() > each.transducer_mark():
+				presses[each] = i
+				break
+			each.pulse()
+			each.advance(0.5)
+
+	assert_int(presses[sim]).is_less(presses[alone])
+
+
+func test_a_locked_transducer_sends_none_of_the_sweeps_rays() -> void:
+	var sim := _sweeping(DiveSimulation.SWEEP_RANGES[1])
+	_heat_to_the_top(sim)
+	# What it heard before locking is handed in within a batch's time.
+	DiveTestKit.run(sim, 1.5, 0.1)
+	var heard := sim.points().filter(func(p: ScanPoint) -> bool: return p.pulse < 0).size()
+
+	DiveTestKit.run(sim, 2.0, 0.1)
+
+	assert_bool(sim.transducer_locked()).is_true()
+	assert_bool(sim.sweep_running()).is_true()
+	assert_int(sim.points().filter(func(p: ScanPoint) -> bool: return p.pulse < 0).size()).is_equal(heard)

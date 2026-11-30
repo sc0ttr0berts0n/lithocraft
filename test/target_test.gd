@@ -292,3 +292,65 @@ func test_crawling_through_it_unobserved_neither_identifies_it_nor_pays_for_it()
 	var paid := _paid(sim)
 	assert_float(paid.target_worth).is_equal(0.0)
 	assert_array(paid.targets).is_empty()
+
+
+# --- COURSE TO TARGET (#197) ------------------------------------------------------
+
+## Degrees between the live Course and the way the target's region lies from
+## the Head.
+func _off_aim(sim: DiveSimulation) -> float:
+	return rad_to_deg(sim.course_direction().angle_to(_region(sim).centre - sim.head_position()))
+
+
+func test_course_to_target_aims_the_course_at_the_target_from_where_the_vessel_is() -> void:
+	var sim := _dive(Vector3(120.0, 0.0, -80.0))
+	assert_float(_off_aim(sim)).is_greater(10.0)
+
+	sim.course_to_target(&"A")
+
+	assert_float(_off_aim(sim)).is_less(0.5)
+
+
+func test_course_to_target_aims_from_where_the_vessel_is_now_not_where_it_began() -> void:
+	var sim := _dive(Vector3(120.0, 0.0, 0.0))
+	sim.set_autopilot(DiveSimulation.STATION_REACTOR, true)
+	sim.set_autopilot(DiveSimulation.STATION_THERMAL, true)
+	sim.set_power(1.0)
+	sim.set_course(90.0, 0.0)
+	var began := sim.head_position()
+	DiveTestKit.run(sim, 60.0, 0.5)
+	assert_float(sim.head_position().distance_to(began)).is_greater(5.0)
+
+	sim.course_to_target(&"A")
+
+	assert_float(_off_aim(sim)).is_less(0.5)
+
+
+func test_under_the_drives_autopilot_course_to_target_pends_until_exec() -> void:
+	var sim := _dive(Vector3(120.0, 0.0, -80.0))
+	sim.set_autopilot(DiveSimulation.STATION_DRIVE, true)
+	var live := sim.course_direction()
+
+	sim.course_to_target(&"A")
+
+	assert_bool(sim.has_pending_course()).is_true()
+	assert_float(sim.course_direction().angle_to(live)).is_less(1e-4)
+	var aimed := DriveSteering.direction_of(sim.dialled_heading(), sim.dialled_pitch())
+	assert_float(rad_to_deg(aimed.angle_to(_region(sim).centre - sim.head_position()))).is_less(0.5)
+
+	sim.exec_pending()
+
+	assert_float(_off_aim(sim)).is_less(0.5)
+
+
+func test_course_to_a_target_the_orders_do_not_name_changes_nothing() -> void:
+	var sim := _dive(Vector3(120.0, 0.0, -80.0))
+	var heading := sim.course_heading()
+	var pitch := sim.course_pitch()
+	sim.take_events()
+
+	sim.course_to_target(&"Z")
+
+	assert_float(sim.course_heading()).is_equal(heading)
+	assert_float(sim.course_pitch()).is_equal(pitch)
+	assert_array(DiveTestKit.types(sim.take_events())).not_contains([&"course_plotted"])

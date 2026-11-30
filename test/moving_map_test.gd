@@ -45,6 +45,24 @@ func test_the_path_behind_stays_as_it_was_while_the_vessel_goes_on() -> void:
 	assert_float(after[after.size() - 1].y).is_greater(before[before.size() - 1].y)
 
 
+func test_the_remembered_track_lies_where_the_path_went_from_the_start_to_the_head() -> void:
+	var sim := _diving()
+	DiveTestKit.run(sim, 200.0)
+	sim.set_course(90.0, 0.0)
+	DiveTestKit.run(sim, 3000.0)
+
+	var track := sim.remembered_track()
+	var path := sim.remembered_path()
+
+	assert_int(track.size()).is_equal(path.size())
+	assert_vector(track[0]).is_equal(Vector3.ZERO)
+	assert_vector(track[track.size() - 1]).is_equal_approx(sim.head_position(), Vector3.ONE * 0.001)
+	for i in track.size():
+		assert_float(-track[i].y).is_equal_approx(path[i].y, 0.001)
+	# Turned onto a heading of 90 it went along +X.
+	assert_float(track[track.size() - 1].x).is_greater(track[0].x)
+
+
 func test_the_remembered_path_is_a_copy() -> void:
 	var sim := _diving()
 	DiveTestKit.run(sim, 60.0)

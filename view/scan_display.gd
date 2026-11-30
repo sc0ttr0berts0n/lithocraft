@@ -28,11 +28,23 @@
 ##                     down is, and a turn bends the way it does on the map;
 ##                     its range steps (SCOPE_RANGES_M) to keep the nearest
 ##                     Inferred Boundary ahead in view, only on a pulse
-##   plan and section  a top-down view beside a side-on one, ahead to the
-##                     right in both and at one scale; nothing in 3D
+##   plan and section  the directional driller's pair (#197): the plan from
+##                     above, north up, the vessel in its middle, over the
+##                     section sliced along the Course's heading (turning as
+##                     it turns), ahead to the right, depth down stretched by
+##                     its vertical exaggeration (exaggeration()); what lies
+##                     within the Beam's width of the slice is drawn faintly
+##                     on it, nothing beyond; both span span_m across, one
+##                     of ZOOM_STEPS_M, and show the dive's track behind
 ##   world-up 3D       the cloud seen from above the vessel's right side and
 ##                     a little behind, deeper always lower, turning only
-##                     with the compass heading
+##                     with the compass heading, span_m across; `orbit`
+##                     turns its eye from there (dragged, #197)
+##
+## Navigation's pair of panels (#197) shows it unframed (`framed` false: no
+## caption, no tools' strip, the pair's font through `font_size`), the view
+## it picks in `shown_view` (plan and section, or world-up), drawn sharp at
+## the pair's own pixels (set_pixels()).
 ##
 ## Every view is a flat drawing: a place in the world goes to a place on the
 ## screen by one plain function of where it lies from the Head and of the
@@ -199,16 +211,53 @@ const HOVER_FONT_SIZE := 14
 ## section shows under the vessel, where the vessel sits across both and down
 ## the section (shares; in the plan it is half way down), and the plan's
 ## share of the width.
-const PAIR_BELOW_M := 300.0
-const PAIR_VESSEL_AT := Vector2(0.3, 0.2)
-const PLAN_SHARE := 0.5
+## The plan over the section (#197): where the vessel sits in the section
+## (shares across and down; in the plan it is in the middle), the plan's
+## share of the height, and the gap between them, pixels.
+const PAIR_VESSEL_AT := Vector2(0.25, 0.3)
+const PLAN_SHARE := 0.55
+const PAIR_GAP_PX := 4.0
+## The zoom steps of the plan, the section and the world-up view (#197): the
+## metres each shows across, nearest first, one key cycling them; and the
+## section's vertical exaggeration at each, always labelled ("V.E. x4"), true
+## at the nearest. Real basis: geological cross-sections stretch their
+## vertical over long distances so thin layers stay visible. Built to grow
+## (the developer: later, jumps between worlds).
+const ZOOM_STEPS_M: Array[float] = [100.0, 500.0, 2000.0, 10000.0]
+const EXAGGERATIONS: Array[float] = [1.0, 2.0, 4.0, 10.0]
+## The section's slice (#197): what lies within this share of the Beam's
+## half-width at its reach of the slice is on it, drawn as the scan draws it;
+## further off but within that half-width it is drawn this faint; beyond,
+## not at all.
+const SLICE_ON_SHARE := 0.1
+const SLICE_FAINT := 0.3
+## The grid's spacing in the plan and the section: about this share of the
+## span, rounded to a 1, 2 or 5.
+const GRID_SHARE := 0.1
+## The Course's line in the pair's views: this share of the span long, so it
+## shows at every zoom step; the vessel's heading line this share.
+const PAIR_COURSE_SHARE := 0.4
+const PAIR_HEADING_SHARE := 0.06
+## How far `orbit` may turn the world-up view's eye above level, degrees,
+## either way of WORLD_ABOVE_DEG.
+const ORBIT_ABOVE_LEAST_DEG := -15.0
+const ORBIT_ABOVE_MOST_DEG := 85.0
+## How fast the world-up view's eye springs back once let go: its turn from
+## rest falls to 1/e in 1/this seconds.
+const ORBIT_SPRING_PER_S := 5.0
+## The slice's band on the plan, how faint; the dive's track behind, how
+## faint, and the ring where it entered, pixels.
+const SLICE_BAND_ALPHA := 0.08
+const TRACK_ALPHA := 0.8
+const ENTRY_PX := 4.0
+## The dive's track is fetched again every this many frames.
+const TRACK_FRAMES := 30
 ## The world-up view: the metres it shows across and under the vessel
 ## (whichever asks the smaller scale), where the vessel sits in it (shares),
 ## how far round from the vessel's right side toward its Tail
 ## the eye is, how far above level, degrees, and the radius of the level ring
 ## drawn round the vessel, metres.
-const WORLD_SPAN_M := 460.0
-const WORLD_BELOW_M := 250.0
+const WORLD_BELOW_SHARE := 0.55
 const WORLD_VESSEL_AT := Vector2(0.42, 0.24)
 const WORLD_ROUND_DEG := 12.0
 const WORLD_ABOVE_DEG := 20.0
@@ -238,11 +287,30 @@ const MARKER_CLEAR_PX := 3.0
 static var _north_near: Array = []
 
 var sim: DiveSimulation
+## A caption over the panes and the tools' strip under them; Navigation's
+## pair shows neither (#197): its strips say what the tools do.
+var framed := true
+## The view shown, one of DiveSimulation.SCAN_VIEWS; empty for the
+## simulation's (scan_view()). Navigation's pair sets it (view()).
+var shown_view := &""
+## Metres the plan, the section and the world-up view show across, one of
+## ZOOM_STEPS_M (#197).
+var span_m := ZOOM_STEPS_M[1]
+## The world-up view's eye turned from its rest (#197), degrees: round the
+## vessel (x) and up (y); dragged, it springs back (spring_back()).
+var orbit := Vector2.ZERO
+## True while the crew drags the world-up view round: its eye is held.
+var holding := false
+## The words' size, pixels; the pair's own on Navigation's panels.
+var font_size := FONT_SIZE
+## The words' face: the fallback font, or the pair's (StationTheme.font()).
+var font: Font = ThemeDB.fallback_font
 
 ## The panes a view is drawn in (the pair uses both), each clipping what is
 ## drawn in it; and over them the caption and the panes' frames.
 var _panes: Array[Control] = []
 var _over := Control.new()
+var _backing := ColorRect.new()
 ## The points drawn, refreshed only when the cloud changes (a pulse, or a
 ## batch of a Sweep's points), and the patches fitted to them.
 var _points: Array[ScanPoint] = []
@@ -253,6 +321,8 @@ var _revision_shown := -1
 ## SCOPE_RANGES_M), stepped only when the scan changes.
 var _scope := SCOPE_RANGES_M[-1]
 var _projected := PackedVector3Array()
+var _track := PackedVector3Array()
+var _frames_to_track := 0
 var _frames_to_projection := 0
 var _frames_to_redraw := 0
 ## The cloud and the patches as the scan's layer draws them, worked out as
@@ -281,10 +351,9 @@ var _hovered_for := []
 func _ready() -> void:
 	disable_3d = true
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	var backing := ColorRect.new()
-	backing.color = StationTheme.SCREEN_COLOUR
-	backing.size = Vector2(size)
-	add_child(backing)
+	_backing.color = StationTheme.SCREEN_COLOUR
+	_backing.size = area()
+	add_child(_backing)
 	for i in 2:
 		var pane := Control.new()
 		pane.clip_contents = true
@@ -294,18 +363,23 @@ func _ready() -> void:
 			canvas.draw.connect(_draw_pane.bind(canvas, i, layer))
 			pane.add_child(canvas)
 		_panes.append(pane)
-	_over.size = Vector2(size)
+	_over.size = area()
 	_over.draw.connect(_draw_over)
 	add_child(_over)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if sim == null:
 		return
+	spring_back(delta)
 	_frames_to_projection -= 1
 	if _frames_to_projection <= 0:
 		_frames_to_projection = PROJECTED_PATH_FRAMES
 		_projected = sim.projected_path()
+	_frames_to_track -= 1
+	if _frames_to_track <= 0:
+		_frames_to_track = TRACK_FRAMES
+		_track = sim.remembered_track()
 	if sim.scan_revision() != _revision_shown:
 		_revision_shown = sim.scan_revision()
 		_points = sim.points()
@@ -369,7 +443,8 @@ static func _world_to_pane(place: Callable, head: Vector3) -> Transform3D:
 func _marks_stale(index: int, area: Vector2) -> bool:
 	var drawn: Dictionary = _drawn[index]
 	if drawn.is_empty() or drawn.sim != sim or drawn.revision != _revision_shown \
-			or drawn.view != sim.scan_view() or sim.dive_time() - drawn.time >= SCAN_REFRESH_S:
+			or drawn.view != view() or sim.dive_time() - drawn.time >= SCAN_REFRESH_S \
+			or drawn.slice != _slice_half():
 		return true
 	return not _same_key(drawn.key, _marks_key(_frame(index, area).place, area))
 
@@ -379,11 +454,98 @@ static func title(view: StringName) -> String:
 	return TITLES.get(view, "")
 
 
+## The view drawn: shown_view, or the simulation's (scan_view()).
+func view() -> StringName:
+	return shown_view if shown_view != &"" else sim.scan_view()
+
+
+## The display's size in its own pixels, where it is laid out: its size, or
+## the pair's pixels once sharpened (set_pixels()).
+func area() -> Vector2:
+	return StationPanel.layout_size(self)
+
+
+## Lays the display out in `pixels` of its own, drawn at the pair's sharp
+## scale (StationPanel.sharpen()), as a pair's panel is (#197).
+func set_pixels(pixels: Vector2i) -> void:
+	if Vector2i(area()) == pixels and size_2d_override == pixels:
+		return
+	StationPanel.sharpen(self, pixels)
+	_backing.size = Vector2(pixels)
+	_over.size = Vector2(pixels)
+	_frames_to_redraw = 0
+
+
+## Where each pane lies on the display, its pixels: the plan's and the
+## section's, or the one pane of a single view (and an empty second).
+func pane_rects() -> Array[Rect2]:
+	_lay_out_panes()
+	var rects: Array[Rect2] = []
+	for pane in _panes:
+		rects.append(Rect2(pane.position, pane.size) if pane.visible else Rect2())
+	return rects
+
+
+## The Course a click at `at` on the display (its pixels) sets (#197): on
+## the plan, the heading toward it from the vessel (x); on the section, the
+## pitch toward it from the vessel (y), + diving, as the exaggeration is
+## undone, so the true pitch; NAN for the other, and for both elsewhere.
+func course_at(at: Vector2) -> Vector2:
+	if sim == null or view() != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+		return Vector2(NAN, NAN)
+	var rects := pane_rects()
+	for index in 2:
+		if not rects[index].has_point(at):
+			continue
+		var frame := _frame(index, rects[index].size)
+		var off: Vector2 = at - rects[index].position - frame.vessel
+		if index == 0:
+			if off.length() < 1.0:
+				return Vector2(NAN, NAN)
+			return Vector2(fposmod(rad_to_deg(atan2(off.x, -off.y)), 360.0), NAN)
+		var ahead := maxf(off.x / frame.scale, 0.001)
+		return Vector2(NAN, rad_to_deg(atan2(off.y / frame.vertical, ahead)))
+	return Vector2(NAN, NAN)
+
+
+## The section's vertical exaggeration at the span shown (#197): true at
+## the nearest zoom step, rising with each (EXAGGERATIONS); at a span between
+## steps, the step's at or under it.
+func exaggeration() -> float:
+	var at := 0
+	for i in ZOOM_STEPS_M.size():
+		if span_m >= ZOOM_STEPS_M[i] - 0.001:
+			at = i
+	return EXAGGERATIONS[mini(at, EXAGGERATIONS.size() - 1)]
+
+
+## The next zoom step after `metres` (ZOOM_STEPS_M), round again after the
+## widest.
+static func next_zoom(metres: float) -> float:
+	var at := ZOOM_STEPS_M.find(metres)
+	return ZOOM_STEPS_M[(at + 1) % ZOOM_STEPS_M.size()]
+
+
+## A span in words: "500 m", "2 km".
+static func span_words(metres: float) -> String:
+	return "%d m" % roundi(metres) if metres < 1000.0 else "%s km" % String.num(metres / 1000.0, 1).trim_suffix(".0")
+
+
+## The world-up view's eye eases back to its rest by `delta` seconds of the
+## screen's own time, unless held (`holding`, while dragged).
+func spring_back(delta: float) -> void:
+	if holding or orbit == Vector2.ZERO:
+		return
+	orbit *= exp(-delta * ORBIT_SPRING_PER_S)
+	if orbit.length() < 0.05:
+		orbit = Vector2.ZERO
+
+
 ## The line over the picture: which candidate this is, of how many, and the
 ## debug key that flips to the next.
 func caption() -> String:
 	var views := sim.scan_views()
-	return "%s  %d/%d  %s next" % [title(sim.scan_view()), views.find(sim.scan_view()) + 1,
+	return "%s  %d/%d  %s next" % [title(view()), views.find(view()) + 1,
 			views.size(), KeyMap.label(&"scan_view")]
 
 
@@ -420,13 +582,13 @@ static func aim_words(aim: Vector2) -> String:
 func sweep_label() -> String:
 	if sim.sweep_running():
 		return "SWEEP %d m  %d%%  %s left" % [roundi(sim.sweep_range()),
-				floori(sim.sweep_progress() * 100.0), _minutes(sim.sweep_time_left())]
-	return "SWEEP %d m  %s  %s start" % [roundi(sim.sweep_range()), _minutes(sim.sweep_duration()),
+				floori(sim.sweep_progress() * 100.0), minutes(sim.sweep_time_left())]
+	return "SWEEP %d m  %s  %s start" % [roundi(sim.sweep_range()), minutes(sim.sweep_duration()),
 			KeyMap.label(&"sweep")]
 
 
 ## Seconds as minutes and seconds: "1:06".
-static func _minutes(seconds: float) -> String:
+static func minutes(seconds: float) -> String:
 	var whole := ceili(seconds)
 	return "%d:%02d" % [whole / 60, whole % 60]
 
@@ -456,7 +618,9 @@ static func scope_scale(pane: Vector2, range_m: float) -> float:
 ## The size of the pane a single-pane view (the forward scope, world-up) is
 ## drawn in: the whole display between the caption and the tools' strip.
 func single_pane() -> Vector2:
-	return Vector2(size.x, size.y - CAPTION_PX - TOOL_STRIP_PX)
+	if not framed:
+		return area()
+	return Vector2(area().x, area().y - CAPTION_PX - TOOL_STRIP_PX)
 
 
 ## The tools' labels on the strip under the views, top line first, each
@@ -465,7 +629,7 @@ func single_pane() -> Vector2:
 ## at the smallest font.
 func tool_labels() -> Array:
 	var beam := beam_label()
-	if ThemeDB.fallback_font.get_string_size(beam, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE_LEAST).x > size.x - 12.0:
+	if ThemeDB.fallback_font.get_string_size(beam, HORIZONTAL_ALIGNMENT_LEFT, -1.0, FONT_SIZE_LEAST).x > area().x - 12.0:
 		beam = beam_label(false)
 	return [[sweep_label(), SWEEP_COLOUR if sim.sweep_running() else StationTheme.SELECTED_COLOUR],
 			[beam, StationTheme.SELECTED_COLOUR]]
@@ -476,17 +640,20 @@ func tool_labels() -> Array:
 ## each keeps one place whatever the view shows. All at the small font, or
 ## smaller only as the display is too narrow for the longest whole.
 func over_labels() -> ScanLabels:
+	var labels := _new_labels(Rect2(Vector2.ZERO, area()))
+	if not framed:
+		_hover_card(labels)
+		return labels
 	var texts := PackedStringArray([caption()])
 	var colours: Array[Color] = [StationTheme.LEGEND_COLOUR]
 	for label: Array in tool_labels():
 		texts.append(label[0])
 		colours.append(label[1])
-	var labels := ScanLabels.new(Rect2(Vector2.ZERO, Vector2(size)), FONT_SIZE)
-	var points := FONT_SIZE
+	var points := font_size
 	for text in texts:
-		while points > FONT_SIZE_LEAST and labels.width(text, points) > size.x - 12.0:
+		while points > FONT_SIZE_LEAST and labels.width(text, points) > area().x - 12.0:
 			points -= 1
-	var strip := size.y - TOOL_STRIP_PX + 2.0 + points * ScanLabels.CAP_SHARE
+	var strip := area().y - TOOL_STRIP_PX + 2.0 + points * ScanLabels.CAP_SHARE
 	var places: Array[Vector2] = [Vector2(6.0, CAPTION_PX - 8.0), Vector2(8.0, strip),
 			Vector2(8.0, strip + TOOL_LINE_PX)]
 	for i in texts.size():
@@ -505,12 +672,15 @@ func _hover_card(labels: ScanLabels) -> void:
 	var lines := hover_lines()
 	if lines.is_empty():
 		return
-	var line_px := HOVER_FONT_SIZE + 3.0
+	var points := _hover_font_size()
+	var line_px := points + 3.0
 	var wide := 0.0
 	for line in lines:
-		wide = maxf(wide, labels.width(line, HOVER_FONT_SIZE))
+		wide = maxf(wide, labels.width(line, points))
 	var tall := line_px * lines.size()
-	var room := Rect2(2.0, CAPTION_PX + 2.0, size.x - 4.0, size.y - CAPTION_PX - TOOL_STRIP_PX - 4.0)
+	var room := Rect2(Vector2(2.0, 2.0), area() - Vector2(4.0, 4.0))
+	if framed:
+		room = Rect2(2.0, CAPTION_PX + 2.0, area().x - 4.0, area().y - CAPTION_PX - TOOL_STRIP_PX - 4.0)
 	var x := _hover.x + HOVER_OFFSET_PX
 	if x + wide > room.end.x:
 		x = _hover.x - HOVER_OFFSET_PX - wide
@@ -521,8 +691,20 @@ func _hover_card(labels: ScanLabels) -> void:
 			clampf(y, room.position.y, maxf(room.end.y - tall, room.position.y)))
 	for i in lines.size():
 		var colour := CERTAIN if i < 2 else DOUBTFUL
-		labels.place(lines[i], [corner + Vector2(0.0, line_px * i + HOVER_FONT_SIZE * ScanLabels.CAP_SHARE)],
-				colour, HOVER_FONT_SIZE, true)
+		labels.place(lines[i], [corner + Vector2(0.0, line_px * i + points * ScanLabels.CAP_SHARE)],
+				colour, points, true)
+
+
+## The hover card's words' size: HOVER_FONT_SIZE, scaled as font_size is.
+func _hover_font_size() -> int:
+	return maxi(roundi(HOVER_FONT_SIZE * float(font_size) / FONT_SIZE), 8)
+
+
+## A ScanLabels inside `within` at the words' size and face.
+func _new_labels(within: Rect2) -> ScanLabels:
+	var labels := ScanLabels.new(within, font_size)
+	labels.font = font
+	return labels
 
 
 ## Every word on the display as laid out now, in the display's pixels
@@ -587,24 +769,25 @@ static func scope_place(offset: Vector3, heading: Vector3, bearing_degrees: floa
 	return Vector2(offset.dot(across), -offset.dot(heading))
 
 
-## The section: side-on from the vessel's right, distance ahead along the
-## compass heading to the right, depth down.
-static func section_place(offset: Vector3, bearing_degrees: float) -> Vector2:
-	return Vector2(offset.dot(_onward(bearing_degrees)), -offset.y)
+## The section (#197): sliced along the compass heading `slice_degrees`
+## (the Course's), side-on from its right: distance along it to the right,
+## depth down, stretched `exaggeration` times.
+static func section_place(offset: Vector3, slice_degrees: float, exaggeration := 1.0) -> Vector2:
+	return Vector2(offset.dot(_onward(slice_degrees)), -offset.y * exaggeration)
 
 
-## The plan: from above, distance ahead along the compass heading to the
-## right (as the section under it), the vessel's right down the screen.
-static func plan_place(offset: Vector3, bearing_degrees: float) -> Vector2:
-	return Vector2(offset.dot(_onward(bearing_degrees)), offset.dot(_right(bearing_degrees)))
+## The plan (#197): from above, north up the screen, east to the right.
+static func plan_place(offset: Vector3) -> Vector2:
+	return Vector2(offset.x, offset.z)
 
 
 ## The world-up view: seen from above the vessel's right side and a little
 ## behind it, from far off (no perspective), up always up the screen. The eye
-## goes round only with the compass heading.
-static func world_up_place(offset: Vector3, bearing_degrees: float) -> Vector2:
-	var around := deg_to_rad(WORLD_ROUND_DEG)
-	var above := deg_to_rad(WORLD_ABOVE_DEG)
+## goes round only with the compass heading, and as it is `turned` from
+## there (degrees round toward the Tail, and up; #197's orbit).
+static func world_up_place(offset: Vector3, bearing_degrees: float, turned := Vector2.ZERO) -> Vector2:
+	var around := deg_to_rad(WORLD_ROUND_DEG + turned.x)
+	var above := deg_to_rad(clampf(WORLD_ABOVE_DEG + turned.y, ORBIT_ABOVE_LEAST_DEG, ORBIT_ABOVE_MOST_DEG))
 	var to_eye := (_right(bearing_degrees) * cos(around) - _onward(bearing_degrees) * sin(around)) * cos(above) \
 			+ Vector3.UP * sin(above)
 	var rightward := Vector3.UP.cross(to_eye).normalized()
@@ -627,14 +810,16 @@ static func _right(bearing_degrees: float) -> Vector3:
 # --- Drawing -----------------------------------------------------------------
 
 ## Gives each pane its rectangle for the view shown: one pane under the
-## caption, or for the pair the plan beside the section.
+## caption (the whole display unframed), or the plan over the section
+## (#197).
 func _lay_out_panes() -> void:
-	var whole := Rect2(Vector2(0.0, CAPTION_PX), single_pane())
+	var whole := Rect2(Vector2(0.0, CAPTION_PX if framed else 0.0), single_pane())
 	var rects: Array[Rect2] = [whole, Rect2()]
-	if sim.scan_view() == DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
-		var plan := roundf(whole.size.x * PLAN_SHARE)
-		rects[0] = Rect2(whole.position, Vector2(plan, whole.size.y))
-		rects[1] = Rect2(whole.position + Vector2(plan, 0.0), Vector2(whole.size.x - plan, whole.size.y))
+	if view() == DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
+		var plan := roundf((whole.size.y - PAIR_GAP_PX) * PLAN_SHARE)
+		rects[0] = Rect2(whole.position, Vector2(whole.size.x, plan))
+		rects[1] = Rect2(whole.position + Vector2(0.0, plan + PAIR_GAP_PX),
+				Vector2(whole.size.x, whole.size.y - plan - PAIR_GAP_PX))
 	for i in _panes.size():
 		_panes[i].position = rects[i].position
 		_panes[i].size = rects[i].size
@@ -645,10 +830,13 @@ func _lay_out_panes() -> void:
 
 ## The caption, the tools' strip (over_labels()), and a rule round each pane.
 func _draw_over() -> void:
+	if sim == null:
+		return
 	over_labels().draw(_over)
 	for pane in _panes:
 		if pane.visible:
-			_over.draw_rect(Rect2(pane.position, pane.size).grow(-1.0), StationTheme.RULE_COLOUR, false, 2.0)
+			_over.draw_rect(Rect2(pane.position, pane.size).grow(-1.0), StationTheme.RULE_COLOUR, false,
+					2.0 if framed else 1.0)
 
 
 ## One layer of one pane (LAYER_UNDER, LAYER_MARKS or LAYER_OVER).
@@ -660,21 +848,25 @@ func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 	var frame := _frame(index, area)
 	var place: Callable = frame.place
 	if layer == LAYER_UNDER:
-		match sim.scan_view():
+		match view():
 			DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 				_draw_surface(canvas, place)
 				_draw_scope_marks(canvas, frame.vessel, frame.scale, place)
 			DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
-				_draw_grid(canvas, frame.vessel, frame.scale, index == 1)
+				_draw_grid(canvas, frame, index == 1)
+				if index == 0:
+					_draw_slice(canvas, place)
 			DiveSimulation.SCAN_VIEW_WORLD_UP:
 				_draw_world_marks(canvas, place)
+		if view() != DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
+			_draw_track(canvas, place)
 		_draw_under_scan(canvas, place)
 		return
 	var key := _marks_key(place, area)
 	if layer == LAYER_MARKS:
-		var drawn := _draw_scan(canvas, place)
-		drawn.merge({sim = sim, revision = _revision_shown, view = sim.scan_view(), key = key,
-				time = sim.dive_time()})
+		var drawn := _draw_scan(canvas, place, frame.get(&"slice", {}))
+		drawn.merge({sim = sim, revision = _revision_shown, view = view(), key = key,
+				time = sim.dive_time(), slice = _slice_half()})
 		_drawn[index] = drawn
 		return
 	_draw_over_scan(canvas, place, frame.heading_m)
@@ -729,12 +921,14 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 	var bearing := sim.heading_degrees()
 	var heading := sim.heading()
 	var top := sim.vessel_top()
-	var heading_m := HEADING_M
+	var heading_m := span_m * PAIR_HEADING_SHARE
 	var vessel := area * WORLD_VESSEL_AT
-	var scale := minf(area.x / WORLD_SPAN_M, area.y * (1.0 - WORLD_VESSEL_AT.y) / WORLD_BELOW_M)
+	var scale := minf(area.x / span_m, area.y * (1.0 - WORLD_VESSEL_AT.y) / (span_m * WORLD_BELOW_SHARE))
+	var turned := orbit
 	var place := func(offset: Vector3) -> Vector2:
-		return vessel + world_up_place(offset, bearing) * scale
-	match sim.scan_view():
+		return vessel + world_up_place(offset, bearing, turned) * scale
+	var frame := {}
+	match view():
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 			vessel = Vector2(area.x * 0.5, area.y * SCOPE_VESSEL_AT)
 			scale = scope_scale(area, _scope.x)
@@ -742,16 +936,21 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 			place = func(offset: Vector3) -> Vector2:
 				return vessel + scope_place(offset, heading, bearing, top) * scale
 		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
-			scale = area.y * (1.0 - PAIR_VESSEL_AT.y) / PAIR_BELOW_M
+			scale = area.x / span_m
 			if index == 0:
-				vessel = Vector2(area.x * PAIR_VESSEL_AT.x, area.y * 0.5)
+				vessel = area * 0.5
 				place = func(offset: Vector3) -> Vector2:
-					return vessel + plan_place(offset, bearing) * scale
+					return vessel + plan_place(offset) * scale
 			else:
-				vessel = Vector2(area.x * PAIR_VESSEL_AT.x, area.y * PAIR_VESSEL_AT.y)
+				vessel = area * PAIR_VESSEL_AT
+				var slice := sim.course_heading()
+				var stretch := exaggeration()
 				place = func(offset: Vector3) -> Vector2:
-					return vessel + section_place(offset, bearing) * scale
-	return {place = place, vessel = vessel, scale = scale, heading_m = heading_m}
+					return vessel + section_place(offset, slice, stretch) * scale
+				frame = {vertical = scale * stretch, slice = {across = _right(slice), half = _slice_half(),
+						head = sim.head_position()}}
+	frame.merge({place = place, vessel = vessel, scale = scale, heading_m = heading_m})
+	return frame
 
 
 ## The words in one pane, each clear of the others, of the vessel's and
@@ -768,7 +967,7 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 ## in their place.
 func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVector2Array,
 		outlines: Array = [], grid: Dictionary = {}) -> ScanLabels:
-	var labels := ScanLabels.new(Rect2(Vector2.ZERO, area), FONT_SIZE)
+	var labels := _new_labels(Rect2(Vector2.ZERO, area))
 	var place: Callable = frame.place
 	var vessel: Vector2 = frame.vessel
 	if grid.is_empty():
@@ -783,32 +982,93 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVe
 		around = Vector2.ONE * (AIM_MARK_PX + MARKER_CLEAR_PX)
 		labels.block(Rect2(aim - around, around * 2.0))
 	var legend := StationTheme.LEGEND_COLOUR
-	var top := FONT_SIZE + 4.0
-	match sim.scan_view():
+	var top := font_size + 4.0
+	match view():
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 			var ahead := "AHEAD  m"
 			labels.place(ahead, [Vector2(vessel.x + 8.0, top), Vector2(vessel.x - 8.0 - labels.width(ahead), top),
 					Vector2(8.0, top), Vector2(area.x - labels.width(ahead) - 6.0, top)], legend, 0, true)
 		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 			# At the top left, else wherever its corners are clear of the vessel.
-			var title := "PLAN" if index == 0 else "SECTION"
+			var title := "PLAN  N UP" if index == 0 else "SECTION  ALONG THE COURSE"
 			var right := area.x - labels.width(title) - 6.0
 			labels.place(title, [Vector2(8.0, top), Vector2(right, top), Vector2(8.0, area.y - 6.0),
 					Vector2(right, area.y - 6.0)], legend, 0, true)
-	if sim.scan_view() == DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
+			_pair_labels(labels, index, area, frame)
+	if view() == DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 		_scope_ring_labels(labels, vessel, frame.scale, area)
 	_expected_labels(labels, place, area)
-	match sim.scan_view():
+	match view():
 		DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
 			_surface_label(labels, place, area)
 			_scope_down_label(labels, vessel, frame.scale, place)
 		DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 			if index == 1:
-				_section_scale_labels(labels, vessel, frame.scale, area)
+				_section_scale_labels(labels, vessel, frame.vertical, area)
 		DiveSimulation.SCAN_VIEW_WORLD_UP:
 			_world_scale_labels(labels, place)
 	_target_labels(labels, place)
 	return labels
+
+
+## The plan's and the section's own words (#197), which must show: the
+## plan's span across at its foot; the section's vertical exaggeration
+## ("V.E. x4", amber while it stretches, "true scale" at 1) at its foot, the
+## path's true signed pitch beside the Course where it leaves the vessel
+## ("+45 deg true"), and a pending Course's ("PENDING +30 deg  EXEC").
+func _pair_labels(labels: ScanLabels, index: int, area: Vector2, frame: Dictionary) -> void:
+	var foot := area.y - 6.0
+	var legend := StationTheme.LEGEND_COLOUR
+	var place: Callable = frame.place
+	var vessel: Vector2 = frame.vessel
+	if index == 0:
+		labels.place("%s across" % span_words(span_m), [Vector2(8.0, foot)], legend, 0, true)
+		if sim.has_pending_course():
+			var end: Vector2 = place.call(DriveSteering.direction_of(sim.pending_course_heading(),
+					sim.pending_course_pitch()) * _course_m())
+			_place_near(labels, "PENDING  EXEC", end, StationTheme.CAUTION_COLOUR, area)
+		return
+	var stretch := exaggeration()
+	var words := "V.E. x%d" % roundi(stretch) if stretch > 1.0 else "V.E. x1  true scale"
+	labels.place(words, [Vector2(area.x - labels.width(words) - 6.0, foot), Vector2(8.0, foot)],
+			StationTheme.CAUTION_COLOUR if stretch > 1.0 else legend, 0, true)
+	var along: Vector2 = place.call(sim.course_direction() * _course_m() * 0.5)
+	_place_near(labels, "%s true" % signed_degrees(sim.steered_pitch()), along, StationTheme.NOW_COLOUR, area)
+	if sim.has_pending_course():
+		var end: Vector2 = place.call(DriveSteering.direction_of(sim.pending_course_heading(),
+				sim.pending_course_pitch()) * _course_m())
+		_place_near(labels, "PENDING %s  EXEC" % signed_degrees(sim.pending_course_pitch()), end,
+				StationTheme.CAUTION_COLOUR, area)
+	labels.block(Rect2(vessel - Vector2.ONE * 2.0, Vector2.ONE * 4.0))
+
+
+## A word beside a place on the pane: right of it and over, else under, else
+## left of it, kept inside the pane; placed whatever lies there (it must
+## show), but clear of the words before it where it can be.
+func _place_near(labels: ScanLabels, text: String, at: Vector2, colour: Color, area: Vector2) -> void:
+	var wide := labels.width(text)
+	var places := []
+	for off: Vector2 in [Vector2(8.0, -6.0), Vector2(8.0, font_size + 4.0), Vector2(-wide - 8.0, -6.0),
+			Vector2(-wide - 8.0, font_size + 4.0)]:
+		var x := clampf(at.x + off.x, 4.0, maxf(area.x - wide - 4.0, 4.0))
+		var y := clampf(at.y + off.y, font_size + 2.0, area.y - font_size - 4.0)
+		places.append(Vector2(x, y))
+	if not labels.place(text, places, colour):
+		labels.place(text, places, colour, 0, true)
+
+
+## Degrees with their sign as Navigation writes a pitch: "+45 deg", "-10 deg",
+## "0 deg" (pitch + is diving).
+static func signed_degrees(degrees: float) -> String:
+	var whole := roundi(degrees)
+	return "%s%d deg" % ["+" if whole > 0 else "", whole]
+
+
+## How long the Course's line is drawn, metres: COURSE_M on the framed
+## display; a share of the span on the pair's, so it shows at every zoom
+## step (#197).
+func _course_m() -> float:
+	return COURSE_M if framed else span_m * PAIR_COURSE_SHARE
 
 
 ## Where the scan's own marks lie in a pane this big, through its `place`:
@@ -886,21 +1146,32 @@ func _draw_under_scan(canvas: Control, place: Callable) -> void:
 ## (`outlines`), for the words to keep off.
 ## The whole cloud and every patch's corners go through the view at once
 ## (_world_to_pane()), each mark's look worked out as the cloud was fetched.
-func _draw_scan(canvas: Control, place: Callable) -> Dictionary:
+## On the section (`slice`: {across, the unit across its slice; half, its
+## half-width; head}) each mark is as strong as slice_weight() of how far
+## off the slice it lies (#197): what lies within the Beam's width faintly,
+## nothing beyond.
+func _draw_scan(canvas: Control, place: Callable, slice := {}) -> Dictionary:
 	var to_pane := _world_to_pane(place, sim.head_position())
 	var on_pane := to_pane * _patch_corners
 	var outlines: Array[PackedVector2Array] = []
 	var sure: Array[float] = []
+	var weights := PackedFloat32Array()
 	for p in _patches.size():
 		var at := p * 4
 		outlines.append(PackedVector2Array([Vector2(on_pane[at].x, on_pane[at].y),
 				Vector2(on_pane[at + 1].x, on_pane[at + 1].y), Vector2(on_pane[at + 2].x, on_pane[at + 2].y),
 				Vector2(on_pane[at + 3].x, on_pane[at + 3].y)]))
-		sure.append(_patches[p].confidence * exp(-sim.patch_age(_patches[p]) / FADE_S))
-	for rock in _density_areas(place, canvas.size, outlines):
+		var weight := 1.0
+		if not slice.is_empty():
+			weight = slice_weight((_patches[p].centre - slice.head).dot(slice.across), slice.half)
+		weights.append(weight)
+		sure.append(_patches[p].confidence * exp(-sim.patch_age(_patches[p]) / FADE_S) * weight)
+	for rock in _density_areas(place, canvas.size, outlines, weights):
 		canvas.draw_colored_polygon(rock.polygon, DensityPalette.colour(rock.density,
 				DENSITY_ALPHA * maxf(rock.sureness, DENSITY_LEAST_ALPHA)))
 	for p in _patches.size():
+		if weights[p] <= 0.0:
+			continue
 		var sureness := sure[p]
 		var corners := outlines[p].duplicate()
 		if _face(corners) >= SURFACE_LEAST_FACE_PX:
@@ -920,6 +1191,11 @@ func _draw_scan(canvas: Control, place: Callable) -> Dictionary:
 		var at := Vector2(places[i].x, places[i].y)
 		if not within.has_point(at):
 			continue
+		var weight := 1.0
+		if not slice.is_empty():
+			weight = slice_weight((_point_positions[i] - slice.head).dot(slice.across), slice.half)
+			if weight <= 0.0:
+				continue
 		drawn.append(at)
 		var side := _point_sides[i]
 		if side <= 0.0:
@@ -927,7 +1203,7 @@ func _draw_scan(canvas: Control, place: Callable) -> Dictionary:
 					at + Vector2(-arm, arm), at + Vector2(arm, -arm)])
 			continue
 		var colour := _point_colours[i]
-		colour.a = maxf(colour.a * exp((_point_returned[i] - now) / FADE_S), POINT_LEAST_ALPHA)
+		colour.a = maxf(colour.a * exp((_point_returned[i] - now) / FADE_S), POINT_LEAST_ALPHA) * weight
 		canvas.draw_rect(Rect2(at.x - side * 0.5, at.y - side * 0.5, side, side), colour)
 	if not crosses.is_empty():
 		canvas.draw_multiline(crosses, StationTheme.faded(DOUBTFUL, SURVEY_ALPHA), 1.0)
@@ -941,7 +1217,14 @@ func _draw_over_scan(canvas: Control, place: Callable, heading_m: float) -> void
 	_draw_sweep_edge(canvas, place)
 	var vessel: Vector2 = place.call(Vector3.ZERO)
 	_draw_aim(canvas, place)
-	_dashes(canvas, vessel, place.call(sim.course_direction() * COURSE_M), COURSE_COLOUR)
+	_dashes(canvas, vessel, place.call(sim.course_direction() * _course_m()), COURSE_COLOUR)
+	if sim.has_pending_course():
+		# Pending under the Drive's autopilot (#195): dashed amber beside the
+		# live Course until EXEC, with a ring at its end (#197).
+		var pending: Vector2 = place.call(DriveSteering.direction_of(sim.pending_course_heading(),
+				sim.pending_course_pitch()) * _course_m())
+		_dashes(canvas, vessel, pending, StationTheme.CAUTION_COLOUR)
+		canvas.draw_arc(pending, 4.0, 0.0, TAU, 16, StationTheme.CAUTION_COLOUR, 1.5)
 	var coming := PackedVector2Array()
 	for step in _projected:
 		coming.append(place.call(step - head))
@@ -955,8 +1238,17 @@ func _draw_over_scan(canvas: Control, place: Callable, heading_m: float) -> void
 ## from the Head as far as it runs, or the running one's range left, a broad
 ## green bar to its end; each with a bar across its end. Past a plotted one,
 ## a thin line on to the reach the Head's heat allows, the plot's cap (#172).
-## Nothing with neither.
+## Nothing with neither. A pending plot (#195) is a dashed amber line along
+## the Course as dialled to its length, with a bar across its end (#197).
 func _draw_glide(canvas: Control, place: Callable) -> void:
+	if sim.has_pending_glide() and sim.pending_glide() > 0.0:
+		var way := DriveSteering.direction_of(sim.dialled_heading(), sim.dialled_pitch())
+		var from: Vector2 = place.call(Vector3.ZERO)
+		var end: Vector2 = place.call(way * sim.pending_glide())
+		_dashes(canvas, from, end, StationTheme.CAUTION_COLOUR)
+		if from.distance_to(end) > 1.0:
+			var bar := (end - from).orthogonal().normalized() * GLIDE_END_PX
+			canvas.draw_line(end - bar, end + bar, StationTheme.CAUTION_COLOUR, 2.0)
 	if not sim.gliding() and sim.glide_plotted() > 0.0 and sim.glide_reach() > sim.glide_plotted():
 		var on: Vector2 = place.call(sim.course_direction() * sim.glide_plotted())
 		var cap: Vector2 = place.call(sim.course_direction() * sim.glide_reach())
@@ -1157,10 +1449,10 @@ func _target_labels(labels: ScanLabels, place: Callable) -> void:
 		var text := "TARGET %s" % region.label
 		var wide := labels.width(text)
 		var middle := around.get_center()
-		var baseline := middle.y + FONT_SIZE * 0.35
+		var baseline := middle.y + font_size * 0.35
 		labels.place(text, [Vector2(around.end.x + 6.0, baseline), Vector2(around.position.x - 6.0 - wide, baseline),
 				Vector2(middle.x - wide * 0.5, around.position.y - 6.0),
-				Vector2(middle.x - wide * 0.5, around.end.y + FONT_SIZE), Vector2(middle.x - wide * 0.5, baseline)],
+				Vector2(middle.x - wide * 0.5, around.end.y + font_size), Vector2(middle.x - wide * 0.5, baseline)],
 				TARGET_COLOUR)
 
 
@@ -1232,7 +1524,7 @@ func _scope_down_label(labels: ScanLabels, vessel: Vector2, scale: float, place:
 	var end := vessel + down * (_scope.x - _scope.y * 0.5) * scale
 	var wide := labels.width("DOWN")
 	labels.place("DOWN", [end + Vector2(-wide - 8.0, 6.0), end + Vector2(8.0, 6.0),
-			end + Vector2(-wide - 8.0, -6.0), end + Vector2(8.0, FONT_SIZE)], StationTheme.LEGEND_COLOUR)
+			end + Vector2(-wide - 8.0, -6.0), end + Vector2(8.0, font_size)], StationTheme.LEGEND_COLOUR)
 
 
 ## The forward scope's range: each second ring's, beside the vessel's row
@@ -1243,7 +1535,7 @@ func _scope_ring_labels(labels: ScanLabels, vessel: Vector2, scale: float, area:
 	# Every second ring's range, or every fourth (eighth...) where they would
 	# crowd, so the numbers stay apart enough to read.
 	var every := 2
-	while every * tick_m * scale < labels.width("%d" % roundi(_scope.x)) + 3.0 * FONT_SIZE / 2.0:
+	while every * tick_m * scale < labels.width("%d" % roundi(_scope.x)) + 3.0 * font_size / 2.0:
 		every *= 2
 	# Off the scan where it can be; if no ring's number is, the first that is
 	# otherwise clear goes over it, so the scope never loses its range.
@@ -1255,8 +1547,8 @@ func _scope_ring_labels(labels: ScanLabels, vessel: Vector2, scale: float, area:
 			break
 		var text := "%d" % roundi(ring * tick_m)
 		var left := x - labels.width(text) - 4.0
-		var places := [Vector2(left, vessel.y + FONT_SIZE), Vector2(left, vessel.y - 6.0),
-				Vector2(left, vessel.y - 8.0 - FONT_SIZE)]
+		var places := [Vector2(left, vessel.y + font_size), Vector2(left, vessel.y - 6.0),
+				Vector2(left, vessel.y - 8.0 - font_size)]
 		if first.is_empty():
 			first = [text, places]
 		shown = labels.place(text, places, legend) or shown
@@ -1264,20 +1556,25 @@ func _scope_ring_labels(labels: ScanLabels, vessel: Vector2, scale: float, area:
 		labels.place(first[0], first[1], legend, 0, true)
 
 
-## The pair's grid: a line every TICK_M ahead and behind the Head, the same
-## in the plan and the section so the eye carries between them; in the
-## section a line at every TICK_M of depth, and the surface. Their words:
-## _section_scale_labels().
-func _draw_grid(canvas: Control, vessel: Vector2, scale: float, section: bool) -> void:
+## The plan's and the section's grid (#197): a line every grid_m() each
+## way of the vessel, the same spacing in both so the eye carries between
+## them; in the section the lines across are depths (every grid_m() of
+## depth, stretched with the rest), the surface's the strong one with the
+## sky above it. Their words: _section_scale_labels().
+func _draw_grid(canvas: Control, frame: Dictionary, section: bool) -> void:
 	var faint := StationTheme.RULE_COLOUR
-	var steps := ceili(canvas.size.x / (TICK_M * scale)) + 1
+	var vessel: Vector2 = frame.vessel
+	var step: float = grid_m() * frame.scale
+	var steps := ceili(canvas.size.x / step) + 1
 	for i in range(-steps, steps + 1):
-		var x := vessel.x + i * TICK_M * scale
-		canvas.draw_line(Vector2(x, 0.0), Vector2(x, canvas.size.y), faint, 2.0 if i == 0 else 1.0)
+		var x := vessel.x + i * step
+		canvas.draw_line(Vector2(x, 0.0), Vector2(x, canvas.size.y), faint, 1.0)
 	if not section:
-		canvas.draw_line(Vector2(0.0, vessel.y), Vector2(canvas.size.x, vessel.y), faint, 1.0)
+		for i in range(-steps, steps + 1):
+			var y := vessel.y + i * step
+			canvas.draw_line(Vector2(0.0, y), Vector2(canvas.size.x, y), faint, 1.0)
 		return
-	for line: Vector2 in _depth_lines(vessel, scale, canvas.size):
+	for line: Vector2 in _depth_lines(vessel, frame.vertical, canvas.size):
 		if line.x == 0.0:
 			canvas.draw_rect(Rect2(0.0, 0.0, canvas.size.x, line.y), StationTheme.SURFACEWARD_COLOUR)
 			canvas.draw_line(Vector2(0.0, line.y), Vector2(canvas.size.x, line.y), StationTheme.LEGEND_COLOUR, 2.0)
@@ -1285,27 +1582,85 @@ func _draw_grid(canvas: Control, vessel: Vector2, scale: float, section: bool) -
 			canvas.draw_line(Vector2(0.0, line.y), Vector2(canvas.size.x, line.y), faint, 1.0)
 
 
-## The section's depth lines in a pane this big: each Vector2(its depth,
-## metres, where it is down the pane), every TICK_M from the surface.
-func _depth_lines(vessel: Vector2, scale: float, area: Vector2) -> Array[Vector2]:
+## The grid's spacing, metres: about GRID_SHARE of the span, a 1, 2 or 5
+## times a power of ten.
+func grid_m() -> float:
+	var rough := span_m * GRID_SHARE
+	var power := pow(10.0, floorf(log(rough) / log(10.0)))
+	for nice: float in [1.0, 2.0, 5.0, 10.0]:
+		if nice * power >= rough * 0.75:
+			return nice * power
+	return 10.0 * power
+
+
+## The section's depth lines in a pane this big, `vertical` pixels to a
+## metre of depth: each Vector2(its depth, metres, where it is down the
+## pane), every grid_m() from the surface.
+func _depth_lines(vessel: Vector2, vertical: float, area: Vector2) -> Array[Vector2]:
 	var depth := -sim.head_position().y
-	var first := floori((depth - vessel.y / scale) / TICK_M)
+	var tick := grid_m()
+	var first := floori((depth - vessel.y / vertical) / tick)
 	var lines: Array[Vector2] = []
-	for line in range(maxi(first, 0), first + ceili(area.y / (TICK_M * scale)) + 2):
-		lines.append(Vector2(line * TICK_M, vessel.y + (line * TICK_M - depth) * scale))
+	for line in range(maxi(first, 0), first + ceili(area.y / (tick * vertical)) + 2):
+		lines.append(Vector2(line * tick, vessel.y + (line * tick - depth) * vertical))
 	return lines
 
 
 ## The section's words: each second depth line's depth at the left, just
 ## over it, and "surface" at the right over the surface line, else under it.
-func _section_scale_labels(labels: ScanLabels, vessel: Vector2, scale: float, area: Vector2) -> void:
+func _section_scale_labels(labels: ScanLabels, vessel: Vector2, vertical: float, area: Vector2) -> void:
 	var legend := StationTheme.LEGEND_COLOUR
-	for line: Vector2 in _depth_lines(vessel, scale, area):
+	for line: Vector2 in _depth_lines(vessel, vertical, area):
 		if line.x == 0.0:
 			var right := area.x - labels.width("surface") - 6.0
-			labels.place("surface", [Vector2(right, line.y - 5.0), Vector2(right, line.y + FONT_SIZE)], legend)
-		elif roundi(line.x / TICK_M) % 2 == 0:
+			labels.place("surface", [Vector2(right, line.y - 5.0), Vector2(right, line.y + font_size)], legend)
+		elif roundi(line.x / grid_m()) % 2 == 0:
 			labels.place("%d m" % roundi(line.x), [Vector2(8.0, line.y - 4.0)], legend)
+
+
+## Half the width of the section's slice, metres (#197): the Beam's cone's
+## half-width at its reach, so what the Beam could have heard either side of
+## the slice is drawn on it.
+func _slice_half() -> float:
+	return sim.beam_reach() * tan(deg_to_rad(sim.beam_half_angle()))
+
+
+## How strongly a mark `across` metres off the section's slice of half-width
+## `half` is drawn on it (#197): wholly on the slice, SLICE_FAINT within the
+## Beam's width, not at all beyond.
+static func slice_weight(across: float, half: float) -> float:
+	var off := absf(across)
+	if off <= half * SLICE_ON_SHARE:
+		return 1.0
+	return SLICE_FAINT if off <= half else 0.0
+
+
+## The section's slice seen from above (#197): a faint band along the
+## Course's heading through the vessel, as wide as the Beam's reach either
+## side (_slice_half()), its middle line dashed.
+func _draw_slice(canvas: Control, place: Callable) -> void:
+	var onward := _onward(sim.course_heading())
+	var across := _right(sim.course_heading()) * _slice_half()
+	var reach := onward * span_m
+	var band := PackedVector2Array([place.call(-reach - across), place.call(reach - across),
+			place.call(reach + across), place.call(-reach + across)])
+	canvas.draw_colored_polygon(band, StationTheme.faded(StationTheme.SELECTED_COLOUR, SLICE_BAND_ALPHA))
+	_dashes(canvas, place.call(-reach), place.call(reach),
+			StationTheme.faded(StationTheme.SELECTED_COLOUR, SLICE_BAND_ALPHA * 4.0))
+
+
+## The dive's track behind (remembered_track(), #197): a dim line from where
+## the dive began, its start ringed as where it entered from the surface.
+## The moving map is the plan zoomed out (design 32).
+func _draw_track(canvas: Control, place: Callable) -> void:
+	var head := sim.head_position()
+	var line := PackedVector2Array()
+	for at in _track:
+		line.append(place.call(at - head))
+	if line.size() > 1:
+		canvas.draw_polyline(line, StationTheme.faded(StationTheme.LEGEND_COLOUR, TRACK_ALPHA), 1.5)
+	if not line.is_empty():
+		canvas.draw_arc(line[0], ENTRY_PX, 0.0, TAU, 16, StationTheme.LEGEND_COLOUR, 1.5)
 
 
 ## The surface on the forward scope (#173, the play test's finding 19), as
@@ -1360,8 +1715,8 @@ func _surface_label(labels: ScanLabels, place: Callable, area: Vector2) -> void:
 		if absf(along.x) < 0.001:
 			continue
 		var y: float = point.y + (x + wide * 0.5 - point.x) * along.y / along.x
-		var up := -5.0 if surface.sky.y < 0.0 else float(FONT_SIZE)
-		var down := float(FONT_SIZE) if surface.sky.y < 0.0 else -5.0
+		var up := -5.0 if surface.sky.y < 0.0 else float(font_size)
+		var down := float(font_size) if surface.sky.y < 0.0 else -5.0
 		places.append(Vector2(x, y + up))
 		places.append(Vector2(x, y + down))
 	labels.place("surface", places, StationTheme.LEGEND_COLOUR)
@@ -1532,7 +1887,12 @@ func rock_under(at: Vector2) -> Dictionary:
 		_hovered_for = [at, _revision_shown, key]
 		_hovered = {}
 		var local := at - pane.position
-		var areas := _density_areas(frame.place, pane.size)
+		var weights := PackedFloat32Array()
+		if frame.has(&"slice"):
+			for patch in _patches:
+				weights.append(slice_weight((patch.centre - frame.slice.head).dot(frame.slice.across),
+						frame.slice.half))
+		var areas := _density_areas(frame.place, pane.size, [], weights)
 		for i in range(areas.size() - 1, -1, -1):
 			var rock: Dictionary = areas[i]
 			if Geometry2D.is_point_in_polygon(local, rock.polygon):
@@ -1567,8 +1927,10 @@ func hover_lines() -> PackedStringArray:
 ## the screen as far as the rock reaches (DENSITY_REACH_M, or halfway to the
 ## next patch); seen from above, the face over the rock under it. Those wholly
 ## off the pane are left out. `outlines` is each patch's corners on the pane,
-## as _draw_scan() has them; empty, they are worked out here.
-func _density_areas(place: Callable, area: Vector2, outlines: Array = []) -> Array[Dictionary]:
+## as _draw_scan() has them; empty, they are worked out here. `weights`, by
+## patch, fade each (the section's slice, #197); none, each is whole.
+func _density_areas(place: Callable, area: Vector2, outlines: Array = [],
+		weights := PackedFloat32Array()) -> Array[Dictionary]:
 	var head := sim.head_position()
 	var origin: Vector2 = place.call(Vector3.ZERO)
 	var up: Vector2 = (place.call(Vector3.UP * 10.0) as Vector2) - origin
@@ -1583,7 +1945,10 @@ func _density_areas(place: Callable, area: Vector2, outlines: Array = []) -> Arr
 		else:
 			for corner in patch.corners():
 				corners.append(place.call(corner - head))
-		var sureness := patch.confidence * exp(-sim.patch_age(patch) / FADE_S)
+		var weight := weights[p] if p < weights.size() else 1.0
+		if weight <= 0.0:
+			continue
+		var sureness := patch.confidence * exp(-sim.patch_age(patch) / FADE_S) * weight
 		for above: bool in [true, false]:
 			var estimate := patch.density_on(above)
 			if is_nan(estimate.x):
@@ -1662,7 +2027,7 @@ func _expected_labels(labels: ScanLabels, place: Callable, area: Vector2) -> voi
 	for expected in sim.expected_rocks():
 		var at: Vector2 = place.call(Vector3(0.0, -expected.depth - head.y, 0.0))
 		# Just into the rock below the Boundary, whichever way down goes.
-		var line := at + into * (FONT_SIZE * 0.5 + 4.0)
+		var line := at + into * (font_size * 0.5 + 4.0)
 		var text := expected_label(expected)
 		if labels.width(text) > area.x * 0.6:
 			text = expected_label(expected, true)
@@ -1671,5 +2036,5 @@ func _expected_labels(labels: ScanLabels, place: Callable, area: Vector2) -> voi
 		var places := []
 		for shift: int in range(EXPECTED_SHIFTS + 1) + range(-1, -EXPECTED_SHIFTS - 1, -1):
 			for x: float in [left, 8.0]:
-				places.append(Vector2(x, line.y + FONT_SIZE * 0.5 - 2.0 + step * shift * FONT_SIZE))
+				places.append(Vector2(x, line.y + font_size * 0.5 - 2.0 + step * shift * font_size))
 		labels.place(text, places, CERTAIN if expected.confirmed else DOUBTFUL)

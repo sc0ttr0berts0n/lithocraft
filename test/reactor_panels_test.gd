@@ -37,9 +37,9 @@ func test_the_reactor_is_a_pair_of_panels_with_its_keys_on_its_controls() -> voi
 
 	assert_object(reactor.right_panel()).is_not_null()
 	assert_object(reactor.key_list()).is_null()
-	# A Station not yet a pair keeps its key list (Navigation's is #197's).
-	assert_object(DiveTestKit.station(habitat, "Navigation").key_list()).is_not_null()
-	assert_object(DiveTestKit.station(habitat, "Navigation").right_panel()).is_null()
+	# Since #197 every Station is a pair: none keeps a key list.
+	assert_object(DiveTestKit.station(habitat, "Navigation").key_list()).is_null()
+	assert_object(DiveTestKit.station(habitat, "Navigation").right_panel()).is_not_null()
 
 
 func test_the_panels_fold_out_while_the_crew_is_at_the_reactor_and_back_when_not() -> void:
