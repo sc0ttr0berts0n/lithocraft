@@ -45,25 +45,25 @@ func test_surface_controls_messages_show_on_comms() -> void:
 		return not s.surface_messages().is_empty(), 1200.0, 0.5)).is_true()
 
 	var newest: String = sim.surface_messages().back()
-	assert_str(_written(Habitat.comms_reading(sim))).contains(newest)
+	assert_str(_written(CommsStation.status_lines(sim))).contains(newest)
 
 
 func test_the_links_mode_shows_light_while_open_and_sound_once_sealed() -> void:
 	var sim := _sealing()
 	DiveTestKit.run(sim, 5.0)
-	assert_str(_written(Habitat.comms_reading(sim))).contains("LIGHT")
+	assert_str(_written(CommsStation.status_lines(sim))).contains("LIGHT")
 
 	DiveTestKit.run_until(sim, &"boundary_crossed")
 	DiveTestKit.cancel_wobble(sim)  # The Reactor's crew sees to the new Wobble.
 	sim.advance(0.1)
 	# Warned before it changes: the light still up, the seal coming.
-	var warned := _written(Habitat.comms_reading(sim))
+	var warned := _written(CommsStation.status_lines(sim))
 	assert_str(warned).contains("LIGHT")
 	assert_str(warned).contains("TUNNEL SEALS")
 
 	DiveTestKit.run_until(sim, &"tunnel_sealed")
 	sim.advance(0.1)
-	assert_str(_written(Habitat.comms_reading(sim))).contains("SOUND")
+	assert_str(_written(CommsStation.status_lines(sim))).contains("SOUND")
 
 
 func test_stranded_comms_shows_the_rescues_progress() -> void:
@@ -71,7 +71,7 @@ func test_stranded_comms_shows_the_rescues_progress() -> void:
 	sim.advance(0.5)
 	assert_bool(sim.stranded()).is_true()
 
-	assert_str(_written(Habitat.comms_reading(sim)).to_lower()).contains("rescue")
+	assert_str(_written(CommsStation.status_lines(sim)).to_lower()).contains("rescue")
 
 
 func test_the_comms_screen_shows_the_link_and_the_bore_station_does_not() -> void:
@@ -119,8 +119,8 @@ func test_one_long_surface_message_does_not_shrink_comms_other_lines() -> void:
 		add_child(screen)
 		screen.set_instrument(Control.new())
 		screen.set_footer("Time x1")
-		screen.show_lines([link, Habitat.message_line("Hold your course.", false),
-				Habitat.message_line(words, true)])
+		screen.show_lines([link, CommsStation.message_line("Hold your course.", false),
+				CommsStation.message_line(words, true)])
 		await DiveTestKit.laid_out(self)
 		sizes.append(screen.status_font_size())
 		long_rects.append(screen.text_rects()[3])
@@ -137,8 +137,8 @@ func test_one_long_surface_message_does_not_shrink_comms_other_lines() -> void:
 
 
 func test_the_newest_message_wraps_onto_more_lines_than_an_older_one() -> void:
-	var older: Array = Habitat.message_line("Hold.", false)
-	var newest: Array = Habitat.message_line("Hold.", true)
+	var older: Array = CommsStation.message_line("Hold.", false)
+	var newest: Array = CommsStation.message_line("Hold.", true)
 	assert_int(newest[2]).is_greater(older[2])
 	assert_str(newest[0]).contains("Hold.")
 

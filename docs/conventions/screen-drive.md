@@ -1,7 +1,7 @@
 # The Drive's screen
 
 - The Drive's screen is a primary flight display (`FlightDisplay`, `view/flight_display.gd`), a picture drawn in its own `SubViewport`: the attitude ball, speed and depth tapes, heading tape, power, grip and steering, each read from the simulation's queries every frame;
-  its status lines are the Course, written as Navigation's screen writes it (`habitat.gd::_course_line()`), then whether the Drive follows it or how far off it steers (or how the dive ended), then the Glide (`_glide_drive_line()`: plotted, why it cannot start, the range left, dropping out, the Head at idle).
+  its status lines are the Course, written as Navigation's screen writes it (`StationView.course_line()`), then whether the Drive follows it or how far off it steers (or how the dive ended), then the Glide (`DriveStation._glide_drive_line()`: plotted, why it cannot start, the range left, dropping out, the Head at idle).
   In a Glide the power box reads GLIDE and the jet's output as a multiple of the full output, with the metres left (`_glide_power()`).
   A tape's scale is a `FlightTape`: the reading stays at its middle, a value's place is `place(value, reading)` (the short way round on the compass), and a bug off the tape is `pinned()` to its nearer end.
 - **The attitude ball** (#119) is a sphere fixed to the world, marked in pitch and heading, seen along where the Head points, so the vessel's white mark is fixed at its middle; its geometry is `AttitudeBall` (`view/attitude_ball.gd`), plain data tested directly, places on the unit disc that `FlightDisplay` scales by `ball_radius()`.
@@ -14,5 +14,5 @@
   The Course is always cyan (`StationTheme.SELECTED_COLOUR`), what the Drive steers for off it hollow in the same cyan (both are what the crew has selected), and where the Head points white.
 - The deviation is stated in one set of words on every screen that states it (`CourseDeviation`, `view/course_deviation.gd`: "30 deg up, 15 deg right", from `deviation_pitch()` and `deviation_heading()`):
   in the ball's foot, "OFF COURSE" beside the hollow mark over the words, shrunk by `FlightDisplay.fitting_size()` only if they would not fit whole (else FOLLOWS THE COURSE in green), in the Drive's status line ("off Course: 30 deg up") and in Navigation's second status line ("Drive is off the Course by 30 deg up", else "Drive follows the Course" in green).
-  `course_deviation_test.gd` stages a Habitat and fails if the two screens differ on the Course or the deviation; a new screen that shows either uses `_course_line()` and `CourseDeviation`.
+  `course_deviation_test.gd` stages a Habitat and fails if the two screens differ on the Course or the deviation; a new screen that shows either uses `StationView.course_line()` and `CourseDeviation`.
   Pitch follows the simulation's sign (+ diving), so steeper directions lie below the middle and the rock's half below the horizon.

@@ -206,21 +206,20 @@ func test_a_refused_glide_names_its_real_reason_and_never_says_no_rock() -> void
 			&"quiet_ship", &"off_the_course", &"head_too_hot", &"near_the_surface"]
 	var said := {}
 	for reason: StringName in reasons:
-		var words: String = _Habitat.glide_refusal_words(reason)
+		var words: String = StationView.glide_refusal_words(reason)
 		assert_str(words).is_not_empty()
 		assert_str(words.to_lower()).not_contains("no rock")
 		said[words] = true
 	assert_int(said.size()).is_equal(reasons.size())
-	assert_str(_Habitat.glide_refusal_words(&"head_too_hot").to_lower()).contains("heat")
-	assert_str(_Habitat.glide_refusal_words(&"near_the_surface").to_lower()).contains("surface")
+	assert_str(StationView.glide_refusal_words(&"head_too_hot").to_lower()).contains("heat")
+	assert_str(StationView.glide_refusal_words(&"near_the_surface").to_lower()).contains("surface")
 
 
 func test_navigation_s_glide_line_never_says_no_rock_in_unscanned_rock() -> void:
 	var sim := _dive(_uniform())
-	var line: Array = _Habitat._glide_plot_line(sim)
+	var line: Array = NavigationStation._glide_plot_line(sim)
 
 	assert_str(String(line[0]).to_lower()).not_contains("no rock")
 	assert_str(String(line[0])).contains("none plotted")
 
 
-const _Habitat := preload("res://view/habitat.gd")

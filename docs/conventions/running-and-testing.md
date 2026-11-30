@@ -66,7 +66,7 @@ It prints the PNG's path and exits 0; on any failure it prints why, leaves no PN
   `--out` defaults to `tools/screenshot/out/<list>-sheet.png`, and `--size` is the size every shot is taken at.
   A tile is its shot scaled down to 768 pixels wide, two to a row, at which the text on a Station's screen still reads; `--tile <width>` and `--columns <count>` change that (`--tile 1152` for no scaling).
   A shot that fails, in the list or in its staging, fails the sheet: the reason names the shot, the exit is 1 and no PNG is left at that path.
-  The same list gives the same sheet, byte for byte; each shot gets a fresh Habitat and the same seed as a shot alone (`ShotSheet`, `tools/screenshot/shot_sheet.gd`).
+  Each shot gets a fresh Habitat and the same seed as a shot alone (`ShotSheet`, `tools/screenshot/shot_sheet.gd`); two runs of one list can still differ in scattered pixels by a few levels (#216): compare against a second run of the old code.
 - The lists kept for each screen, and the rules for them: `screenshot-recipes.md`.
 - It is safe to run several at once, in one checkout or in several worktrees; each opens a silent window centred on the developer's second monitor (`SHOT_MONITOR` names another).
 - A staged Habitat is tested headless through `ShotPlan`, and a list and its layout through `ShotSheet` (`test/screenshot_test.gd`); the picture itself needs the window.

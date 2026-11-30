@@ -9,7 +9,7 @@ extends GdUnitTestSuite
 ## instrument is checked without being listed anywhere.
 const NOT_ON_A_SCREEN: Array[String] = [
 	"station_theme.gd",  # the one place the colours are written
-	"habitat.gd", "gimballed_station.gd", "gimbal.gd", "crew_member.gd", "arm.gd", "arm_view.gd",
+	"habitat.gd", "habitat_room.gd", "gimballed_station.gd", "gimbal.gd", "crew_member.gd", "arm.gd", "arm_view.gd",
 	"hull_feel.gd", "hull_groans.gd", "slip_sound.gd",
 	"habitat_lights.gd", "power_step_sound.gd",  # the room's lamps and the shed's sound
 	"column_look.gd", "column_strip.gd", "feature_look.gd", "bore_glass.gd",
@@ -20,6 +20,8 @@ const NOT_ON_A_SCREEN: Array[String] = [
 	"aft_window.gd", "aft_look.gd",  # the Tail seen through the aft window: the bead and the jet (#182)
 	"start_menu.gd", "outcome_screen.gd", "controls_panel.gd",
 	"debug_panel.gd", "dive_view.gd", "key_prompt.gd", "key_map.gd",
+	"dive_notices.gd",  # the centre notice, screen-space text over the crew's view
+	"centre_dot.gd",  # the centre dot over the crew's view
 ]
 
 

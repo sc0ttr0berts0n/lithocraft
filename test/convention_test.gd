@@ -180,6 +180,10 @@ const OTHER_SENSES := {
 	"view/crew_member.gd": {
 		"cylinder": "plain geometry: the shape the crew member may stand in; not the Bore",
 	},
+	"view/drive_station.gd": {
+		"primary": "the real instrument's name, a primary flight display; not the ACTIVE channel",
+		"seat": "the Cockpit is the Drive's seat (GLOSSARY.md); not a name for a Station",
+	},
 	"view/feature_look.gd": {
 		"tube": "a fulgurite is a glass tube; not the Bore",
 		"core": "a fulgurite's glass core; not the Bore or the Column",
@@ -191,8 +195,10 @@ const OTHER_SENSES := {
 		"primary": "the real instrument's name, a primary flight display; not the ACTIVE channel",
 	},
 	"view/habitat.gd": {
-		"primary": "the real instrument's name, a primary flight display; not the ACTIVE channel",
 		"seat": "what the Arm does to the crew member (seat_at()); not a name for a Station",
+		"tube": "the shape of the mesh the Column is drawn on (HabitatRoom); not a name for the Bore",
+	},
+	"view/habitat_room.gd": {
 		"tube": "the shape of the mesh the Column is drawn on (_column_tube()); not a name for the Bore",
 		"cylinder": "Godot's cylinder meshes; not the Bore",
 		"ink": "the colour of an end cap's lettering; not Feedstock",

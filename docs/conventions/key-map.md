@@ -4,9 +4,9 @@ Stand-in keys until the Stations get their own widgets, levers and knobs.
 `KeyMap.BINDINGS` (`view/key_map.gd`) is the one source: the Habitat's input, walking (`crew_member.gd` reads `KeyMap.held(&"walk")`), each Station's key panel, every key hint in a reading or notice and the F1 controls all read it, so none can disagree with what a key does.
 Never write a key's name into text by hand: use `KeyMap.label(action)` ("[N/M]") or `KeyMap.label(action, index)` ("[N]").
 
-**Adding a key is one line** in `BINDINGS`: `{where = <ANYWHERE or DiveSimulation.STATION_...>, keys = [KEY_...], does = "what it does", action = &"name"}`, plus its handler in `habitat.gd`, `func _key_<action>(index: int)` (`index` is which of the keys was pressed; `_minus_plus(index)` reads a "-/+" pair).
+**Adding a key is one line** in `BINDINGS`: `{where = <ANYWHERE or DiveSimulation.STATION_...>, keys = [KEY_...], does = "what it does", action = &"name"}`, plus its handler `func _key_<action>(index: int)` in the class of its place (a Station's in its `StationView`, `habitat-parts.md`; `index` is which of the keys was pressed; `StationView.minus_plus(index)` reads a "-/+" pair).
 The panel, F1 and the dispatch follow with no other change.
-`key_map_test.gd` fails if the handler is missing, if two press bindings share a key at one place, or if a Station key would be shadowed where it is shown.
+`key_map_test.gd` fails if the handler is missing or is on another place's class, if two press bindings share a key at one place, or if a Station key would be shadowed where it is shown.
 
 - **Where**: a Station binding runs only while `_at` that Station; ANYWHERE always.
   A key may be bound at several places (Z / X and J / L plot the Course at Navigation and nudge off it at the Drive); a press runs the first binding, in list order, that applies where the crew stands.
@@ -21,12 +21,12 @@ The panel, F1 and the dispatch follow with no other change.
 - **The Cockpit** (`KeyMap.COCKPIT`, #180) is a place inside the Drive: seated, `_wheres()` is [ANYWHERE, COCKPIT, DRIVE], so its bindings sit early in `BINDINGS` to come first over Esc, A / D and the Drive's E and F, and `places()` moves it after the Drive in F1.
   No key is bound twice at one place; the Cockpit's F, E, Esc and A / D shadow the Drive's and Anywhere's on purpose while seated, which is why the Drive's autopilot moves to R there.
   The Beam's aim keys kept their action names (`beam_aim_across`, `beam_aim_up`; Scenario steps name them) and changed only their text, "beam roll" and "beam pitch".
-- **Held keys that share a press key** (#179): A / D are both `next_station` (a press) and `arm_round` (held), W / S both `walk` and `arm_along`; facing the Column while held, `_key_next_station` does nothing and `_ride_the_arm()` reads the held keys, so each key does one thing in each state. Seated (`Arm.seating()`) neither rides: the Cockpit's W / S / A / D steer.
+- **Held keys that share a press key** (#179): A / D are both `next_station` (a press) and `arm_round` (held), W / S both `walk` and `arm_along`; facing the Column while held, `_key_next_station` does nothing and `ArmRiding.ride()` reads the held keys, so each key does one thing in each state. Seated (`Arm.seating()`) neither rides: the Cockpit's W / S / A / D steer.
 - **A new place**: give its bindings a new `where`; F1 lists every place in `KeyMap.places()` with its title from `habitat.gd::_build_controls` (except `KeyMap.DEBUG`), and the dispatch runs them once `_wheres()` includes it.
 - **The debug menu** is the place `KeyMap.DEBUG`: its keys run only while the menu shows (`_wheres()` adds it then), and numpad minus (an ANYWHERE binding, `debug_menu`) opens and closes it.
   Each debug binding has one key, so the menu can write its `does` beside it; `DebugPanel.LAYOUT` places each numpad key (`key`, `at`, `span`; Num Lock, which does nothing, is left out), and a key with no debug binding shows what it does anywhere, or is dimmed.
   Its handlers pass what `DiveSimulation.debug_*` returns to `DebugPanel.report()`, so a refusal shows on the status line (or, for the overlay, toggle the view); they are not crew controls and F1 does not list them.
-  A new debug key: a binding with `where = DEBUG` on a free numpad key, its `_key_debug_<name>` handler, and its `debug_*` command with a test (see `debug-commands.md`).
+  A new debug key: a binding with `where = DEBUG` on a free numpad key, its `_key_debug_<name>` handler in `DebugPanel`, and its `debug_*` command with a test (see `debug-commands.md`).
   The numpad's own prompts: the main keys' pictures for digits, + - and *; Xelu's "Slash" is a backslash, so `/` and `.` are blank keys with glyphs; the tall + and Enter use the pack's `_Tall_` pictures (`KeyPrompt.texture(code, true)`).
 
 | Where | Keys |

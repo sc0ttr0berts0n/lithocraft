@@ -299,8 +299,8 @@ func test_in_the_cockpit_off_vertical_a_roll_steers_nothing_and_says_why() -> vo
 
 	assert_float(sim.steered_heading()).is_equal(heading)
 	assert_float(sim.steered_pitch()).is_equal(pitch)
-	assert_bool(habitat._notice.visible).is_true()
-	assert_str(habitat._notice.text).contains(KeyMap.label(&"cockpit_roll"))
+	assert_bool(habitat.notices().showing()).is_true()
+	assert_str(habitat.notices().text()).contains(KeyMap.label(&"cockpit_roll"))
 
 
 func test_in_the_cockpit_the_drive_autopilot_has_its_own_key() -> void:
