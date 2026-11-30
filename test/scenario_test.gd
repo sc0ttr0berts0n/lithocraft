@@ -112,7 +112,7 @@ static func _intention_arguments(sim: DiveSimulation) -> Dictionary:
 		&"select_channel": [[DiveSimulation.CHANNEL_ACTIVE], [DiveSimulation.CHANNEL_STANDBY]],
 		&"tune_frequency": [[sim.wobble_frequency() * 1.5]],
 		&"tune_amplitude": [[sim.wobble_amplitude() * 0.5]],
-		&"set_upload_priority": [[DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST]],
+		&"sort_upload_queue": [[DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST]],
 		&"set_beam_width": [[DiveSimulation.BEAM_NARROW], [DiveSimulation.BEAM_WIDE]],
 		&"set_power_priority": [[&"fabricator", 1]],
 		# Navigation's COURSE TO TARGET (#197) is a set_course() aimed at a target
@@ -636,7 +636,7 @@ func test_a_relight_that_fails_leads_to_the_link_cooling_and_the_rescue() -> voi
 	var sim := _first_relight(false)
 	assert_str(DiveTestKit.phase_title(sim)).is_equal("Still dark")
 	assert_str(DiveTestKit.next_step_id(sim)).is_equal(&"link")
-	sim.set_upload_priority(DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST)
+	sim.sort_upload_queue(DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST)
 	sim.advance(0.1)
 	assert_str(DiveTestKit.step_state(sim, &"link")).is_equal(DiveSimulation.STEP_DONE)
 	assert_str(DiveTestKit.next_step_id(sim)).is_equal(&"cool")

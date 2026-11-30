@@ -1,5 +1,5 @@
 ## The survey data aboard, its sending up the link to the surface, and its
-## payment: what is waiting aboard and in what priority it goes up, what has
+## payment: what is waiting aboard and in what order it goes up, what has
 ## reached the surface and been paid for (across every dive), and what each
 ## dive came to once the Lithocraft is home.
 ##
@@ -21,13 +21,11 @@
 class_name SurveyLink
 extends RefCounted
 
-## Upload priorities: which waiting survey stretch goes up the link next.
+## The sorts the crew can ask of the queue (sort()), each done once: the
+## queue then holds that order, new records joining at its foot.
 const OLDEST_FIRST := &"oldest_first"
 const NEWEST_FIRST := &"newest_first"
 const MOST_VALUABLE_FIRST := &"most_valuable_first"
-## The crew's own order, set by moving records in the queue (move()): the
-## queue as it stood, each new record joining at its foot.
-const CREW_ORDER := &"crew_order"
 
 ## What the link draws while sending, in the units of set_power(). Counted
 ## only once the plasma is lost, when it runs on the emergency store. Real
@@ -40,14 +38,21 @@ const _LINK_DRAW := 0.05
 ## arrived, and what was paid for them all, across every dive.
 var _uploaded: Array[SurveyStretch] = []
 var _paid := 0.0
-## Completed stretches still aboard, oldest first, and the one the link is
-## sending now (null when it must be chosen again).
+## Completed stretches still aboard, in the crew's order (the first goes up
+## first), and the one the link is sending now (null when it must be chosen
+## again). The order changes only when the crew moves a record or sorts; each
+## new record joins at the foot.
 var _waiting: Array[SurveyStretch] = []
 var _sending: SurveyStretch = null
+## Stretch -> how many records were kept before it, this dive: the order they
+## were recorded in, for sorting oldest or newest first.
+var _kept_at := {}
+var _kept := 0
 ## Stretch -> metres of it that have already reached the surface: the
-## transmission in flight, and any the priority set aside part-way up.
+## transmission in flight, and any a move or a sort set aside part-way up.
 var _sent := {}
-var _priority := OLDEST_FIRST
+## The sort the crew last asked for.
+var _last_sort := OLDEST_FIRST
 ## Whether the link sends the survey aboard up.
 var _uploading := true
 ## Whether the link holds its transmissions where they are (Quiet Ship).
@@ -60,13 +65,16 @@ var _paid_before_dive := 0.0
 var _paid_by_link := 0.0
 
 
-## A new dive: nothing aboard, the link sending oldest first, and this dive's
-## pay counted from here. What was paid and what reached the surface stay.
+## A new dive: nothing aboard, the link sending in the order recorded, and
+## this dive's pay counted from here. What was paid and what reached the
+## surface stay.
 func begin_dive() -> void:
 	_waiting = []
 	_sending = null
+	_kept_at = {}
+	_kept = 0
 	_sent = {}
-	_priority = OLDEST_FIRST
+	_last_sort = OLDEST_FIRST
 	_uploading = true
 	_paused = false
 	_paid_by_link = 0.0
@@ -74,60 +82,56 @@ func begin_dive() -> void:
 	_paid_before_dive = _paid
 
 
-## A completed stretch, or a feature's record, joins the data waiting aboard.
+## A completed stretch, or a feature's record, joins the data waiting
+## aboard, at the foot of the queue: what is waiting keeps its order.
 func keep(stretch: SurveyStretch) -> void:
 	_waiting.append(stretch)
-	_sending = null  # It may now be the one to send first.
+	_kept_at[stretch] = _kept
+	_kept += 1
 
 
-static func is_priority(priority: StringName) -> bool:
-	return priority in [OLDEST_FIRST, NEWEST_FIRST, MOST_VALUABLE_FIRST, CREW_ORDER]
+static func is_sort(rule: StringName) -> bool:
+	return rule in [OLDEST_FIRST, NEWEST_FIRST, MOST_VALUABLE_FIRST]
 
 
-## Which waiting record goes up first. CREW_ORDER keeps the queue as it
-## stands now.
-func set_priority(priority: StringName) -> void:
-	if priority == CREW_ORDER:
-		_waiting = queue()
-	_priority = priority
+## Sorts the queue once by `rule` (one of the sorts), and it holds that order
+## from then on. The one in flight is set aside keeping its progress, as a
+## move does. Anything else is ignored.
+func sort(rule: StringName) -> void:
+	if not is_sort(rule):
+		return
+	_last_sort = rule
+	_waiting.sort_custom(_before.bind(rule))
 	_sending = null
 
 
-## The records aboard in the order the link sends them, the one going up
-## first: by the priority in force, or as the crew ordered them. A copy.
-func queue() -> Array[SurveyStretch]:
-	var order := _waiting.duplicate()
-	match _priority:
+## Whether `a` goes before `b` under `rule`; most valuable first keeps the
+## oldest first among equals, so the sort is the same whatever the order it
+## began from.
+func _before(a: SurveyStretch, b: SurveyStretch, rule: StringName) -> bool:
+	match rule:
 		NEWEST_FIRST:
-			order.reverse()
+			return _kept_at[a] > _kept_at[b]
 		MOST_VALUABLE_FIRST:
-			# Stable, so equal worth keeps the oldest first, as _next_to_send().
-			var values := {}
-			for stretch in order:
-				values[stretch] = stretch.value()
-			var ranked: Array[SurveyStretch] = []
-			for stretch in order:
-				var at := ranked.size()
-				for i in ranked.size():
-					if values[stretch] > values[ranked[i]]:
-						at = i
-						break
-				ranked.insert(at, stretch)
-			order = ranked
-	return order
+			if a.value() != b.value():
+				return a.value() > b.value()
+	return _kept_at[a] < _kept_at[b]
+
+
+## The records aboard in the order the link sends them, the one going up
+## first: the crew's order. A copy.
+func queue() -> Array[SurveyStretch]:
+	return _waiting.duplicate()
 
 
 ## Moves the record at place `from` in the queue() to place `to` (each
-## clamped into the queue), and the queue becomes the crew's order
-## (CREW_ORDER). The one in flight is set aside keeping its progress, as a
-## priority change does. Nothing with nothing aboard, or a record put back
-## where it was.
+## clamped into the queue). The one in flight is set aside keeping its
+## progress, as a sort does. Nothing with nothing aboard, or a record put
+## back where it was.
 func move(from: int, to: int) -> void:
 	var last := _waiting.size() - 1
 	if last < 0 or clampi(from, 0, last) == clampi(to, 0, last):
 		return
-	_waiting = queue()
-	_priority = CREW_ORDER
 	var record: SurveyStretch = _waiting.pop_at(clampi(from, 0, last))
 	_waiting.insert(clampi(to, 0, last), record)
 	_sending = null
@@ -155,7 +159,7 @@ func lose_transmission() -> void:
 
 
 ## Sends up to `metres` of survey data up the link, a stretch at a time in
-## the chosen priority, and pays for each stretch as the last of it reaches the
+## the queue's order, and pays for each stretch as the last of it reaches the
 ## surface. Nothing while paused.
 func send(metres: float) -> void:
 	if _paused:
@@ -173,6 +177,7 @@ func send(metres: float) -> void:
 		if sent >= stretch.length:
 			_sent.erase(stretch)
 			_waiting.erase(stretch)
+			_kept_at.erase(stretch)
 			_sending = null
 			_uploaded.append(stretch)
 			_paid += stretch.value()
@@ -181,21 +186,10 @@ func send(metres: float) -> void:
 			_sent[stretch] = sent
 
 
-## The waiting stretch the chosen priority sends next, or null if all of the
+## The waiting stretch at the head of the queue, or null if all of the
 ## survey is up.
 func _next_to_send() -> SurveyStretch:
-	if _waiting.is_empty():
-		return null
-	match _priority:
-		NEWEST_FIRST:
-			return _waiting.back()
-		MOST_VALUABLE_FIRST:
-			var best: SurveyStretch = _waiting[0]
-			for stretch in _waiting:
-				if stretch.value() > best.value():
-					best = stretch
-			return best
-	return _waiting[0]
+	return null if _waiting.is_empty() else _waiting[0]
 
 
 ## Sells everything still aboard at the surface and returns what it was paid.
@@ -206,6 +200,7 @@ func sell_aboard() -> float:
 		_uploaded.append(stretch)
 	_paid += carried
 	_waiting.clear()
+	_kept_at.clear()
 	_sent.clear()
 	_sending = null
 	return carried
@@ -214,6 +209,7 @@ func sell_aboard() -> float:
 ## Everything still aboard is lost, never having reached the surface.
 func lose_aboard() -> void:
 	_waiting.clear()
+	_kept_at.clear()
 	_sent.clear()
 	_sending = null
 
@@ -228,7 +224,9 @@ func draw(rate: float) -> float:
 
 ## The survey data aboard, in the order recorded. A copy.
 func aboard() -> Array[SurveyStretch]:
-	return _waiting.duplicate()
+	var recorded := _waiting.duplicate()
+	recorded.sort_custom(_before.bind(OLDEST_FIRST))
+	return recorded
 
 
 func aboard_value() -> float:
@@ -280,8 +278,10 @@ func transmission_sent() -> float:
 	return 0.0 if stretch == null else _sent.get(stretch, 0.0)
 
 
-func priority() -> StringName:
-	return _priority
+## The sort the crew last asked for (sort()); OLDEST_FIRST, the order
+## recorded, until they ask.
+func last_sort() -> StringName:
+	return _last_sort
 
 
 ## What putting right a dive that reached the surface cost, each part billed

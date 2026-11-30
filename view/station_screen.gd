@@ -160,6 +160,12 @@ func set_station_name(station_name: String) -> void:
 	_name.text = station_name
 
 
+## Whether the header strip has the autopilot's word at all: a Station with
+## no autopilot (Comms, #229) shows none, nor its box.
+func show_autopilot(shown: bool) -> void:
+	_autopilot_box.visible = shown
+
+
 ## The autopilot's state beside the name, in the colour of what it means
 ## (green engaged, amber as it lets go, white off).
 func set_autopilot(caption: String, meaning: StringName) -> void:
@@ -273,9 +279,10 @@ func set_footer(text: String) -> void:
 
 # --- What is on it, for pointing and for checks ---------------------------
 
-## The header strip's words: the name, then the autopilot's caption.
+## The header strip's words: the name, then the autopilot's caption if it
+## has one.
 func header_text() -> String:
-	return "%s   %s" % [_name.text, _autopilot.text]
+	return "%s   %s" % [_name.text, _autopilot.text] if _autopilot_box.visible else _name.text
 
 
 ## The text readings top to bottom: the header strip, each status line, then

@@ -1,8 +1,9 @@
 ## Observing from the Arm (#179), owned by the Habitat: locking on to a
 ## feature in the Column with a click, riding the Arm round the Column and
 ## along it, the Arm riding along with the feature locked on to, and the ring
-## on the Bore glass that marks it. Its keys (Space, and A / D carried) are
-## the Arm's.
+## on the Bore glass that marks it, amber while the feature will be through
+## the room before the crew can reach it (#231). Its keys (Space, and A / D
+## carried) are the Arm's.
 class_name ArmRiding
 extends RefCounted
 
@@ -10,7 +11,7 @@ extends RefCounted
 ## (#214), metres, looking up at it: the carriage rides the rail at their eye
 ## height and the chain hangs from it down to their harness, so level with
 ## the feature the two hid its middle and the Assay's spot. Well within the
-## simulation's reach for being alongside.
+## crew's reach for being alongside (CrewBody).
 const EYES_BELOW_M := 0.3
 
 var sim: DiveSimulation
@@ -40,6 +41,11 @@ var locked_z := NAN
 ## so they still look up past the carriage and the chain at it; never past
 ## AnalysisHead.SPOT_INSIDE of the way to the feature's end.
 var spot_z := NAN
+## Whether the feature locked on to will be out through the Tail end of the
+## room before riding can bring it within the crew's reach (worked out once a
+## frame in ride()): the ring on the glass turns amber, so a feature is never
+## lost without warning (#231).
+var out_of_reach := false
 ## Which way along the Bore is up (+1 toward +z), as gravity last had it
 ## clearly enough to tell: kept while gravity is square across the Bore.
 var _up_along := 1.0
@@ -98,10 +104,35 @@ func ride(up: Vector3) -> void:
 	if absf(up.z) > Arm.SQUARE_ACROSS:
 		_up_along = signf(up.z)
 	arm.follow(locked_z - _up_along * EYES_BELOW_M)
+	out_of_reach = locked != null and arm.is_holding() and _beyond_reach(locked_z)
 	spot_z = locked_z
 	if locked != null:
 		var short := EYES_BELOW_M - (locked_z - arm.rail_z()) * _up_along
 		spot_z += _up_along * clampf(short, 0.0, AnalysisHead.SPOT_INSIDE * locked.size_m / 2.0)
+
+
+## Whether a feature at `z` along the Bore will be through the room before the
+## crew's reach (Arm.reach()) comes level with it: the Column slides toward
+## the Tail at the vessel's speed, as fast as time runs, and the Arm rides
+## after it at Arm.RUN_SPEED, no further than Arm.furthest_reach().
+func _beyond_reach(z: float) -> bool:
+	var reach := arm.reach()
+	if z >= reach.x and z <= reach.y:
+		return false
+	var furthest := arm.furthest_reach()
+	var slide := maxf(sim.speed() * sim.time_rate(), 0.0)
+	if z < reach.x:
+		# Head-ward of the crew it slides their way; stopped, they ride to it,
+		# if the room lets them.
+		return slide <= 0.0 and z < furthest.x
+	if z > furthest.y:
+		return true
+	if slide <= 0.0:
+		return false
+	var closing := Arm.RUN_SPEED - slide
+	if closing <= 0.0:
+		return true
+	return (z - reach.y) / closing > (furthest.y - z) / slide
 
 
 ## The feature locked on to, or null for none in the Column.
@@ -129,8 +160,12 @@ func place_feature_ring() -> void:
 		if absf(z) > length / 2.0:
 			return
 		feature_ring.position.z = z
-		(feature_ring.material_override as StandardMaterial3D).albedo_color = (
-				FeatureLook.RECORDED_COLOUR if feature.is_recorded() else FeatureLook.OBSERVING_COLOUR)
+		var colour := FeatureLook.OBSERVING_COLOUR
+		if feature.is_recorded():
+			colour = FeatureLook.RECORDED_COLOUR
+		elif out_of_reach:
+			colour = StationTheme.CAUTION_COLOUR
+		(feature_ring.material_override as StandardMaterial3D).albedo_color = colour
 		feature_ring.visible = true
 
 

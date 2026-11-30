@@ -42,7 +42,7 @@ Given in chat on 29 November 2026, to `28-wave-2-as-built.md`'s "For the develop
 
 - **No key observes**: with the mouse captured, a click on a feature in the Column from the Arm locks on, and the Arm rides along with it as it slides through the Bore. Clicking it again lets go; another feature switches; the bare Column does nothing; Space, W / S, and A / D back to a Station also let go.
 - **The simulation observes only while the crew is alongside** (within 1.0 m); headless, with no place told, it keeps observing whatever is locked.
-- **Facing the Column, held A / D ride the Arm round it, W / S along it**, W toward the end gravity makes up, keeping its sense while gravity lies across; the eyes keep 1.4 m from the rail's ends, so about 4.6 to 10.8 m behind the Head is rideable.
+- **Facing the Column, held A / D ride the Arm round it, W / S along it**, W toward the end gravity makes up, keeping its sense while gravity lies across; the eyes keep 1.4 m from the rail's ends, so about 4.6 to 10.8 m behind the Head is rideable (overtaken by #231: the whole rail's run, design 40).
 - **Riding counts as being at the Bore Station**, which gains H, the Drive halt: the throttle to nothing and the Drive's autopilot off, ignored in a Glide, so a crew member alone can stop to look.
 - **Keys (integrator)**: A / D and W / S at the Arm do not meet the Cockpit's: seated, the Arm never rides and the Cockpit's W / S / A / D steer; a W pressed in the Cockpit no longer lets go of a feature locked on. The Bore Station's H meets no other Bore Station key (the Drive's H is another place).
 - Real basis: a geologist logs core by eye at arm's length and walks the core box with it; nothing is logged from across the room.
@@ -71,7 +71,7 @@ Gameplay calls the orchestrator kept, listed, not blocking:
 
 - Stopping the link (B) is a cut that loses the transmission in flight (#178).
 - The Drive at priority 2 means heavy use dims the lights and sheds the Bore Station before throttling the Drive (#177); at full power in the First dive the Bore Station's LOW POWER is lit amber (seen in the integrator's picture of the tunnel about to seal).
-- The Arm's observing window is about 4.6 to 10.8 m behind the Head (#179).
+- The Arm's observing window is about 4.6 to 10.8 m behind the Head (#179; overtaken by #231, design 40).
 - The cooling grades (0.32 / 0.48 / 0.64 heat per second) and a Head that cools in about five minutes (#172); the hull's grade is not built into the reach.
 - `fit_cooling` has no key or screen, a model only (#172), as `set_power_priority` and `fit_pulse_module` before it.
 

@@ -353,9 +353,10 @@ func _upload_line() -> String:
 	return "Aboard %d  up %d  paid %.0f" % [aboard, up, sim.paid()]
 
 
-## Which waiting data goes up first: the crew's choice, and its key.
+## How the queue was last sorted (#229: each sort is done once), and the
+## key that sorts it.
 func _priority_line() -> String:
-	return "%s %s" % [KeyMap.label(&"upload_priority"), PRIORITY_NAMES.get(sim.upload_priority(), "?")]
+	return "%s sort · last %s" % [KeyMap.label(&"sort_queue"), PRIORITY_NAMES.get(sim.last_upload_sort(), "?")]
 
 
 ## Where the Tail meets dense Medium, as [words, colour]: the nearest point

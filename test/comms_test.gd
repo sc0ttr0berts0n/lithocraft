@@ -90,7 +90,7 @@ func _click(habitat: Node3D, reading: StringName) -> bool:
 	return habitat.press_under_dot()
 
 
-func test_comms_is_a_station_with_its_own_place_call_and_autopilot() -> void:
+func test_comms_is_a_station_with_its_own_place_and_call_and_no_autopilot() -> void:
 	assert_array(DiveSimulation.STATIONS).contains([DiveSimulation.STATION_COMMS])
 	assert_int(DiveTestKit.station_place("Comms")).is_not_equal(-1)
 	var calls := {}
@@ -102,8 +102,7 @@ func test_comms_is_a_station_with_its_own_place_call_and_autopilot() -> void:
 
 	var sim := DiveSimulation.new(MediumLayout.uniform(DiveTestKit.rock()))
 	sim.set_autopilot(DiveSimulation.STATION_COMMS, true)
-	assert_bool(sim.autopilot(DiveSimulation.STATION_COMMS)).is_true()
-	assert_bool(sim.autopilot(DiveSimulation.STATION_BORE)).is_false()
+	assert_bool(sim.autopilot(DiveSimulation.STATION_COMMS)).is_false()
 
 
 func test_surface_controls_newest_message_shows_on_its_strip() -> void:
@@ -164,10 +163,11 @@ func test_comms_opens_as_a_pair_of_strips_and_a_close_up() -> void:
 	assert_str(left).not_contains("RESCUE")
 	var detail: CommsDetail = station.right_panel().instrument()
 	assert_str("\n".join(detail.texts())).contains("TRANSMISSION")
-	# Every key is on a control: LINK STOP / START [B] and AUTOPILOT [E].
+	# Every key is on a control: LINK STOP / START [B]; Comms has no autopilot (#229).
 	var keys := detail.buttons().filter(func(b: PanelButton) -> bool: return b.is_visible_in_tree()) \
 			.map(func(b: PanelButton) -> String: return b.key_text())
-	assert_array(keys).contains([KeyMap.label(&"link"), KeyMap.label(&"autopilot_comms")])
+	assert_array(keys).contains([KeyMap.label(&"link")])
+	assert_str("\n".join(detail.texts())).not_contains("AUTOPILOT")
 
 
 func test_clicking_a_strip_selects_it_for_the_close_up() -> void:
@@ -262,6 +262,40 @@ func test_the_queue_close_up_lists_every_record_in_the_order_they_go_up() -> voi
 		assert_bool(Rect2(Vector2.ZERO, detail.size).encloses(rows[i].rect)).is_true()
 
 
+## #229: U sorts the queue once, going round the sorts, and the SORT button
+## names the sort it does next.
+func test_the_sort_key_sorts_the_queue_once_and_names_the_next_sort() -> void:
+	var dense := Medium.new(&"dense", 1.0, 0.5, 0.0, 300.0, 1.0, {&"quartz": 1.0}, 0.5)
+	var sim := DiveSimulation.new(MediumLayout.uniform(dense))
+	sim.set_power(0.5)
+	DiveTestKit.run(sim, 300.0)
+	sim.set_power(0.0)
+	var comms := CommsStation.new()
+	comms.sim = sim
+	var seen := {}
+	for i in CommsStation.SORTS.size():
+		var rule := CommsStation.next_sort(sim)
+		comms._key_sort_queue(0)
+		assert_str(String(sim.last_upload_sort())).is_equal(String(rule))
+		seen[rule] = true
+		if rule == DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST:
+			var queue := sim.upload_queue()
+			for j in queue.size() - 1:
+				assert_float(queue[j].value()).is_greater_equal(queue[j + 1].value())
+	assert_int(seen.size()).is_equal(CommsStation.SORTS.size())
+
+	var detail := await _detail(sim, CommsStation.QUEUE)
+	var next_name: String = TunnelPanel.PRIORITY_NAMES[CommsStation.next_sort(sim)]
+	assert_str("\n".join(detail.texts())).contains("SORT: %s" % next_name.to_upper())
+
+
+func test_comms_header_strip_has_no_autopilot_word() -> void:
+	var habitat := await _seated_at_comms()
+	var station := DiveTestKit.station(habitat, "Comms")
+	assert_str(station.screen().header_text()).not_contains("AUTOPILOT")
+	assert_str(DiveTestKit.station(habitat, "Thermal").screen().header_text()).contains("AUTOPILOT")
+
+
 func test_any_surface_control_message_can_be_read_whole() -> void:
 	# The longest kind: the Glide's cost, about 550 characters (#201).
 	var long := ("Come home by a Glide: the Head melts the whole face and the vessel runs fast and straight, "
@@ -300,8 +334,8 @@ func test_reading_a_message_marks_it_read_and_shows_it_whole() -> void:
 func test_the_link_keys_and_the_queue_keys_are_at_comms() -> void:
 	var actions := KeyMap.bindings_at(DiveSimulation.STATION_COMMS).map(
 			func(b: Dictionary) -> StringName: return b.action)
-	assert_array(actions).contains([&"link", &"upload_priority", &"queue_move", &"read_message",
-			&"autopilot_comms"])
+	assert_array(actions).contains([&"link", &"sort_queue", &"queue_move", &"read_message"])
+	assert_array(actions).not_contains([&"autopilot_comms"])
 
 
 # --- PAID (#223) -----------------------------------------------------------------

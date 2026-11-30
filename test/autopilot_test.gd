@@ -22,6 +22,14 @@ func _offs(events: Array) -> Array:
 	return events.filter(func(e: Dictionary) -> bool: return e.type == &"autopilot_off")
 
 
+## The Stations with an autopilot: every one but Comms (#229).
+func _piloted() -> Array[StringName]:
+	var piloted: Array[StringName] = []
+	piloted.assign(DiveSimulation.STATIONS.filter(
+			func(s: StringName) -> bool: return s != DiveSimulation.STATION_COMMS))
+	return piloted
+
+
 ## Every crew command that changes a Station's setting, by the Station it
 ## belongs to. Not the Drive's levers, throttle and steering effort, nor its
 ## way back to the Course, which leave its autopilot engaged (#195,
@@ -34,8 +42,6 @@ func _setting_commands() -> Array:
 		[DiveSimulation.STATION_NAVIGATION, func(s: DiveSimulation) -> void: s.set_quiet_ship(true)],
 		[DiveSimulation.STATION_THERMAL, func(s: DiveSimulation) -> void: s.set_heat_split(0.5)],
 		[DiveSimulation.STATION_REACTOR, func(s: DiveSimulation) -> void: s.shift()],
-		[DiveSimulation.STATION_COMMS, func(s: DiveSimulation) -> void: s.set_upload_priority(DiveSimulation.UPLOAD_NEWEST_FIRST)],
-		[DiveSimulation.STATION_COMMS, func(s: DiveSimulation) -> void: s.set_uploading(false)],
 	]
 
 
@@ -44,16 +50,16 @@ func _setting_commands() -> Array:
 func test_every_autopilot_starts_off() -> void:
 	var sim := _sim()
 
-	for station in DiveSimulation.STATIONS:
+	for station in _piloted():
 		assert_bool(sim.autopilot(station)).is_false()
 
 
 func test_the_switch_engages_and_disengages_each_station_alone() -> void:
-	for station in DiveSimulation.STATIONS:
+	for station in _piloted():
 		var sim := _sim()
 		sim.set_autopilot(station, true)
 
-		for other in DiveSimulation.STATIONS:
+		for other in _piloted():
 			assert_bool(sim.autopilot(other)).is_equal(other == station)
 
 		sim.take_events()
@@ -77,13 +83,13 @@ func test_a_setting_command_disengages_its_stations_autopilot_and_says_so() -> v
 	for command in _setting_commands():
 		var sim := _sim()
 		sim.set_attended(command[0], true)  # The Drive's nudges need the crew there.
-		for station in DiveSimulation.STATIONS:
+		for station in _piloted():
 			sim.set_autopilot(station, true)
 		sim.take_events()
 
 		command[1].call(sim)
 
-		for station in DiveSimulation.STATIONS:
+		for station in _piloted():
 			assert_bool(sim.autopilot(station)).is_equal(station != command[0])
 		var offs := _offs(sim.take_events())
 		assert_int(offs.size()).is_equal(1)
@@ -93,7 +99,7 @@ func test_a_setting_command_disengages_its_stations_autopilot_and_says_so() -> v
 
 func test_taking_a_reading_leaves_the_autopilot_engaged() -> void:
 	var sim := _sim()
-	for station in DiveSimulation.STATIONS:
+	for station in _piloted():
 		sim.set_autopilot(station, true)
 	sim.take_events()
 
@@ -101,7 +107,7 @@ func test_taking_a_reading_leaves_the_autopilot_engaged() -> void:
 	sim.set_observed_feature(-1)
 	sim.advance(1.0)
 
-	for station in DiveSimulation.STATIONS:
+	for station in _piloted():
 		assert_bool(sim.autopilot(station)).is_true()
 	assert_array(_offs(sim.take_events())).is_empty()
 
@@ -110,13 +116,13 @@ func test_a_new_dive_starts_with_every_autopilot_off() -> void:
 	var sim := _sim()
 	sim.set_power(0.5)
 	DiveTestKit.run(sim, 5.0)
-	for station in DiveSimulation.STATIONS:
+	for station in _piloted():
 		sim.set_autopilot(station, true)
 	sim.debug_surface()
 
 	sim.new_dive()
 
-	for station in DiveSimulation.STATIONS:
+	for station in _piloted():
 		assert_bool(sim.autopilot(station)).is_false()
 
 
@@ -127,7 +133,6 @@ func test_with_the_autopilots_off_stations_hold_their_settings_through_steady_co
 	sim.set_power(0.4)
 	sim.set_heat_split(0.3)
 	sim.set_course(30.0, 45.0)
-	sim.set_upload_priority(DiveSimulation.UPLOAD_NEWEST_FIRST)
 	# Long enough for the Drive's turn onto the Course.
 	for i in 6000:
 		sim.advance(1.0)
@@ -140,7 +145,6 @@ func test_with_the_autopilots_off_stations_hold_their_settings_through_steady_co
 	assert_float(sim.heat_split()).is_equal(0.3)
 	assert_float(sim.pitch()).is_equal_approx(45.0, 0.5)
 	assert_float(sim.heading_degrees()).is_equal_approx(30.0, 0.5)
-	assert_str(String(sim.upload_priority())).is_equal(String(DiveSimulation.UPLOAD_NEWEST_FIRST))
 	assert_float(sim.speed()).is_equal_approx(speed_before, speed_before * 0.01)
 	assert_float(sim.vessel_wear()).is_equal(0.0)
 	assert_float(sim.head_wear()).is_equal(0.0)

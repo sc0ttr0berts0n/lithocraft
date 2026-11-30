@@ -15,9 +15,10 @@
 class_name CommsStation
 extends StationView
 
-## Upload priorities in the order the U key cycles them; the crew's own
-## order (dragging) is left by U for the first of them.
-const UPLOAD_PRIORITIES: Array[StringName] = [
+## The sorts in the order the U key goes round them, each sorting the queue
+## once (#229): the next after the one last asked for, so the first press
+## sorts most valuable first.
+const SORTS: Array[StringName] = [
 	DiveSimulation.UPLOAD_OLDEST_FIRST,
 	DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST,
 	DiveSimulation.UPLOAD_NEWEST_FIRST,
@@ -70,9 +71,11 @@ func paired() -> bool:
 
 ## Comms' pair of panels (#198): the strips on the left, in the body of its
 ## screen (CommsStrips), and the selected strip's close-up on the right
-## (CommsDetail), which the strips keep up to date.
+## (CommsDetail), which the strips keep up to date. Comms has no autopilot
+## (#229), so its header strip has no autopilot word.
 func build(room: Node3D) -> void:
 	_room = room
+	station.screen().show_autopilot(sim.has_autopilot(sim_name))
 	var strips := CommsStrips.new()
 	strips.sim = sim
 	strips.comms = self
@@ -228,10 +231,14 @@ func _key_read_message(_index: int) -> void:
 			return
 
 
-## Which survey goes up the link first, cycling through UPLOAD_PRIORITIES.
-func _key_upload_priority(_index: int) -> void:
-	var next := (UPLOAD_PRIORITIES.find(sim.upload_priority()) + 1) % UPLOAD_PRIORITIES.size()
-	sim.set_upload_priority(UPLOAD_PRIORITIES[next])
+## The sort U does next: the one after the sort last asked for, round SORTS.
+static func next_sort(sim: DiveSimulation) -> StringName:
+	return SORTS[(SORTS.find(sim.last_upload_sort()) + 1) % SORTS.size()]
+
+
+## Sorts the queue once, by next_sort(); the crew's order holds after it.
+func _key_sort_queue(_index: int) -> void:
+	sim.sort_upload_queue(next_sort(sim))
 
 
 ## Stop or start the link. While stranded it runs on the emergency store, so
@@ -239,6 +246,3 @@ func _key_upload_priority(_index: int) -> void:
 func _key_link(_index: int) -> void:
 	sim.set_uploading(not sim.uploading())
 
-
-func _key_autopilot_comms(_index: int) -> void:
-	_switch_autopilot()

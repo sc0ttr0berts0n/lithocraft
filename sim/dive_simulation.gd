@@ -44,13 +44,11 @@ const _AUTOPILOT_DRIVE_POWER := 0.3
 ## far apart (straight runs are merged into one piece). Metres.
 const _PATH_SAMPLE_M := 0.5
 
-## Upload priorities for set_upload_priority(): which waiting survey stretch
-## goes up the link next.
+## The sorts sort_upload_queue() does once: which waiting survey goes up the
+## link first until the crew changes the order again.
 const UPLOAD_OLDEST_FIRST := SurveyLink.OLDEST_FIRST
 const UPLOAD_NEWEST_FIRST := SurveyLink.NEWEST_FIRST
 const UPLOAD_MOST_VALUABLE_FIRST := SurveyLink.MOST_VALUABLE_FIRST
-## The crew's own order, set by move_in_queue(): new records join its foot.
-const UPLOAD_CREW_ORDER := SurveyLink.CREW_ORDER
 
 ## The walls of the tunnel behind (tunnel_walls()): lined with glass by the
 ## Crawl in porous rock, left lumpy and rough by a Glide in porous rock, or
@@ -596,7 +594,9 @@ func set_observed_feature(id: int) -> void:
 
 ## Where along the Column the crew are, metres behind the Head: told every
 ## step, as set_attended() is, from where the Arm carries them along the Bore.
-## A feature locked on to is observed only while they are alongside it. Until
+## A feature locked on to is observed only while they are alongside it: within
+## their body's reach along the Bore, from their feet to over their head
+## (CrewBody, #231), as gravity hangs them. Until
 ## anything says (NAN), they keep alongside whatever they lock on to.
 func set_crew_behind_head(metres: float) -> void:
 	_survey.set_crew_behind_head(metres)
@@ -613,22 +613,19 @@ func halt_drive() -> void:
 	_power = 0.0
 
 
-## Comms: which waiting survey data goes up the link first, one of the
-## UPLOAD_* priorities. Anything else is ignored. A transmission set aside
-## part-way up keeps what it has sent.
-func set_upload_priority(priority: StringName) -> void:
-	if SurveyLink.is_priority(priority):
-		_disengage_on_command(STATION_COMMS)
-		_link.set_priority(priority)
+## Comms: sorts the queue of survey waiting to go up the link once, by one
+## of the UPLOAD_* sorts (#229); the queue then holds that order, records
+## recorded later joining at its foot. Anything else is ignored. A
+## transmission set aside part-way up keeps what it has sent.
+func sort_upload_queue(rule: StringName) -> void:
+	_link.sort(rule)
 
 
 ## Comms: moves the record at place `from` in upload_queue() to place `to`
-## (#198, dragged in Comms' QUEUE), so the queue becomes the crew's order
-## (UPLOAD_CREW_ORDER). A transmission set aside keeps what it has sent, as
-## a priority change does. Nothing with nothing aboard, or a record put
+## (#198, dragged in Comms' QUEUE). A transmission set aside keeps what it
+## has sent, as a sort does. Nothing with nothing aboard, or a record put
 ## back where it was.
 func move_in_queue(from: int, to: int) -> void:
-	_disengage_on_command(STATION_COMMS)
 	_link.move(from, to)
 
 
@@ -638,7 +635,6 @@ func move_in_queue(from: int, to: int) -> void:
 ## the link runs on the emergency store, so stopping it keeps the store for a
 ## relight.
 func set_uploading(on: bool) -> void:
-	_disengage_on_command(STATION_COMMS)
 	_link.set_uploading(on)
 
 
@@ -918,7 +914,9 @@ func set_attended(station: StringName, attended: bool) -> void:
 ## the Course (ending any override) at slow, safe power, steering gently, and
 ## backs its power off to the grip limit while it slips; while it holds, the
 ## Course and the Glide plot pend until EXEC (exec_pending(), #195).
-## Navigation's, the Bore Station's and Comms' have no rule yet. Off, a Station holds its setting and does
+## Navigation's and the Bore Station's have no rule yet. Comms has no
+## autopilot (#229, has_autopilot()): the switch is refused there, and the
+## link sends whoever is at it. Off, a Station holds its setting and does
 ## nothing more; its calls still come. Any crew command at a Station that
 ## changes its setting or acts (a Shift, a relight) disengages its autopilot;
 ## taking a reading (a pulse, observing a feature) does not, nor do the
@@ -927,7 +925,7 @@ func set_attended(station: StringName, attended: bool) -> void:
 ## Disengaging raises &"autopilot_off"; the Drive's drops its pending set
 ## (&"pending_dropped").
 func set_autopilot(station: StringName, engaged: bool) -> void:
-	if not station in STATIONS or (not station in [STATION_BORE, STATION_COMMS] and _off_the_crew()):
+	if not has_autopilot(station) or (station != STATION_BORE and _off_the_crew()):
 		return
 	if not engaged:
 		_disengage(station, AUTOPILOT_OFF_BY_SWITCH)
@@ -1741,6 +1739,12 @@ func attended(station: StringName) -> bool:
 ## Whether this Station's autopilot is engaged; see set_autopilot().
 func autopilot(station: StringName) -> bool:
 	return _autopilot.get(station, false)
+
+
+## Whether this Station (one of STATIONS) has an autopilot to switch: every
+## one but Comms (#229: its queue is always the crew's order).
+func has_autopilot(station: StringName) -> bool:
+	return station in STATIONS and station != STATION_COMMS
 
 
 ## How many times normal the simulation runs now.
@@ -3141,7 +3145,13 @@ func observed_feature() -> int:
 ## Whether the crew are near enough along the Bore to the feature they locked
 ## on to for it to be observed now (set_crew_behind_head()); false with none.
 func observing_alongside() -> bool:
-	return _survey.alongside(_distance)
+	return _survey.alongside(_distance, _up_along_bore())
+
+
+## How much of gravity's up lies along the Bore toward the Tail, -1 to 1 (as
+## CrewBody has it): 1 diving straight down, -1 climbing straight up.
+func _up_along_bore() -> float:
+	return Vector3.DOWN.dot(_direction.normalized())
 
 
 ## The Bore Station's assay of the feature locked on to (#193): how sure its
@@ -3155,7 +3165,7 @@ func assay() -> Assay:
 	var feature: ColumnFeature = _survey.features()[id]
 	var to_tail := VESSEL_LENGTH_M - (_distance - feature.at)
 	var seconds := to_tail / _speed if _speed > 0.0 else INF
-	return Assay.new(feature, _survey.alongside(_distance), maxf(seconds, 0.0))
+	return Assay.new(feature, _survey.alongside(_distance, _up_along_bore()), maxf(seconds, 0.0))
 
 
 ## What the survey recorded so far is worth, aboard or already up: every
@@ -3696,8 +3706,8 @@ func next_step() -> Dictionary:
 
 
 ## The survey records aboard in the order the link sends them, the
-## transmission() first: by upload_priority(), or the crew's order
-## (move_in_queue()). A copy; a few records, sorted per call.
+## transmission() first: the crew's order, changed only by move_in_queue()
+## and sort_upload_queue(); a new record joins at its foot. A copy.
 func upload_queue() -> Array[SurveyStretch]:
 	return _link.queue()
 
@@ -3730,9 +3740,11 @@ func uploading() -> bool:
 	return _link.uploading()
 
 
-## The upload priority in force, one of the UPLOAD_* priorities.
-func upload_priority() -> StringName:
-	return _link.priority()
+## The sort the crew last asked of the queue (sort_upload_queue()), one of
+## the UPLOAD_* sorts; UPLOAD_OLDEST_FIRST, the order recorded, until they
+## ask. The queue may have changed since: moves, and records joining its foot.
+func last_upload_sort() -> StringName:
+	return _link.last_sort()
 
 
 ## The survey stretches whose data has reached the surface and been paid for,
@@ -3945,7 +3957,7 @@ func _share_power() -> void:
 ## the Head and the Tail. The slower the vessel, the longer it stays.
 func _record_observed_feature(dt: float, travelled: float) -> void:
 	var feature := _survey.observe(dt, travelled, _distance, _recording_quality(), VESSEL_LENGTH_M,
-			_in_column)
+			_up_along_bore(), _in_column)
 	if feature != null:
 		_end_assay(feature)
 	_end_assays_at_tail(_distance + travelled)

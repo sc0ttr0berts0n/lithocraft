@@ -8,8 +8,10 @@ extends Node3D
 
 ## Radius of the body, metres. Also how far the feet are below the body centre.
 const BODY := 0.3
-## Eye height above the body centre, metres.
-const EYE := 1.35
+## Eye height above the body centre, metres: the body the simulation measures
+## (CrewBody), its eyes FEET_BELOW_EYES_M above the feet, the feet BODY below
+## the centre.
+const EYE := CrewBody.FEET_BELOW_EYES_M - BODY
 const WALK_SPEED := 3.0
 ## How quickly the body turns to a new "up", per second.
 const UPRIGHT_RATE := 6.0
@@ -22,7 +24,9 @@ var bore_radius := 0.8
 var outer_radius := 3.3
 var length := 2.4
 ## The player's mouse sensitivity, a multiple of MOUSE_SENSITIVITY
-## (PlayerSettings.mouse_sensitivity(), which the Habitat hands it).
+## (PlayerSettings.mouse_sensitivity(), which the Habitat hands it as a dive
+## starts and the settings menu as its slider moves, #230): the next mouse
+## travel turns by it.
 var sensitivity := 1.0
 
 var _velocity := Vector3.ZERO

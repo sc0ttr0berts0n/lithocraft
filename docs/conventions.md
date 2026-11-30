@@ -39,7 +39,7 @@ The old "Extension points" and "Subsystems" sections are spread by topic; their 
 
 ## The view
 
-- [conventions/habitat-parts.md](conventions/habitat-parts.md): The Habitat's parts (#216). Read before changing anything in `view/` the Habitat owns: what `habitat.gd` keeps, each Station's class (`StationView`) and which file a Station ticket edits, the other parts, and how a key finds its handler.
+- [conventions/habitat-parts.md](conventions/habitat-parts.md): The Habitat's parts (#216). Read before changing anything in `view/` the Habitat owns: what `habitat.gd` keeps, each Station's class (`StationView`) and which file a Station ticket edits, the other parts (the settings menu), and how a key finds its handler.
 - [conventions/view.md](conventions/view.md): The view. Read before changing anything in `view/`: who owns the simulation, `_at`, what may be drawn over the crew's view, mouse look, pointing, Station places, the start menu, the end of a dive, hull feel and sound.
 - [conventions/cockpit.md](conventions/cockpit.md): The Cockpit. Read when touching the Drive's seat: where it sits and faces, how the Arm holds it, what being seated attends, and how roll works.
 - [conventions/station-screens.md](conventions/station-screens.md): The view's Station screens, the frame, the Theme and the colour language. Read when changing what every Station screen shares: `StationScreen`, `StationTheme`, Caution lamps, the key list, `GimballedStation`.

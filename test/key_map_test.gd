@@ -212,7 +212,7 @@ func test_in_the_cockpit_steering_is_wasd_and_qe() -> void:
 	assert_array(KeyMap.binding(&"cockpit_pitch").keys).is_equal([KEY_W, KEY_S])
 	assert_array(KeyMap.binding(&"cockpit_yaw").keys).is_equal([KEY_A, KEY_D])
 	assert_array(KeyMap.binding(&"cockpit_roll").keys).is_equal([KEY_Q, KEY_E])
-	assert_array(KeyMap.binding(&"leave_cockpit").keys).is_equal([KEY_F, KEY_ESCAPE])
+	assert_array(KeyMap.binding(&"leave_cockpit").keys).is_equal([KEY_F])
 	assert_array(KeyMap.binding(&"enter_cockpit").keys).is_equal([KEY_F])
 	assert_str(String(KeyMap.binding(&"enter_cockpit").where)).is_equal(String(DiveSimulation.STATION_DRIVE))
 
@@ -273,7 +273,7 @@ func test_held_by_the_arm_wasd_ride_it_round_and_along_the_column() -> void:
 
 
 func test_the_links_keys_work_at_comms_and_not_at_the_bore_station() -> void:
-	for action: StringName in [&"link", &"upload_priority"]:
+	for action: StringName in [&"link", &"sort_queue"]:
 		var binding := KeyMap.binding(action)
 		assert_str(String(binding.where)).is_equal(String(DiveSimulation.STATION_COMMS))
 		for code in binding.keys:
