@@ -1,10 +1,12 @@
 ## Navigation's Sweep: the prospecting scan, one narrow beam wound in a spiral
-## over the forward hemisphere (real basis: spiral and conical scans, which
-## search outward from where a tracking antenna points, and medical imaging's
-## picture built from one steered beam of sound). It starts at the edge
-## of the Beam's cone and winds outward to square across the axis it began
-## about; each turn takes the same time, so its rays lie thickest ahead and
-## thin toward the sides, and none goes behind, where the vessel and its
+## over the forward hemisphere (real basis: a spiral scan, the search
+## pattern of a tracking antenna over a cone, and medical imaging's picture
+## built from one steered beam of sound). It starts at the edge of the Beam's cone and winds outward
+## to square across the axis it began about, spaced for equal area: each ray
+## a golden angle round from the last and as much solid angle further out
+## (spiral_at()), the most even spread of points known over what it covers,
+## so rock off the axis, where Targets are prospected, gets as many echoes as
+## rock ahead, which is the Beam's. None goes behind, where the vessel and its
 ## tunnel are. Owned by DiveSimulation (_sweep).
 ##
 ## One ray at a time: each listens for as long as sound takes to go out to
@@ -20,10 +22,12 @@ extends RefCounted
 
 ## The ranges the crew may set, metres, shortest first.
 const RANGES: Array[float] = [100.0, 200.0, 300.0]
-## Rays a whole Sweep is sent as, and the turns of its spiral; each turn the
-## same share of them. Tuned for play (ADR 0001).
+## Rays a whole Sweep is sent as. Tuned for play (ADR 0001).
 const _RAYS := 1200
-const _TURNS := 20
+## The turn round the axis from one ray to the next, radians: the golden
+## angle, pi (3 - sqrt 5), about 137.5 degrees, which never lines rays up in
+## spokes. Geometry, not tuned.
+const _GOLDEN_ANGLE := PI * (3.0 - sqrt(5.0))
 ## How fast the Sweep reckons sound goes through rock, metres a second: each
 ## ray listens 2 x range / this. Rock's own is some 2 to 6 km/s; with _RAYS
 ## it makes a Sweep about one to three minutes by range. Tuned for play
@@ -81,10 +85,25 @@ static func listen_s(metres: float) -> float:
 	return 2.0 * metres / _LISTEN_SPEED_M_S
 
 
-## The turns of its spiral, each the same share of its rays: for drawing
-## the spiral as the simulation winds it (Navigation's SWEEP, #197).
-static func turns() -> int:
-	return _TURNS
+## Rays a whole Sweep is sent as: for drawing its points as the simulation
+## sends them (Navigation's SWEEP, #197).
+static func rays() -> int:
+	return _RAYS
+
+
+## Where ray `index` of a Sweep begun `from_deg` off its axis points: x its
+## degrees off the axis, y its turn round it, radians. Each ray takes the same
+## share of the solid angle from from_deg out to square across (the cosine of
+## its angle off falls evenly), and turns a golden angle on from the last.
+static func spiral_at(index: int, from_deg: float) -> Vector2:
+	return Vector2(_off_at((index + 0.5) / _RAYS, from_deg), _GOLDEN_ANGLE * index)
+
+
+## Degrees off the axis at share `along` of a Sweep begun `from_deg` off it,
+## with as much solid angle inside it, from from_deg, as that share of the
+## whole band's.
+static func _off_at(along: float, from_deg: float) -> float:
+	return rad_to_deg(acos(cos(deg_to_rad(from_deg)) * (1.0 - clampf(along, 0.0, 1.0))))
 
 
 ## The heat one ray at a range puts into the transducer (Transducer.heated()):
@@ -147,9 +166,10 @@ func progress() -> float:
 
 
 ## Degrees off its axis the spiral has reached: from from_angle() as it
-## starts to 90, square across, as it ends.
+## starts to 90, square across, as it ends, quickest at first, as each ray
+## takes the same solid angle and a turn near the axis holds less.
 func reached_angle() -> float:
-	return lerpf(_from_deg, 90.0, progress())
+	return _off_at(progress(), _from_deg)
 
 
 ## Seconds left of the running Sweep.
@@ -185,14 +205,12 @@ func finished() -> bool:
 	return _sent >= _RAYS
 
 
-## The way ray `index` points about `axis`: at its angle off the axis (rising
-## evenly from from_angle() to 90 degrees over the Sweep) and its turn round
-## it (_TURNS whole turns, each the same share of the rays). Handed the
+## The way ray `index` points about `axis`, by spiral_at(). Handed the
 ## Head's axis now, it is where the ray goes; handed axis(), where it is drawn.
 func direction(index: int, about: Vector3) -> Vector3:
-	var along := (index + 0.5) / _RAYS
-	var off := deg_to_rad(lerpf(_from_deg, 90.0, along))
-	var turn := TAU * _TURNS * along
+	var at := spiral_at(index, _from_deg)
+	var off := deg_to_rad(at.x)
+	var turn := at.y
 	var side := about.cross(Vector3.RIGHT if absf(about.x) < 0.9 else Vector3.UP).normalized()
 	var other_side := about.cross(side)
 	return about * cos(off) + (side * cos(turn) + other_side * sin(turn)) * sin(off)
