@@ -150,6 +150,10 @@ var _fold_left: Node3D
 var _fold_right: Node3D
 var _folded := Vector2(FOLD_REST, FOLD_REST)
 var _open := false
+## Held (#199): the cradle put at a pose of its own, Habitat frame, away from
+## the pivot (hold()), as the Bore Station's pair folds out of the Arm's
+## carriage wherever the crew ride; off (the default) it hangs from its pivot.
+var _held := false
 ## A lone picture's instruments, in the order show_display() had them: their
 ## names, and each one's place as shares of the picture.
 var _instrument_names: Array[StringName] = []
@@ -549,7 +553,35 @@ func pose() -> Transform3D:
 
 ## The middle of this Station's screen, Habitat frame.
 func screen_centre() -> Vector3:
-	return screen_centre_for(position, _cradle.basis)
+	return screen_centre_for(_pivot(), _cradle.basis)
+
+
+## Holds the cradle (its screens) at `pivot` and `cradle` (Habitat frame)
+## instead of hanging it from the Station's pivot, until let_go(): what the
+## Station is (its place, pose() for the Arm's stop) stays at the pivot.
+## Off by default; the Bore Station's pair uses it to fold out beside the
+## crew riding the Arm (#199).
+func hold(pivot: Vector3, cradle: Basis) -> void:
+	_held = true
+	_cradle.position = pivot - position
+	_cradle.basis = cradle.orthonormalized()
+
+
+## Back on its pivot: the cradle swings back to face the Bore from where it
+## was held.
+func let_go() -> void:
+	_held = false
+	_cradle.position = Vector3.ZERO
+
+
+func is_held() -> bool:
+	return _held
+
+
+## Where the cradle hangs from now, Habitat frame: the pivot, or where it is
+## held.
+func _pivot() -> Vector3:
+	return position + _cradle.position
 
 
 ## The working pose of a Station pivoting at pivot with its cradle at cradle.
@@ -580,7 +612,7 @@ static func pose_look() -> float:
 ## out, so they are placed only once the Station is in the tree and a frame
 ## has passed.
 func face() -> Pointing.Face:
-	var face := face_for(position, _cradle.basis)
+	var face := face_for(_pivot(), _cradle.basis)
 	if _screen == null:
 		return face
 	if paired:
@@ -589,7 +621,7 @@ func face() -> Pointing.Face:
 		var lying := Basis(Vector3.RIGHT, -_folded.x)
 		var front := hinge + lying * Vector3(0.0, -SCREEN_SIZE.y / 2.0, -0.01)
 		face.transform = Transform3D(_cradle.basis * lying * Basis(Vector3.UP, PI),
-				position + _cradle.basis * front)
+				_pivot() + _cradle.basis * front)
 		face.bounds = pair_bounds()
 	for rect in _screen.text_rects():
 		face.readings.append(_to_face(rect))
@@ -760,10 +792,13 @@ func _panel(texture: Texture2D, panel_size: Vector2, x: float, on: Node3D = null
 func follow_up(up: Vector3, dt: float) -> void:
 	if up.is_zero_approx():
 		return  # nothing felt (a lurch cancelling gravity): hold as it is
-	var settled := settled_cradle(position, up, _cradle.basis)
-	var weight := 1.0 - exp(-dt * SWING_RATE) if _settled else 1.0
 	if paired:
 		_step_folds(dt, not _settled)
+	if _held:
+		_settled = true
+		return
+	var settled := settled_cradle(position, up, _cradle.basis)
+	var weight := 1.0 - exp(-dt * SWING_RATE) if _settled else 1.0
 	_settled = true
 	_cradle.basis = Basis(_cradle.basis.get_rotation_quaternion().slerp(
 			settled.get_rotation_quaternion(), weight)).orthonormalized()

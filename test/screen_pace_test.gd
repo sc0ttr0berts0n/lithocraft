@@ -51,7 +51,7 @@ func test_a_hurry_makes_the_next_frame_due_unwatched() -> void:
 ## The Station each paced screen of the Habitat is watched from, by its class.
 ## A new paced screen is added here, or the test below fails naming it.
 const PACED_AT := {
-	"SurveyPanel": DiveSimulation.STATION_BORE,
+	"BorePanel": DiveSimulation.STATION_BORE,
 	"TunnelPanel": DiveSimulation.STATION_COMMS,
 	"ThermalStrips": DiveSimulation.STATION_THERMAL,
 	"CommsStrips": DiveSimulation.STATION_COMMS,
@@ -108,7 +108,8 @@ func test_in_the_habitat_each_screen_is_brought_up_every_frame_at_its_own_statio
 	for name: String in PACED_AT:
 		assert_array(names).override_failure_message("The Habitat has no paced %s" % name).contains([name])
 	for screen in screens:
-		assert_bool(PACED_AT.has(screen.name)).override_failure_message(
+		# The debug overlay's are drawn every frame, watched from no Station.
+		assert_bool(screen.overlay or PACED_AT.has(screen.name)).override_failure_message(
 				"%s is paced, but not listed in PACED_AT" % screen.name).is_true()
 	const FRAMES := 60
 	var most_unwatched := int(FRAMES * FRAME / ScreenPace.UNWATCHED_S) + 1

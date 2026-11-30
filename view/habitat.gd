@@ -775,5 +775,7 @@ func _build_view(view: StationView, station: GimballedStation, place: int) -> vo
 		_bore_station = view
 		_bore_station.drive = _drive
 		_bore_station.behind_head_at = behind_head_at
+		_bore_station.arm = _arm
+		_bore_station.riding = _riding
 	view.build(self)
 	_views.append(view)
