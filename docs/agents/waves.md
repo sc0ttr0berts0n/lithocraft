@@ -71,6 +71,7 @@ Stop and hand back early when the ticket contradicts the spec or the existing ga
 4. Write the paperwork once, from the hand-backs: conventions, glossary, key map, screenshot recipes, and one design-record entry for the wave holding each agent's choices and what awaits the developer.
 5. Tick each ticket's criteria that the merged code meets, and list the ones it does not.
 6. Open one PR for the wave into `dev`, read a green CI result on its final head, merge it, and close the tickets by hand.
+   If the wave closed a spec's last open ticket, check the spec's user stories against what was built: give anything left over a ticket of its own (under a spec still open) or a line in `docs/design/not-yet-designed.md`, then close the spec with a comment saying where each leftover went.
 
 ## Looker
 
