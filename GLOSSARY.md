@@ -198,6 +198,10 @@ _Avoid_: Cooler level, heat sink tier
 Navigation's scan of the way ahead: a cone of sound pulses, reaching further the narrower it is set.
 _Avoid_: Forward scanner, ping, sonar, radar
 
+**Listening**:
+Navigation's sense of the rock ahead from the echoes of the Head's own cutting: always on while the Head cuts, it hears the next Boundary from about 150 m, blurry at first and sharper as the vessel nears it, and firms STANDBY's guess a little; at idle, in Quiet Ship and in a Glide it hears nothing.
+_Avoid_: Passive sonar, ambient sensors, auto-scan
+
 **Spot shot**:
 The Reactor's own pulse, aimed by itself where the projected path crosses the next Inferred Boundary, at the narrowest width that takes in where the crossing may lie; it heats the transducer as any pulse does and leaves Navigation's Beam as it was.
 _Avoid_: Reactor ping, targeted pulse
@@ -255,10 +259,6 @@ _Avoid_: Mission control, HQ, dispatcher
 **Autopilot**:
 A Station's own safe but mediocre control of its system, engaged by a switch and disengaged by any crew command that changes that Station's setting. Every Station has one but Comms, whose link runs with nobody there.
 _Avoid_: AI, auto mode, unattended
-
-**Explainer**:
-The short account of a reading opened by pointing at it: what it is, what it reads now, and what it asks of the crew.
-_Avoid_: Tooltip, help, manual
 
 **Master acknowledge**:
 The one key, anywhere, that silences every Station call now sounding; the call lights stay lit, and a call sounds again only if its reason changes or it grows more urgent.
