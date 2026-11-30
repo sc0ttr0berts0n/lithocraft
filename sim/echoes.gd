@@ -9,7 +9,8 @@
 ## vessel's own noise (NoiseFloor) and the pulse module's own, scaled by the
 ## margin over them the module needs, which a better grade lowers. Real basis:
 ## the echo sounder's rule, detection is signal over noise by a detection threshold, and
-## a better receiver needs less margin over the noise.
+## a better receiver needs less margin over the noise. A transducer run hot
+## (Transducer) needs more.
 class_name Echoes
 extends RefCounted
 
@@ -43,10 +44,11 @@ const BEST_GRADE := 3
 ## The noise an echo must beat, as a pulse module of this `grade`
 ## (FIRST_GRADE to BEST_GRADE) hears the vessel's own `noise` (NoiseFloor):
 ## the noise and the module's own, times the margin over them the module
-## needs. A better module hears the same noise as less.
-static func heard_noise(noise: float, grade := FIRST_GRADE) -> float:
+## needs. A better module hears the same noise as less; a transducer weakened
+## by its heat (`weakening`, Transducer.weakening(), 1 when cool) as more.
+static func heard_noise(noise: float, grade := FIRST_GRADE, weakening := 1.0) -> float:
 	var margin := pow(_MARGIN_PER_GRADE, clampi(grade, FIRST_GRADE, BEST_GRADE) - FIRST_GRADE)
-	return margin * (maxf(noise, 0.0) + _MODULE_NOISE)
+	return margin * maxf(weakening, 1.0) * (maxf(noise, 0.0) + _MODULE_NOISE)
 
 
 ## How clearly an echo this strong is heard, 0 to 1, over the noise it must

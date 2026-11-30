@@ -180,10 +180,17 @@ func test_a_few_faint_echoes_far_off_leave_the_survey_where_they_fall() -> void:
 func test_a_long_dives_own_points_fill_the_cloud_beside_the_survey_which_stays_where_unscanned() -> void:
 	var sim := _surveyed(MediumLayout.first_dive().boundary_depths()[0] - 40.0)
 	var survey_start := _survey(sim.points()).size()
+	# Kept whole while the transducer cools between bursts of pulses.
+	sim.set_autopilot(DiveSimulation.STATION_THERMAL, true)
+	sim.set_autopilot(DiveSimulation.STATION_REACTOR, true)
 	sim.set_power(1.0)
 	var most_own := 0
 
-	for i in 1000:
+	for i in 400:
+		for wait in 600:  # It refuses until it cools.
+			if not sim.transducer_locked():
+				break
+			sim.advance(0.1)
 		sim.pulse()
 		sim.advance(0.1)
 		most_own = maxi(most_own, _own(sim.points()).size())

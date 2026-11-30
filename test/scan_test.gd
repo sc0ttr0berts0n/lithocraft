@@ -277,13 +277,21 @@ func test_a_newer_return_near_an_older_one_replaces_it() -> void:
 
 
 func test_mashing_pulse_keeps_the_count_at_its_bound() -> void:
-	# Under way toward a Boundary, so the pulses keep finding new places.
-	var sim := DiveSimulation.new(_layout(40.0))
+	# Under way toward Boundary after Boundary, so the pulses keep finding new
+	# places however far the vessel goes while the transducer cools.
+	var layers := [[0.0, _clay(0.5)]]
+	for i in 8:
+		layers.append([40.0 + i * 20.0, DiveTestKit.basalt(4.0, 1.0, 0.02) if i % 2 == 0 else _clay(0.5)])
+	var sim := DiveSimulation.new(MediumLayout.layered(layers))
 	sim.set_power(1.0)
 	var bound := sim.point_capacity()
 	var most := 0
 
-	for i in 1000:
+	for i in 60:
+		for wait in 600:  # It refuses until it cools.
+			if not sim.transducer_locked():
+				break
+			sim.advance(0.1)
 		sim.pulse()
 		sim.advance(0.1)
 		most = maxi(most, sim.point_count())
