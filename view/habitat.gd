@@ -48,8 +48,8 @@ const STATIONS := [
 	["Navigation", Color("4ad2ff"), DiveSimulation.STATION_NAVIGATION, 494.0, 1, preload("res://view/navigation_station.gd")],
 	["Thermal", Color("ff4a6a"), DiveSimulation.STATION_THERMAL, 370.0, 3, preload("res://view/thermal_station.gd")],
 	["", Color.GRAY, &"", 0.0, 0, null],
-	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2, null],
-	["Comms", Color("b48cff"), DiveSimulation.STATION_COMMS, 440.0, 3, null],
+	["Bore Station", Color("b9ff6a"), DiveSimulation.STATION_BORE, 587.0, 2, preload("res://view/bore_station.gd")],
+	["Comms", Color("b48cff"), DiveSimulation.STATION_COMMS, 440.0, 3, preload("res://view/comms_station.gd")],
 ]
 ## Each press of the faster key multiplies the time rate by this.
 const TIME_RATE_STEP := 4.0
@@ -107,22 +107,6 @@ const SLIP_SHAKE_M := 0.006
 ## How far a Glide's jet shakes the crew's view at full thrust, metres: the
 ## hull carrying the jet's thrust, a steadier, harder shake than the slip's.
 const GLIDE_SHAKE_M := 0.009
-## Upload priorities in the order Comms' U key cycles them.
-const UPLOAD_PRIORITIES: Array[StringName] = [
-	DiveSimulation.UPLOAD_OLDEST_FIRST,
-	DiveSimulation.UPLOAD_MOST_VALUABLE_FIRST,
-	DiveSimulation.UPLOAD_NEWEST_FIRST,
-]
-## How much larger than in the debug overlay the Bore Station's survey panel
-## and Comms' tunnel panel are drawn on their screens, to be read from the
-## Arm's hold.
-const BORE_PANEL_ZOOM := 1.7
-## The most of surface control's messages Comms' status lines show, the newest.
-const COMMS_MESSAGES_SHOWN := 3
-## The most lines the newest message wraps onto on Comms' screen, cut past
-## them; each older one keeps to one (#201), so one long message never shrinks
-## the other lines to the least size.
-const COMMS_NEWEST_LINES := 3
 ## The debug menu's steps: wear per press (hull or Head), and time skipped.
 const DEBUG_WEAR_STEP := 0.1
 const DEBUG_SKIP_S := 300.0
@@ -137,10 +121,8 @@ var _sim: DiveSimulation
 var _stations: Array[GimballedStation] = []
 ## Each Station place's strut from the outer wall, which slides with it.
 var _struts: Array[MeshInstance3D] = []
-var _reactor: ReactorStation
 var _drive: DriveStation
-var _bore_station: GimballedStation
-var _comms: GimballedStation
+var _bore_station: BoreStation
 ## A ring on the Bore glass that rides along with the feature being observed.
 var _feature_ring: MeshInstance3D
 ## The Bore Station's analysis head on the Arm's rail, and its laser spot on
@@ -306,7 +288,7 @@ func notices() -> DiveNotices:
 ## Where the Bore Station hangs now (Habitat frame): the side of the Column
 ## its features are turned to, so the crew turn from its screen and find them.
 func bore_station_place() -> Vector3:
-	return _bore_station.position
+	return _bore_station.station.position
 
 
 ## Where along the Bore (Habitat frame, z) the ring of Stations and the Arm's
@@ -675,37 +657,6 @@ func _key_debug_self_destruct(_index: int) -> void:
 	_debug_menu.report(_sim.debug_self_destruct())
 
 
-## Bore Station: the Drive halt, to stop and look. The Drive's throttle is
-## the simulation's now, so the Habitat's copy follows it.
-func _key_drive_halt(_index: int) -> void:
-	_sim.halt_drive()
-	_drive.follow_power()
-
-
-## Comms: which survey goes up the link first.
-func _key_upload_priority(_index: int) -> void:
-	_cycle_upload_priority()
-
-
-## Comms: stop or start the link. While stranded it runs on the
-## emergency store, so stopping it keeps the store for a relight.
-func _key_link(_index: int) -> void:
-	_sim.set_uploading(not _sim.uploading())
-
-
-## E at each Station: its autopilot's switch, on / off.
-func _key_autopilot_bore(_index: int) -> void:
-	_switch_autopilot(DiveSimulation.STATION_BORE)
-
-
-func _key_autopilot_comms(_index: int) -> void:
-	_switch_autopilot(DiveSimulation.STATION_COMMS)
-
-
-func _switch_autopilot(station: StringName) -> void:
-	_sim.set_autopilot(station, not _sim.autopilot(station))
-
-
 ## A Station's autopilot let go: its disconnect warning and flashing caption.
 func _on_autopilot_off(event: Dictionary) -> void:
 	for station in _in_use:
@@ -773,13 +724,9 @@ func _physics_process(delta: float) -> void:
 		_shake_m = _sim.shudder() * SHUDDER_SHAKE_M + _sim.slip() * SLIP_SHAKE_M \
 				+ _hull_feel.shake_metres() + _sim.glide_thrust() * GLIDE_SHAKE_M
 	_crew.shake(_shake_m)
-	_reactor.show(_at(_reactor.station))
-	_drive.show(_at(_drive.station))
-	_bore_station.show_lines(_bore_reading())
-	_comms.show_lines(comms_reading(_sim))
+	for view in _views:
+		view.show(_at(view.station))
 	_place_feature_ring()
-	_thermal.show(_at(_thermal.station))
-	_navigation.show(_at(_navigation.station))
 
 
 func _process(_delta: float) -> void:
@@ -834,7 +781,7 @@ func _at(station: GimballedStation) -> bool:
 	# Riding along the Bore facing the Column, the crew work the Bore Station
 	# (#179): the Drive halt is to hand wherever they look from.
 	if _arm.riding():
-		return station == _bore_station
+		return station == _bore_station.station
 	if _arm.seating():
 		return _arm.in_seat() and _in_use[_arm.station()] == station
 	if _arm.is_holding() and _arm.arrived() and _arm.station() >= 0 \
@@ -929,99 +876,6 @@ func _build_dot() -> void:
 	_dot.add_theme_stylebox_override(&"panel", round)
 	_dot.visible = false
 	$Overlay.add_child(_dot)
-
-
-## Comms: which waiting survey data goes up the link first, cycling
-## through UPLOAD_PRIORITIES.
-func _cycle_upload_priority() -> void:
-	var next := (UPLOAD_PRIORITIES.find(_sim.upload_priority()) + 1) % UPLOAD_PRIORITIES.size()
-	_sim.set_upload_priority(UPLOAD_PRIORITIES[next])
-
-
-## The Bore Station's instrument: the survey as it is recorded (quality per
-## stretch, story 14), in the body of its screen's frame.
-func _bore_instrument() -> Control:
-	var survey := SurveyPanel.new()
-	survey.sim = _sim
-	survey.zoom = BORE_PANEL_ZOOM
-	survey.watched_at = DiveSimulation.STATION_BORE
-	return survey
-
-
-## Comms' instrument until its panels (#198): the tunnel and the porosity
-## trend the Tail is heading into (story 26), the link's mode and rate, the
-## transmission and the upload priority (TunnelPanel), moved off the Bore
-## Station with the link (#191).
-func _comms_instrument() -> Control:
-	var tunnel := TunnelPanel.new()
-	tunnel.sim = _sim
-	tunnel.zoom = BORE_PANEL_ZOOM
-	tunnel.watched_at = DiveSimulation.STATION_COMMS
-	return tunnel
-
-
-## Comms' status lines (#191): the link's mode (the tunnel's physics, never
-## chosen) and the warning before it changes; stranded, the rescue's
-## progress; and surface control's newest messages, with any still coming
-## down the link. Plain reading of the simulation, so a test can read it.
-static func comms_reading(sim: DiveSimulation) -> Array:
-	var lines := []
-	if sim.link_mode() == DiveSimulation.LINK_LIGHT:
-		lines.append(["Link LIGHT up the open tunnel", StationTheme.ENGAGED])
-	else:
-		lines.append(["Link SOUND through the rock: a trickle", StationTheme.CAUTION])
-	lines.append_array(TunnelPanel.seal_warning(sim))
-	if sim.stranded():
-		lines.append(["Rescue cutting down: here in %s" % DiveNotices.duration(sim.rescue_time()), StationTheme.NOW])
-	var messages := sim.surface_messages()
-	var shown := messages.slice(maxi(0, messages.size() - COMMS_MESSAGES_SHOWN))
-	for i in shown.size():
-		lines.append(message_line(shown[i], i == shown.size() - 1))
-	if sim.messages_on_the_way() > 0:
-		lines.append(["Surface control: a message coming down the link", StationTheme.LEGEND])
-	elif messages.is_empty():
-		lines.append(["Surface control: nothing yet", StationTheme.LEGEND])
-	return lines
-
-
-## One of surface control's messages as a status line of Comms: the newest
-## wraps onto up to COMMS_NEWEST_LINES lines, an older one keeps to one, each
-## cut with an ellipsis past them (StationScreen.show_lines()).
-static func message_line(text: String, newest: bool) -> Array:
-	return ["Surface: " + text, StationTheme.NOW, COMMS_NEWEST_LINES if newest else 1]
-
-
-## The Bore Station's status lines: what the survey is worth, and each feature in the Column, the one locked on to marked as the
-## crew's choice (out of reach once they are not alongside it) and a recorded
-## one as done.
-func _bore_reading() -> Array:
-	var in_column := _sim.features_in_column()
-	var lines := []
-	lines.append("Survey value %d" % roundi(_sim.survey_value()))
-	if _sim.gliding() or _sim.column_absent(behind_head_at(_bore_station.position.z)):
-		lines.append(["No Column in the Bore: melted by the Glide", StationTheme.CAUTION])
-	var observed := _sim.observed_feature()
-	var found_observed := false
-	for feature in in_column:
-		var where := _sim.distance() - feature.at
-		var state := "RECORDED" if feature.is_recorded() else "%d%%" % roundi(100.0 * feature.recorded)
-		var marker := ">" if feature.id == observed else " "
-		if feature.id == observed and not feature.is_recorded() and not _sim.observing_alongside():
-			state += " OUT OF REACH"
-		if feature.id == observed:
-			found_observed = true
-		# A target names itself as the Orders do, now it is identified by kind.
-		var called := String(feature.kind).capitalize()
-		if feature.target != &"":
-			called = "Target %s: %s" % [feature.target, called]
-		lines.append(["%s %s %.1f m  %s" % [marker, called, where, state],
-				StationTheme.ENGAGED if feature.is_recorded() else
-				StationTheme.SELECTED if feature.id == observed else StationTheme.NOW])
-	if in_column.is_empty():
-		lines.append(["No features in the Column", StationTheme.LEGEND])
-	elif not found_observed:
-		lines.append(["%s a feature from the Arm: lock on, ride along" % KeyMap.label(&"click"), StationTheme.LEGEND])
-	return lines
 
 
 ## Keeps the ring on the observed feature while it is in the Habitat's
@@ -1205,32 +1059,32 @@ func _build_stations() -> void:
 			_in_use.append(station)
 			_sim_names[station] = STATIONS[i][2]
 			station.show_keys(KeyMap.bindings_at(STATIONS[i][2]))
-		if view is DriveStation:
-			_cockpit.position = cockpit_eye()
-			view.cockpit = _cockpit
-			view.arm = _arm
-			view.notices = _notices
-		if view != null:
-			view.sim = _sim
-			view.station = station
-			view.sim_name = STATIONS[i][2]
-			view.stop = _in_use.size() - 1
-			view.build(self)
-			_views.append(view)
-		if view is ReactorStation:
-			_reactor = view
-		elif view is DriveStation:
-			_drive = view
-		elif station.station_name == "Bore Station":
-			_bore_station = station
-			_bore_station.screen().set_instrument(_bore_instrument())
-		elif station.station_name == "Comms":
-			_comms = station
-			_comms.screen().set_instrument(_comms_instrument())
-		elif view is ThermalStation:
-			_thermal = view
-		elif view is NavigationStation:
-			_navigation = view
+			_build_view(view, station, i)
+
+
+## Hands a Station's view logic what it works with and has it build its
+## screen; the Habitat keeps the ones it steps or asks of by name.
+func _build_view(view: StationView, station: GimballedStation, place: int) -> void:
+	view.sim = _sim
+	view.station = station
+	view.sim_name = STATIONS[place][2]
+	view.stop = _in_use.size() - 1
+	if view is DriveStation:
+		_drive = view
+		_cockpit.position = cockpit_eye()
+		_drive.cockpit = _cockpit
+		_drive.arm = _arm
+		_drive.notices = _notices
+	elif view is ThermalStation:
+		_thermal = view
+	elif view is NavigationStation:
+		_navigation = view
+	elif view is BoreStation:
+		_bore_station = view
+		_bore_station.drive = _drive
+		_bore_station.behind_head_at = behind_head_at
+	view.build(self)
+	_views.append(view)
 
 
 ## The Column as an open tube along the Bore, with the whole texture on its
