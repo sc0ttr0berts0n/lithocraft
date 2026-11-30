@@ -506,13 +506,44 @@ static func _minus_plus(index: int) -> float:
 	return -1.0 if index == 0 else 1.0
 
 
-## Click: the first captures the mouse to look; once it looks, a click from
-## the Arm on a feature in the Column locks on to it (lock_on_under_dot()).
+## Click: the first captures the mouse to look; once it looks, a click on a
+## control of the Station the crew is at presses it (press_under_dot()), and
+## one from the Arm on a feature in the Column locks on to it
+## (lock_on_under_dot()).
 func _key_click(_index: int) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
-	lock_on_under_dot()
+	if not press_under_dot():
+		lock_on_under_dot()
+
+
+## A click on a Station's panels (#184): presses the control under the centre
+## dot (PanelButton) on the Station the crew is at, as its key would, and
+## says whether one was pressed. One that would do nothing now (not enabled)
+## takes the click and does nothing. What a click does once the mouse looks;
+## for a tool or a test that clicks, as look_onto() points.
+func press_under_dot() -> bool:
+	var under := under_dot()
+	if under.is_empty() or not _at(under.station):
+		return false
+	var station: GimballedStation = under.station
+	var view := _crew.view()
+	var button := station.button_at(Pointing.on_face(view.origin, -view.basis.z, station.face()))
+	if button == null:
+		return false
+	if button.enabled:
+		_press(button.command)
+	return true
+
+
+## What a control's command does: a key's action, as that key would, or a
+## lane of the Shift dial picked outright.
+func _press(command: Dictionary) -> void:
+	if command.has("select_channel"):
+		_sim.select_channel(command.select_channel)
+		return
+	call("_key_%s" % command.action, command.index)
 
 
 func _key_release_mouse(_index: int) -> void:
@@ -1246,6 +1277,8 @@ func _power_line(requested: float, drawn: float) -> Array:
 ## while the Lithocraft runs on it: it is all there is), and the relight
 ## under them once the plasma is lost (the instrument says that it is).
 func _show_reactor() -> void:
+	# Its panels fold out while the crew is at it (#184).
+	_reactor.set_open(_at(_reactor))
 	var full := _sim.reactor_full_output()
 	var steady := _sim.plasma_stability() >= 1.0
 	var short := PowerLine.percent(_sim.power_requested(), full) - PowerLine.percent(_sim.power_drawn(), full)
@@ -1890,6 +1923,8 @@ func _build_stations() -> void:
 		station.call_tone_hz = STATIONS[i][3]
 		station.call_pips = STATIONS[i][4]
 		station.position = pivot(i)
+		# The Reactor is a pair of panels (#184); the others' pairs follow.
+		station.paired = station.station_name == "Reactor"
 		add_child(station)
 		_stations.append(station)
 		if not station.station_name.is_empty():
@@ -1898,7 +1933,7 @@ func _build_stations() -> void:
 			station.show_keys(KeyMap.bindings_at(STATIONS[i][2]))
 		if station.station_name == "Reactor":
 			_reactor = station
-			_reactor.screen().set_instrument(_plasma_display())
+			_build_reactor_panels()
 		elif station.station_name == "Drive":
 			_drive = station
 			var flight := _flight_display()
@@ -1927,13 +1962,20 @@ func _build_cockpit(flight: Texture2D) -> void:
 	_cockpit.show_display(flight)
 
 
-## The Reactor Station's instrument, in the body of its screen: the Shift
-## dial's two lanes, each Residual against the Band, the Boundary countdown
-## and the Head's wear.
-func _plasma_display() -> Control:
+## The Reactor Station's pair of panels (#184): on the left, in the body of
+## its screen, the Shift dial's two lanes, the Boundary countdown with its
+## shift lights and the tuning controls (PlasmaDisplay); on the right, the
+## selected lane's Residual close up, the Band, the Head's wear and the rest
+## of its controls (ReactorDetail).
+func _build_reactor_panels() -> void:
 	var display := PlasmaDisplay.new()
 	display.sim = _sim
-	return display
+	var detail := ReactorDetail.new()
+	detail.sim = _sim
+	detail.display = display
+	display.detail = detail
+	_reactor.screen().set_instrument(display)
+	_reactor.right_panel().set_instrument(detail)
 
 
 ## The Drive's primary flight display, shown on the Drive Station's screen.

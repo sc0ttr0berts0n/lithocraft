@@ -327,7 +327,8 @@ func _lamp_labels(only_lit: bool) -> PackedStringArray:
 ## all that the header and footer leave on a screen with no instrument,
 ## STATUS_MOST of it under one.
 func _fit_status() -> void:
-	var room := Vector2(SIZE.x - 2.0 * MARGIN_PX, status_room(_body.visible, _footer_row.visible))
+	# As wide as this screen is: a pair's left panel is narrower than SIZE.
+	var room := Vector2(size.x - 2.0 * MARGIN_PX, status_room(_body.visible, _footer_row.visible))
 	var texts := PackedStringArray()
 	for line in _lines:
 		texts.append(line[0])

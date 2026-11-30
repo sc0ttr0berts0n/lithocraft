@@ -34,7 +34,29 @@ const CASING_COLOUR := Color(0.04, 0.07, 0.09)
 const KEYS_GAP := 0.03
 const KEYS_WIDTH := 0.48
 
+## A Station's pair of panels (#184), in place of its screen and key list,
+## over the same width: the left panel (its screen, StationScreen, the
+## Station's readings) and the right (a StationPanel, the selected thing's
+## close-up), both as tall as the screen and at its pixels to the metre, with
+## the gap between them. Their keys are on their controls (PanelButton), so a
+## pair has no key list.
+const PAIR_LEFT_PX := Vector2i(624, 480)
+const PAIR_RIGHT_PX := Vector2i(496, 480)
+const PAIR_GAP := 0.03
+## They fold out from where the Station hangs off the Habitat ring, hinged
+## along their top edge: open (upright) while the crew is at the Station,
+## folded back by FOLD_REST radians while not (their feet swung toward the
+## wall, faces turned up), turning toward the one or the other at FOLD_RATE
+## a second, the right panel following the left a little behind
+## (FOLD_LAG_RATE).
+const FOLD_REST := 0.7
+const FOLD_RATE := 6.0
+const FOLD_LAG_RATE := 9.0
+
 var station_name := ""
+## Whether the Station shows a pair of panels (right_panel()) rather than a
+## screen and its key list. Set before _ready.
+var paired := false
 ## The Station's own colour, for its call light and the bob on its gimbal.
 ## Nothing on its screen is drawn in it: a screen's colours are StationTheme's.
 var hue := Color.WHITE
@@ -88,6 +110,15 @@ var _screen: StationScreen
 var _screen_material: StandardMaterial3D
 var _keys: KeyList
 var _keys_material: StandardMaterial3D
+## A pair's right panel and its material, and the two hinges the panels fold
+## on (the right one following the left), with how far each is folded back
+## now, in radians (0 open), and whether they are to be open.
+var _right: StationPanel
+var _right_material: StandardMaterial3D
+var _fold_left: Node3D
+var _fold_right: Node3D
+var _folded := Vector2(FOLD_REST, FOLD_REST)
+var _open := false
 ## A lone picture's instruments, in the order show_display() had them: their
 ## names, and each one's place as shares of the picture.
 var _instrument_names: Array[StringName] = []
@@ -133,8 +164,13 @@ func _ready() -> void:
 	# from that side.
 	_screen = StationScreen.new()
 	_screen.set_station_name(station_name)
+	if paired:
+		_screen.size = PAIR_LEFT_PX
 	add_child(_screen)
-	_screen_material = _panel(_screen.get_texture(), SCREEN_SIZE, 0.0)
+	if paired:
+		_build_pair()
+	else:
+		_screen_material = _panel(_screen.get_texture(), SCREEN_SIZE, 0.0)
 
 	# The Station's own light, dark until it calls for attention.
 	_call_light = OmniLight3D.new()
@@ -167,6 +203,8 @@ func _process(delta: float) -> void:
 	_screen_material.albedo_color = Color(dim, dim, dim)
 	if _keys_material:
 		_keys_material.albedo_color = Color(dim, dim, dim)
+	if _right_material:
+		_right_material.albedo_color = Color(dim, dim, dim)
 	_show_header()
 	var held := CALL_LIGHT_HELD_ENERGY if _urgency > 0.0 else 0.0
 	_call_light.light_energy = maxf(held, _call_light.light_energy * exp(-delta / CALL_LIGHT_FADE_S))
@@ -310,9 +348,136 @@ func screen() -> StationScreen:
 	return _screen
 
 
-## The Station's key list beside its screen; null until show_keys().
+## The Station's key list beside its screen; null until show_keys(), and
+## always on a pair, whose keys are on its controls.
 func key_list() -> KeyList:
 	return _keys
+
+
+## A pair's right panel (StationPanel), where the Station puts the selected
+## thing's close-up (right_panel().set_instrument()); null on a Station with
+## a screen alone.
+func right_panel() -> StationPanel:
+	return _right
+
+
+## A pair's panels open (the crew is at the Station) or folded back; they
+## turn toward it with each follow_up().
+func set_open(open: bool) -> void:
+	_open = open
+
+
+## How far each of a pair's panels is folded back now, in radians, the left
+## then the right: 0 open, FOLD_REST folded.
+func folded() -> Vector2:
+	return _folded
+
+
+## The PanelButton on a pair's panels at this point of face() (face
+## coordinates), or null: what a click there presses.
+func button_at(point: Vector2) -> PanelButton:
+	if not paired or not point.is_finite():
+		return null
+	for side in 2:
+		var pixels := _on_panel(point, side)
+		var on_side := StationPanel.buttons_in(_screen.root()) if side == 0 else _right.buttons()
+		for i in range(on_side.size() - 1, -1, -1):
+			if on_side[i].get_global_rect().has_point(pixels):
+				return on_side[i]
+	return null
+
+
+## The PanelButtons on a pair's panels, the left panel's first.
+func buttons() -> Array[PanelButton]:
+	var all: Array[PanelButton] = []
+	if paired:
+		all.append_array(StationPanel.buttons_in(_screen.root()))
+		all.append_array(_right.buttons())
+	return all
+
+
+## Where the middle of reading `index` of face() is, Habitat frame: what to
+## look onto to point at it.
+func reading_point(index: int) -> Vector3:
+	var on := face()
+	var centre := on.readings[index].get_center()
+	return on.transform * Vector3(centre.x, centre.y, 0.0)
+
+
+## Builds a pair of panels on their hinges along the screen's top edge: the
+## left panel (the screen) from the screen's left edge, the right after the
+## gap, over the width the screen and key list take.
+func _build_pair() -> void:
+	_right = StationPanel.new(PAIR_RIGHT_PX)
+	add_child(_right)
+	_fold_left = Node3D.new()
+	_fold_right = Node3D.new()
+	for hinge: Node3D in [_fold_left, _fold_right]:
+		hinge.position = SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, 0.0)
+		_cradle.add_child(hinge)
+	var foot := Vector3(0.0, -SCREEN_SIZE.y / 2.0, 0.0)
+	_screen_material = _panel(_screen.get_texture(), pair_panel_size(0), pair_panel_x(0), _fold_left, foot)
+	_right_material = _panel(_right.get_texture(), pair_panel_size(1), pair_panel_x(1), _fold_right, foot)
+	_turn_folds()
+
+
+## A pair's panel `side` (0 the left, 1 the right) in metres.
+static func pair_panel_size(side: int) -> Vector2:
+	var pixels := PAIR_LEFT_PX if side == 0 else PAIR_RIGHT_PX
+	return Vector2(pixels) * SCREEN_SIZE.y / StationScreen.SIZE.y
+
+
+## The middle of a pair's panel `side` along the cradle's x (the crew's
+## right is -x): the left panel's left edge where the screen's is.
+static func pair_panel_x(side: int) -> float:
+	return -(_panel_left_edge(side) + pair_panel_size(side).x / 2.0)
+
+
+## A pair's whole face, panels and gap, in face coordinates (x the crew's
+## right, origin where a screen's middle would be).
+static func pair_bounds() -> Rect2:
+	var wide := pair_panel_size(0).x + PAIR_GAP + pair_panel_size(1).x
+	return Rect2(-SCREEN_SIZE.x / 2.0, -SCREEN_SIZE.y / 2.0, wide, SCREEN_SIZE.y)
+
+
+## The corners of a pair's casings in the cradle's frame, folded back `fold`
+## radians: what must stay inside the room.
+static func pair_corners(fold: float) -> Array[Vector3]:
+	var hinge := SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, 0.0)
+	var bounds := pair_bounds()
+	var corners: Array[Vector3] = []
+	for x: float in [-bounds.position.x + CASING, -bounds.end.x - CASING]:
+		for down: float in [-CASING, SCREEN_SIZE.y + CASING]:
+			corners.append(hinge + Basis(Vector3.RIGHT, -fold) * Vector3(x, -down, 0.0))
+	return corners
+
+
+## Folds a pair's panels toward open or folded back by this step's `dt`, or
+## `at_once`.
+func _step_folds(dt: float, at_once: bool) -> void:
+	var target := 0.0 if _open else FOLD_REST
+	_folded.x = lerpf(_folded.x, target, 1.0 if at_once else 1.0 - exp(-dt * FOLD_RATE))
+	_folded.y = lerpf(_folded.y, _folded.x, 1.0 if at_once else 1.0 - exp(-dt * FOLD_LAG_RATE))
+	_turn_folds()
+
+
+## Folded back is a panel's foot swung away from the crew, toward the wall
+## (the cradle's +z).
+func _turn_folds() -> void:
+	_fold_left.basis = Basis(Vector3.RIGHT, -_folded.x)
+	_fold_right.basis = Basis(Vector3.RIGHT, -_folded.y)
+
+
+## A point of face() (face coordinates) in a pair's panel `side`'s own pixels.
+func _on_panel(point: Vector2, side: int) -> Vector2:
+	var metres := pair_panel_size(side) / Vector2(PAIR_LEFT_PX if side == 0 else PAIR_RIGHT_PX)
+	return Vector2((point.x - _panel_left_edge(side)) / metres.x, (SCREEN_SIZE.y / 2.0 - point.y) / metres.y)
+
+
+## Where a pair's panel `side` starts along face() x (the crew's right).
+static func _panel_left_edge(side: int) -> float:
+	var crew_left := -SCREEN_SIZE.x / 2.0
+	return crew_left if side == 0 else crew_left + pair_panel_size(0).x + PAIR_GAP
 
 
 ## Text shown on the Station's screen as its status lines, all in white; see
@@ -387,18 +552,39 @@ func face() -> Pointing.Face:
 	var face := face_for(position, _cradle.basis)
 	if _screen == null:
 		return face
+	if paired:
+		# Upright while open; folded back, as the left panel lies.
+		var hinge := SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, 0.0)
+		var lying := Basis(Vector3.RIGHT, -_folded.x)
+		var front := hinge + lying * Vector3(0.0, -SCREEN_SIZE.y / 2.0, -0.01)
+		face.transform = Transform3D(_cradle.basis * lying * Basis(Vector3.UP, PI),
+				position + _cradle.basis * front)
+		face.bounds = pair_bounds()
 	for rect in _screen.text_rects():
-		face.readings.append(_on_face(rect))
+		face.readings.append(_to_face(rect))
 	for d in _screen.picture_count():
-		face.readings.append(_on_face(_screen.picture_rect(d)))
+		face.readings.append(_to_face(_screen.picture_rect(d)))
 	if _screen.picture_count() == 1:
 		var picture := _screen.picture_rect(0)
 		for share in _instrument_shares:
-			face.readings.append(_on_face(Rect2(picture.position + share.position * picture.size,
+			face.readings.append(_to_face(Rect2(picture.position + share.position * picture.size,
 					share.size * picture.size)))
 	for inside in _screen.instrument_readings():
-		face.readings.append(_on_face(inside.rect))
+		face.readings.append(_to_face(inside.rect))
+	if paired:
+		for inside in _right.instrument_readings():
+			face.readings.append(_to_face(inside.rect, 1))
 	return face
+
+
+## A rectangle of a panel's own pixels in face coordinates: the screen's
+## (side 0, the left panel of a pair) or a pair's right panel's (side 1).
+func _to_face(pixels: Rect2, side := 0) -> Rect2:
+	if not paired:
+		return _on_face(pixels)
+	var metres := pair_panel_size(side) / Vector2(PAIR_LEFT_PX if side == 0 else PAIR_RIGHT_PX)
+	return Rect2(_panel_left_edge(side) + pixels.position.x * metres.x,
+			SCREEN_SIZE.y / 2.0 - pixels.end.y * metres.y, pixels.size.x * metres.x, pixels.size.y * metres.y)
 
 
 ## A rectangle of the screen's own pixels (StationScreen: x across, y down
@@ -443,6 +629,8 @@ func instrument(index: int) -> StringName:
 	if i >= 0 and i < _instrument_names.size():
 		return _instrument_names[i]
 	var inside := _screen.instrument_readings()
+	if paired:
+		inside.append_array(_right.instrument_readings())
 	i -= _instrument_names.size()
 	return inside[i].name if i >= 0 and i < inside.size() else &""
 
@@ -493,7 +681,7 @@ func show_displays(textures: Array[Texture2D]) -> void:
 ## as they work it: each binding's key prompts, then what it does. Pass
 ## KeyMap.bindings_at(<this Station>), so the panel is the key map.
 func show_keys(bindings: Array[Dictionary]) -> void:
-	if _screen == null:
+	if _screen == null or paired:
 		return
 	if _keys == null:
 		_keys = KeyList.new()
@@ -507,14 +695,17 @@ func show_keys(bindings: Array[Dictionary]) -> void:
 ## A panel in the cradle showing a viewport's texture, lit by itself, in a
 ## dark casing: `panel_size` in metres, its middle `x` along the cradle's x
 ## from the screen's. Returns its material, which dims it.
-func _panel(texture: Texture2D, panel_size: Vector2, x: float) -> StandardMaterial3D:
+func _panel(texture: Texture2D, panel_size: Vector2, x: float, on: Node3D = null,
+		centre := SCREEN_CENTRE) -> StandardMaterial3D:
+	if on == null:
+		on = _cradle
 	var casing := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(panel_size.x + 2.0 * CASING, panel_size.y + 2.0 * CASING, 0.02)
 	casing.mesh = box
 	casing.material_override = _material(CASING_COLOUR)
-	casing.position = SCREEN_CENTRE + Vector3(x, 0, 0)
-	_cradle.add_child(casing)
+	casing.position = centre + Vector3(x, 0, 0)
+	on.add_child(casing)
 	var face := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = panel_size
@@ -524,9 +715,9 @@ func _panel(texture: Texture2D, panel_size: Vector2, x: float) -> StandardMateri
 	material.albedo_texture = texture
 	face.material_override = material
 	# Turned to face the crew, on the cradle's -z side.
-	face.position = SCREEN_CENTRE + Vector3(x, 0, -0.012)
+	face.position = centre + Vector3(x, 0, -0.012)
 	face.rotation = Vector3(0, PI, 0)
-	_cradle.add_child(face)
+	on.add_child(face)
 	return material
 
 
@@ -537,6 +728,8 @@ func follow_up(up: Vector3, dt: float) -> void:
 		return  # nothing felt (a lurch cancelling gravity): hold as it is
 	var settled := settled_cradle(position, up, _cradle.basis)
 	var weight := 1.0 - exp(-dt * SWING_RATE) if _settled else 1.0
+	if paired:
+		_step_folds(dt, not _settled)
 	_settled = true
 	_cradle.basis = Basis(_cradle.basis.get_rotation_quaternion().slerp(
 			settled.get_rotation_quaternion(), weight)).orthonormalized()

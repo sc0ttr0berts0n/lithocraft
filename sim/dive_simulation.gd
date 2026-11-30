@@ -1893,6 +1893,14 @@ func confinement_time() -> float:
 	return _plasma.confinement_time()
 
 
+## Seconds ACTIVE's Residual at its fullest has stood outside the Band
+## without a break, as of the last step; 0 while it is inside. Past
+## confinement_time() a Shift is late: the Reactor's shift lights flash a
+## miss (#184).
+func mismatched_for() -> float:
+	return _plasma.mismatched_for()
+
+
 ## True from the step the Head crosses a Boundary until ACTIVE's Residual is
 ## inside the Band in the Medium entered (a Shift, tuning ACTIVE, or the
 ## Reactor's autopilot): the Reactor screen's "crossed, swap now". False for

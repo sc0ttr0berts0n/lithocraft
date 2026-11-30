@@ -37,7 +37,7 @@ const MOUSE := -1
 ## Navigation and nudge off it at the Drive); a press runs the first binding, in this order, that applies
 ## where the crew stands.
 const BINDINGS: Array[Dictionary] = [
-	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse to look; then, from the Arm, on a feature in the Column: lock on / let go", action = &"click"},
+	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse; then press a control at your Station, or lock on to / let go of a feature", action = &"click"},
 	# The Cockpit: steering is one habit, W/S pitch, A/D yaw, Q/E roll.
 	{where = COCKPIT, keys = [KEY_F, KEY_ESCAPE], does = "out of the Cockpit, to the Arm", action = &"leave_cockpit"},
 	{where = COCKPIT, keys = [KEY_W, KEY_S], does = "pitch down / up (a Glide: finely)", action = &"cockpit_pitch"},

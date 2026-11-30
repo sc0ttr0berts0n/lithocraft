@@ -1,7 +1,10 @@
-# The Reactor's instrument (PlasmaDisplay): two lanes, ACTIVE and STANDBY,
-# each its Wobble and Counter-wave beside its Residual against the Band; under
-# them the Boundary countdown, the Band and the Head's wear. Plain view logic
-# over the simulation: what is drawn is what the simulation grades.
+# The Reactor's pair of panels (#184): on the left PlasmaDisplay, two lanes,
+# ACTIVE (its Wobble and Counter-wave beside its Residual against the Band) and
+# STANDBY (the scan's guess under its Counter-wave), then the Boundary
+# countdown with its shift lights and the tuning controls; on the right
+# ReactorDetail, the selected lane's Residual close up (STANDBY's a fan with
+# its odds), the Band and the Head's wear. Plain view logic over the
+# simulation: what is drawn is what the simulation grades.
 extends GdUnitTestSuite
 
 const ACTIVE := DiveSimulation.CHANNEL_ACTIVE
@@ -25,30 +28,44 @@ func _above_a_boundary() -> DiveSimulation:
 	return sim
 
 
-## The instrument in the tree at the size a Station's screen gives it, its
-## writing brought up to the simulation.
+## The left panel in the tree at about the size the Reactor's screen gives
+## it, its right panel beside it at the pair's size, both brought up to the
+## simulation.
 func _display(sim: DiveSimulation) -> PlasmaDisplay:
 	var display: PlasmaDisplay = auto_free(PlasmaDisplay.new())
+	var detail: ReactorDetail = auto_free(ReactorDetail.new())
 	display.sim = sim
-	display.size = Vector2(800.0, 270.0)
+	detail.sim = sim
+	detail.display = display
+	display.detail = detail
+	display.size = Vector2(GimballedStation.PAIR_LEFT_PX.x, 300.0)
+	detail.size = Vector2(GimballedStation.PAIR_RIGHT_PX)
+	detail.theme = StationTheme.theme()
 	add_child(display)
+	add_child(detail)
 	display.refresh()
 	return display
 
 
-## How far the furthest point of a channel's drawn Residual lies from the
+## How far the furthest point of ACTIVE's drawn Residual lies from the
 ## middle of its plot, in pixels.
-func _reach_px(display: PlasmaDisplay, channel: StringName) -> float:
-	var mid := display.residual_plot(channel).get_center().y
+func _reach_px(display: PlasmaDisplay) -> float:
+	var mid := display.residual_plot(ACTIVE).get_center().y
 	var reach := 0.0
-	for point in display.residual_points(channel):
+	for point in display.residual_points(ACTIVE):
 		reach = maxf(reach, absf(point.y - mid))
 	return reach
 
 
-## Half the drawn Band's height in a channel's plot, in pixels.
-func _band_px(display: PlasmaDisplay, channel: StringName) -> float:
-	var edges := display.band_edges(channel)
+## Half the drawn Band's height in ACTIVE's plot, in pixels.
+func _band_px(display: PlasmaDisplay) -> float:
+	var edges := display.band_edges(ACTIVE)
+	return (edges.y - edges.x) / 2.0
+
+
+## Half the drawn Band's height on the right panel, in pixels.
+func _detail_band_px(detail: ReactorDetail) -> float:
+	var edges := detail.band_edges()
 	return (edges.y - edges.x) / 2.0
 
 
@@ -58,19 +75,18 @@ func test_the_drawn_band_is_the_simulations_band_at_the_residuals_own_scale() ->
 	var sim := _steady()
 	var display := _display(sim)
 
-	for channel: StringName in [ACTIVE, STANDBY]:
-		var plot := display.residual_plot(channel)
-		var edges := display.band_edges(channel)
+	for plot_and_edges: Array in [[display.residual_plot(ACTIVE), display.band_edges(ACTIVE)],
+			[display.detail.plot_rect(), display.detail.band_edges()]]:
+		var plot: Rect2 = plot_and_edges[0]
+		var edges: Vector2 = plot_and_edges[1]
 		# Centred on the line a flat Residual lies along.
 		assert_float((edges.x + edges.y) / 2.0).is_equal_approx(plot.get_center().y, 0.01)
 		# Its half height is band() in the plot's pixels per unit of Residual.
 		var px_per_unit := plot.size.y / 2.0 / PlasmaDisplay.RESIDUAL_SCALE
-		assert_float(_band_px(display, channel) / px_per_unit).is_equal_approx(sim.band(), 0.0001)
+		assert_float((edges.y - edges.x) / 2.0 / px_per_unit).is_equal_approx(sim.band(), 0.0001)
 		# And the Residual is drawn at that same scale.
 		assert_float(PlasmaDisplay.value_y(plot, sim.band(), PlasmaDisplay.RESIDUAL_SCALE)) \
 				.is_equal_approx(edges.x, 0.01)
-		assert_float(PlasmaDisplay.value_y(plot, -sim.band(), PlasmaDisplay.RESIDUAL_SCALE)) \
-				.is_equal_approx(edges.y, 0.01)
 
 
 func test_a_bigger_value_is_drawn_higher_and_one_off_the_scale_is_pinned_to_the_plots_edge() -> void:
@@ -89,43 +105,47 @@ func test_the_residual_is_drawn_inside_the_drawn_band_exactly_while_the_simulati
 	# An amplitude a little off: a Residual the Head bears.
 	DiveTestKit.tune(sim, ACTIVE, DiveTestKit.wobble(sim) + Vector2(0.0, 0.5 * sim.band()))
 	sim.advance(0.1)
+	display.refresh()
 	assert_bool(sim.out_of_band()).is_false()
-	assert_float(_reach_px(display, ACTIVE)).is_less_equal(_band_px(display, ACTIVE))
+	assert_float(_reach_px(display)).is_less_equal(_band_px(display))
 
 	# Further off: the Head wears, and the line is seen to leave the Band.
 	DiveTestKit.tune(sim, ACTIVE, DiveTestKit.wobble(sim) + Vector2(0.0, 1.5 * sim.band()))
 	sim.advance(0.1)
+	display.refresh()
 	assert_bool(sim.out_of_band()).is_true()
-	assert_float(_reach_px(display, ACTIVE)).is_greater(_band_px(display, ACTIVE))
+	assert_float(_reach_px(display)).is_greater(_band_px(display))
 
 
 func test_the_drawn_band_narrows_as_the_head_wears() -> void:
 	var sim := _steady()
 	var display := _display(sim)
-	var fresh := _band_px(display, ACTIVE)
+	var fresh := _band_px(display)
+	var fresh_detail := _detail_band_px(display.detail)
 
 	DiveTestKit.wear_head_gently(sim, 0.6)
 	sim.advance(0.1)
 
-	assert_float(_band_px(display, ACTIVE)).is_less(fresh)
-	assert_float(display.band_share()).is_equal_approx(sim.band() / sim.band_widest(), 0.0001)
-	assert_float(display.band_share()).is_less(1.0)
+	assert_float(_band_px(display)).is_less(fresh)
+	assert_float(_detail_band_px(display.detail)).is_less(fresh_detail)
+	assert_float(display.detail.band_share()).is_equal_approx(sim.band() / sim.band_widest(), 0.0001)
+	assert_float(display.detail.band_share()).is_less(1.0)
 
 
 func test_the_drawn_band_narrows_as_the_hull_heats_and_eases_as_it_cools() -> void:
 	var sim := DiveSimulation.new(MediumLayout.uniform(DiveTestKit.rock()))
 	sim.advance(0.1)
 	var display := _display(sim)
-	var cool := _band_px(display, ACTIVE)
+	var cool := _band_px(display)
 
 	sim.set_power(1.0)
 	DiveTestKit.run(sim, 300.0)
-	var hot := _band_px(display, ACTIVE)
+	var hot := _band_px(display)
 	assert_float(hot).is_less(cool)
 
 	sim.set_power(0.0)
 	DiveTestKit.run(sim, 600.0)
-	assert_float(_band_px(display, ACTIVE)).is_greater(hot)
+	assert_float(_band_px(display)).is_greater(hot)
 
 
 # --- Wrong frequency and wrong amplitude look different ----------------------
@@ -138,23 +158,41 @@ func test_a_wrong_amplitude_draws_a_residual_of_one_size_and_a_wrong_frequency_o
 	DiveTestKit.tune(off_frequency, ACTIVE, DiveTestKit.wobble(off_frequency) + Vector2(0.3, 0.0))
 	off_frequency.advance(0.1)
 
-	var steady := _swells(_display(off_amplitude))
-	var beating := _swells(_display(off_frequency))
+	var steady := _swells(_display(off_amplitude).residual_points(ACTIVE), _display(off_amplitude).residual_plot(ACTIVE))
+	var beating := _swells(_display(off_frequency).residual_points(ACTIVE), _display(off_frequency).residual_plot(ACTIVE))
 
 	# Every swell of the one is about as tall as the next; the other's are not.
 	assert_float(steady.min() / steady.max()).is_greater(0.9)
 	assert_float(beating.min() / beating.max()).is_less(0.6)
 
 
-## The height of each swell of ACTIVE's drawn Residual (each stretch between
-## two crossings of the middle line), in pixels, left to right; the cut-off
-## ones at the plot's ends left out.
-func _swells(display: PlasmaDisplay) -> Array:
-	var mid := display.residual_plot(ACTIVE).get_center().y
+func test_activess_residual_close_up_is_the_same_wave_as_in_its_lane() -> void:
+	var sim := _steady()
+	DiveTestKit.tune(sim, ACTIVE, DiveTestKit.wobble(sim) + Vector2(0.3, 0.0))
+	sim.select_channel(ACTIVE)
+	sim.advance(0.1)
+	var display := _display(sim)
+
+	var lane := _swells(display.residual_points(ACTIVE), display.residual_plot(ACTIVE))
+	var close := _swells(display.detail.residual_points(), display.detail.plot_rect())
+	assert_int(close.size()).is_equal(lane.size())
+	# Drawn larger on the right, in the same proportions.
+	var lane_scale := display.residual_plot(ACTIVE).size.y
+	var close_scale := display.detail.plot_rect().size.y
+	assert_float(close_scale).is_greater(lane_scale)
+	for i in lane.size():
+		assert_float(close[i] / close_scale).is_equal_approx(lane[i] / lane_scale, 0.02)
+
+
+## The height of each swell of a drawn Residual (each stretch between two
+## crossings of its plot's middle line), in pixels, left to right; the
+## cut-off ones at the plot's ends left out.
+func _swells(points: PackedVector2Array, plot: Rect2) -> Array:
+	var mid := plot.get_center().y
 	var swells := []
 	var tallest := 0.0
 	var side := 0.0
-	for point in display.residual_points(ACTIVE):
+	for point in points:
 		var off := mid - point.y
 		if side != 0.0 and signf(off) != side and off != 0.0:
 			swells.append(tallest)
@@ -169,7 +207,7 @@ func _swells(display: PlasmaDisplay) -> Array:
 
 # --- Every line, and the Band, carries its name ------------------------------
 
-func test_each_lane_names_its_wobble_its_counter_wave_its_residual_and_the_band() -> void:
+func test_each_lane_names_its_wobble_and_its_counter_wave_and_activess_its_residual_and_the_band() -> void:
 	var sim := _above_a_boundary()
 	DiveTestKit.quiet_scan(sim, 6)
 	assert_bool(sim.wobble_ahead_sure()).is_true()
@@ -180,9 +218,9 @@ func test_each_lane_names_its_wobble_its_counter_wave_its_residual_and_the_band(
 	for lane: String in [active, standby]:
 		assert_str(lane).contains("WOBBLE")
 		assert_str(lane).contains("COUNTER-WAVE")
-		assert_str(lane).contains("BAND")
 	assert_str(active).contains("ACTIVE")
 	assert_str(active).contains("RESIDUAL")
+	assert_str(active).contains("BAND")
 	# STANDBY's are the scan's guess and what it predicts, and say so.
 	assert_str(standby).contains("STANDBY")
 	assert_str(standby).contains("WOBBLE GUESS")
@@ -202,8 +240,28 @@ func test_the_lane_the_controls_tune_is_marked_and_the_other_is_not() -> void:
 	assert_str(" | ".join(display.lane_texts(STANDBY))).not_contains(PlasmaDisplay.TUNING)
 
 
-## The instrument in each state that changes its words: no scan, a poor scan,
-## a good one pretuned, a worn Head far out of the Band, just past a Boundary.
+func test_the_right_panel_shows_the_selected_lane() -> void:
+	var sim := _above_a_boundary()
+	sim.pulse()
+	sim.advance(0.1)
+	var display := _display(sim)
+	var detail := display.detail
+	assert_str(" | ".join(detail.texts())).contains("PREDICTED RESIDUAL").contains("STANDBY")
+	assert_int(detail.residual_fan().size()).is_greater(1)
+	assert_int(detail.residual_points().size()).is_equal(0)
+
+	sim.select_channel(ACTIVE)
+	display.refresh()
+
+	assert_str(" | ".join(detail.texts())).contains("ACTIVE").not_contains("PREDICTED")
+	assert_array(detail.residual_fan()).is_empty()
+	assert_int(detail.residual_points().size()).is_greater(1)
+	assert_str(" | ".join(detail.texts())).contains(ReactorDetail.figure_text(sim.residual(ACTIVE), false))
+
+
+## The panels in each state that changes their words: no scan, a poor scan,
+## a good one pretuned, a worn Head far out of the Band with ACTIVE
+## selected, just past a Boundary.
 func _states() -> Array[DiveSimulation]:
 	var unscanned := _above_a_boundary()
 	var poor := DiveSimulation.new(MediumLayout.layered([[0.0, DiveTestKit.basalt()], [30.0, DiveTestKit.rock(4.0)]]))
@@ -221,6 +279,7 @@ func _states() -> Array[DiveSimulation]:
 	worn.set_power(0.5)
 	worn.select_channel(ACTIVE)
 	DiveTestKit.tune(worn, ACTIVE, DiveTestKit.wobble(worn) + Vector2(0.0, 0.3))
+	worn.select_channel(ACTIVE)
 	worn.advance(0.1)
 	assert_bool(worn.plasma_lost()).is_false()
 	var crossed := DiveSimulation.new(MediumLayout.layered([[0.0, DiveTestKit.basalt()], [20.0, DiveTestKit.rock(4.0)]]))
@@ -230,49 +289,114 @@ func _states() -> Array[DiveSimulation]:
 	return [unscanned, poor, good, worn, crossed]
 
 
-## A Label's words on the instrument: its place, less the empty top and
-## bottom of a line of capitals.
+## A Label's words on a panel: its place, less the empty top and bottom of a
+## line of capitals.
 func _words_rect(label: Label) -> Rect2:
-	var whole := Rect2(label.position, label.get_minimum_size())
+	var whole := Rect2(label.get_global_position(), label.get_minimum_size())
 	return whole.grow_individual(0.0, -whole.size.y * 0.2, 0.0, -whole.size.y * 0.2)
 
 
-func _showing(display: PlasmaDisplay) -> Array[Label]:
+func _showing(labels: Array[Label]) -> Array[Label]:
 	var showing: Array[Label] = []
-	for label in display.labels():
-		if label.visible and not label.text.is_empty():
+	for label in labels:
+		if label.is_visible_in_tree() and not label.text.is_empty():
 			showing.append(label)
 	return showing
 
 
-func test_every_word_of_the_instrument_lies_inside_it_and_none_over_another() -> void:
+func test_every_word_of_either_panel_lies_inside_it_and_none_over_another() -> void:
 	for sim in _states():
 		var display := _display(sim)
 		await get_tree().process_frame
 		display.refresh()
-		var room := Rect2(Vector2.ZERO, display.size).grow(0.5)
-		var showing := _showing(display)
-		for label in showing:
-			assert_bool(room.encloses(Rect2(label.position, label.get_minimum_size()))) \
-					.override_failure_message("'%s' runs off the instrument" % label.text).is_true()
-			for other in showing:
-				if other != label:
-					assert_bool(_words_rect(label).intersects(_words_rect(other))) \
-							.override_failure_message("'%s' lies over '%s'" % [label.text, other.text]).is_false()
+		for panel: Control in [display, display.detail]:
+			var room := Rect2(panel.position, panel.size).grow(0.5)
+			var showing := _showing(display.labels() if panel == display else display.detail.labels())
+			for label in showing:
+				assert_bool(room.encloses(Rect2(label.get_global_position(), label.get_minimum_size()))) \
+						.override_failure_message("'%s' runs off its panel" % label.text).is_true()
+				for other in showing:
+					if other != label:
+						assert_bool(_words_rect(label).intersects(_words_rect(other))) \
+								.override_failure_message("'%s' lies over '%s'" % [label.text, other.text]).is_false()
 		remove_child(display)
+		remove_child(display.detail)
 
 
-func test_no_word_lies_over_a_plot() -> void:
+func test_no_word_lies_over_a_plot_and_no_control_over_another() -> void:
 	for sim in _states():
 		var display := _display(sim)
 		await get_tree().process_frame
 		display.refresh()
-		for label in _showing(display):
-			for channel: StringName in [ACTIVE, STANDBY]:
-				for plot: Rect2 in [display.waves_plot(channel), display.residual_plot(channel)]:
-					assert_bool(_words_rect(label).intersects(plot)) \
-							.override_failure_message("'%s' lies over a plot" % label.text).is_false()
+		var plots: Array[Rect2] = [display.waves_plot(ACTIVE), display.residual_plot(ACTIVE),
+				display.waves_plot(STANDBY)]
+		if display.lights_take_over():
+			plots.append(display.lights_rect())
+		for label in _showing(display.labels()):
+			for plot in plots:
+				assert_bool(_words_rect(label).intersects(plot)) \
+						.override_failure_message("'%s' lies over a plot" % label.text).is_false()
+		for label in _showing(display.detail.labels()):
+			assert_bool(_words_rect(label).intersects(display.detail.plot_rect().grow(-24.0))) \
+					.override_failure_message("'%s' lies over the close-up" % label.text).is_false()
+		var framed: Array[PanelButton] = []
+		for button: PanelButton in display.buttons() + display.detail.buttons():
+			if button.framed:
+				framed.append(button)
+		for button in framed:
+			for other in framed:
+				if other != button:
+					assert_bool(button.get_global_rect().intersects(other.get_global_rect())).is_false()
 		remove_child(display)
+		remove_child(display.detail)
+
+
+# --- The controls --------------------------------------------------------------
+
+func test_every_reactor_key_is_on_a_control_that_shows_it() -> void:
+	var display := _display(_steady())
+	var commands := {}
+	for button: PanelButton in display.buttons() + display.detail.buttons():
+		if button.command.has("action"):
+			commands[[button.command.action, button.command.index]] = button.key_text()
+
+	for binding in KeyMap.bindings_at(DiveSimulation.STATION_REACTOR):
+		for index in binding.keys.size():
+			var key: String = commands.get([binding.action, index], "")
+			assert_str(key).override_failure_message("no control does %s %d" % [binding.action, index]) \
+					.is_not_empty()
+			assert_str(key).is_equal(KeyMap.label(binding.action, index) if binding.keys.size() > 1
+					else KeyMap.label(binding.action))
+
+
+func test_each_lane_has_a_place_to_click_that_picks_it() -> void:
+	var display := _display(_steady())
+	var picks := {}
+	for button in display.buttons():
+		if button.command.has("select_channel"):
+			picks[button.command.select_channel] = button.get_rect()
+	assert_bool(display.lane_rect(0).encloses(picks[ACTIVE])).is_true()
+	assert_bool(display.lane_rect(1).encloses(picks[STANDBY])).is_true()
+
+
+func test_relight_is_enabled_only_with_a_plasma_to_relight() -> void:
+	var sim := _steady()
+	var display := _display(sim)
+	var relight := _button(display, &"relight")
+	assert_bool(relight.enabled).is_false()
+
+	DiveTestKit.lose_plasma(sim)
+	display.refresh()
+
+	assert_bool(relight.enabled).is_true()
+
+
+## The control on either panel that runs this action.
+func _button(display: PlasmaDisplay, action: StringName) -> PanelButton:
+	for button: PanelButton in display.buttons() + display.detail.buttons():
+		if button.command.get("action", &"") == action:
+			return button
+	return null
 
 
 # --- The verdict, in words ---------------------------------------------------
@@ -308,6 +432,9 @@ func test_standby_shows_the_word_band_only_once_the_guess_is_sure() -> void:
 	assert_bool(sim.wobble_ahead_sure()).is_false()
 	assert_float(sim.residual(STANDBY)).is_less(sim.band())
 	assert_str(" | ".join(display.lane_texts(STANDBY))).not_contains("BAND")
+	# Only the Head's own Band, its bar under the close-up, is named.
+	var band_bar := PlasmaDisplay.band_text(sim.band(), sim.band_widest())
+	assert_str(" | ".join(display.detail.texts()).replace(band_bar, "")).not_contains("BAND")
 
 	DiveTestKit.quiet_scan(sim, 6)
 	DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(sim))
@@ -315,7 +442,7 @@ func test_standby_shows_the_word_band_only_once_the_guess_is_sure() -> void:
 	display.refresh()
 
 	assert_bool(sim.wobble_ahead_sure()).is_true()
-	assert_str(" | ".join(display.lane_texts(STANDBY))).contains("BAND")
+	assert_str(" | ".join(display.detail.texts())).contains("BAND")
 
 
 func test_the_screen_prints_no_frequency_or_amplitude_for_standbys_guess() -> void:
@@ -327,7 +454,7 @@ func test_the_screen_prints_no_frequency_or_amplitude_for_standbys_guess() -> vo
 		DiveTestKit.tune(sim, STANDBY, Vector2(2.9, 0.15))
 		sim.advance(0.1)
 		var display := _display(sim)
-		var words := " | ".join(display.texts())
+		var words := " | ".join(display.texts() + display.detail.texts())
 		var guess := DiveTestKit.wobble_ahead(sim)
 		if not is_nan(guess.x):
 			assert_str(words).not_contains("%.2f" % guess.x)
@@ -341,13 +468,14 @@ func test_standbys_verdict_follows_the_scan() -> void:
 	var sim := _above_a_boundary()
 	var display := _display(sim)
 	assert_str(" | ".join(display.lane_texts(STANDBY))).contains("NO SCAN")
+	assert_str(" | ".join(display.detail.texts())).contains("NO SCAN")
 
 	DiveTestKit.quiet_scan(sim, 6)
 	DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(sim))
 	sim.advance(0.1)
 	display.refresh()
 
-	assert_str(" | ".join(display.lane_texts(STANDBY))).contains("PREDICTED INSIDE THE BAND")
+	assert_str(" | ".join(display.detail.texts())).contains("PREDICTED INSIDE THE BAND")
 
 
 # --- The numbers beside the lines --------------------------------------------
@@ -361,6 +489,9 @@ func test_a_residual_reads_its_size_and_a_predicted_one_its_odds() -> void:
 	assert_str(PlasmaDisplay.residual_text(0.456)).is_equal("RESIDUAL 0.46")
 	assert_str(PlasmaDisplay.predicted_text(0.734)).is_equal("PREDICTED 73% IN")
 	assert_str(PlasmaDisplay.predicted_text(NAN)).is_equal("PREDICTED —")
+	assert_str(ReactorDetail.figure_text(0.734, true)).is_equal("73%")
+	assert_str(ReactorDetail.figure_text(0.456, false)).is_equal("0.46")
+	assert_str(ReactorDetail.figure_text(NAN, true)).is_equal("—")
 
 
 func test_the_scan_reads_whether_it_is_sure_or_that_there_is_none() -> void:
@@ -377,6 +508,7 @@ func test_the_predicted_residual_reads_the_simulations_odds() -> void:
 
 	assert_str(" | ".join(display.lane_texts(STANDBY))).contains(
 			PlasmaDisplay.predicted_text(sim.standby_odds()))
+	assert_array(Array(display.detail.texts())).contains([ReactorDetail.figure_text(sim.standby_odds(), true)])
 
 
 # --- The guess as a spread (#174) --------------------------------------------
@@ -418,14 +550,15 @@ func test_standbys_predicted_residual_is_drawn_as_a_fan_against_the_band() -> vo
 	DiveTestKit.tune(sim, STANDBY, DiveTestKit.wobble_ahead(sim))
 	sim.advance(0.1)
 	var display := _display(sim)
+	var detail := display.detail
 
-	var fan := display.residual_fan(STANDBY)
+	var fan := detail.residual_fan()
 	assert_int(fan.size()).is_greater(1)
-	assert_array(display.residual_fan(ACTIVE)).is_empty()
+	assert_array(display.residual_points(STANDBY)).is_empty()
 	# A poor guess straddles the Band's edge: some of its rocks' Residuals
 	# leave the drawn Band, others stay in it.
-	var mid := display.residual_plot(STANDBY).get_center().y
-	var band_px := _band_px(display, STANDBY)
+	var mid := detail.plot_rect().get_center().y
+	var band_px := _detail_band_px(detail)
 	var out := 0
 	for line in fan:
 		var reach := 0.0
@@ -496,31 +629,45 @@ func test_the_track_opens_out_toward_now() -> void:
 	assert_float(near).is_greater(far * 10.0)
 
 
-func test_the_span_a_shift_is_on_time_in_stands_round_the_boundary_and_widens_as_it_nears() -> void:
-	var held := 0.25
-	for seconds: float in [0.1, 2.0, 30.0]:
-		var span := PlasmaDisplay.on_time_span(seconds, held)
-		var at := PlasmaDisplay.track_place(seconds)
-		assert_float(span.x).is_less_equal(at)
-		assert_float(span.y).is_greater(at)
-	var width := func(seconds: float, of: float) -> float: return PlasmaDisplay.on_time_span(seconds, of).y - PlasmaDisplay.on_time_span(seconds, of).x
-	assert_float(width.call(1.0, held)).is_greater(width.call(30.0, held))
-	# A worn Head's shorter confinement time draws narrower.
-	assert_float(width.call(1.0, held / 2.0)).is_less(width.call(1.0, held))
-	# Due now, it starts at NOW.
-	assert_float(PlasmaDisplay.on_time_span(0.0, held).x).is_equal(0.0)
+func test_the_shift_lights_follow_the_head_through_a_boundary() -> void:
+	var sim := DiveSimulation.new(MediumLayout.layered([[0.0, DiveTestKit.basalt()], [20.0, DiveTestKit.rock(4.0)]]))
+	sim.set_power(0.5)
+	sim.pulse()
+	sim.advance(0.1)
+	var display := _display(sim)
+	var far: Dictionary = display.shift_lights()
+	# Far off, the track reads the approach.
+	assert_bool(display.lights_take_over()).is_false()
+
+	# Near it, fuller than far off.
+	while sim.boundary_countdown() > 1.0 and not sim.settling_in():
+		sim.advance(0.1)
+	display.refresh()
+	assert_int(display.shift_lights().lit).is_greater(far.lit)
+	# The last seconds are the lights'.
+	assert_bool(display.lights_take_over()).is_true()
+
+	# Just crossed, unswapped: on time, then a miss once the plasma's
+	# confinement time has run out.
+	DiveTestKit.run_until(sim, &"boundary_crossed", 600.0, [], 1.0 / 60.0)
+	display.refresh()
+	assert_str(display.shift_lights().phase).is_equal(ShiftLights.SHIFT)
+	DiveTestKit.run(sim, sim.confinement_time() + 0.2, 1.0 / 60.0)
+	display.refresh()
+	assert_bool(sim.settling_in()).is_true()
+	assert_str(display.shift_lights().phase).is_equal(ShiftLights.MISS)
 
 
 func test_head_wear_reads_live() -> void:
 	var sim := _steady()
 	var display := _display(sim)
-	assert_str(display.wear_text()).is_equal("HEAD WEAR 0%")
+	assert_str(display.detail.wear_text()).is_equal("HEAD WEAR 0%")
 
 	DiveTestKit.wear_head_gently(sim, 0.37)
 	display.refresh()
 
 	assert_float(sim.head_wear()).is_between(0.37, 0.99)
-	assert_str(display.wear_text()).is_equal("HEAD WEAR %d%%" % roundi(sim.head_wear() * 100.0))
+	assert_str(display.detail.wear_text()).is_equal("HEAD WEAR %d%%" % roundi(sim.head_wear() * 100.0))
 
 
 func test_the_band_reads_beside_what_it_has_narrowed_from() -> void:
@@ -536,6 +683,7 @@ func test_a_lost_plasma_shows_no_lanes_and_says_so() -> void:
 	assert_array(Array(display.lane_texts(ACTIVE))).is_empty()
 	assert_array(Array(display.lane_texts(STANDBY))).is_empty()
 	assert_array(Array(display.texts())).contains(["PLASMA LOST"])
+	assert_str(display.shift_lights().phase).is_equal(ShiftLights.DARK)
 
 
 func test_the_plus_or_minus_draws_in_the_screens_font() -> void:

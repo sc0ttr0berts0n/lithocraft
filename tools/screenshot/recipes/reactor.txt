@@ -1,4 +1,4 @@
-# The Reactor's screen (PlasmaDisplay) in the states ticket #63 named.
+# The Reactor's pair of panels (#184: PlasmaDisplay on the left, ReactorDetail on the right) in the states ticket #63 named.
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/reactor.txt
 # The Shift drill starts 40 m above the sandstone with one pulse sent under way.
 # Debug commands: debug_wear_head in "worn and hot" (a Head worn half through is many Boundaries away).
@@ -38,11 +38,23 @@ gliding: --look Reactor --time 3 --do "1 plot_glide 300" --do "1 start_glide"
 # lane reads against the rock round the vessel.
 out at idle: --look Reactor --time 8 --do "1 plot_glide 150" --do "1 start_glide"
 
-# The Shift's on-time span (#170): STANDBY tuned for the rock ahead, the countdown track logarithmic toward
-# NOW (10 s at the middle) with a green span the confinement time either side of the Boundary marker.
-on-time span: --scenario "Shift drill" --look Reactor --time 64 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
-# The same with the Head half worn: a narrower green span.
-on-time span, Head half worn: --scenario "Shift drill" --look Reactor --time 64 --do "1 debug_wear_head 0.5" --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+# The shift lights (#184): STANDBY tuned for the rock ahead, the Boundary about 6 s off: the lights have taken the
+# track's place (the track reads the approach until about 10 s off), filling from the outside toward the middle.
+shift lights filling: --scenario "Shift drill" --look Reactor --time 61 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+# The same with the Head half worn: its shorter confinement time lights later, so fewer lights are lit.
+shift lights, Head half worn: --scenario "Shift drill" --look Reactor --time 61 --do "1 debug_wear_head 0.5" --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+
+# The Head just past the Boundary, no swap made, the confinement time run out: the lights flash a miss (amber in
+# their on half), BOUNDARY CROSSED and the swap's key beside it.
+shift lights, a miss: --scenario "Shift drill" --look Reactor --time 69.07 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
+
+# ACTIVE selected (#184): the right panel is ACTIVE's Residual close up, its size as the figure, the TUNING
+# control reading ACTIVE and its lane cyan.
+active selected: --look Reactor --time 20 --do "0 set_power 0.5" --do "14 select_channel active" --do "14 tune_amplitude 0.8"
+
+# The pair seen from the Drive (#184): the crew is not at the Reactor, so its panels are folded back toward the
+# wall from their hinge along the top.
+folded from the Drive: --look Drive --time 6 --turn 60
 
 # Pulses at a Glide's idle firm the held guess (#174): a Glide of 150 m over by 6 s, four pulses at 9 to 12 s;
 # STANDBY's lane goes from GUESS UNSURE to GUESS SURE, its trace narrowing.
