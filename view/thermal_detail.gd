@@ -3,7 +3,10 @@
 ## date) and its controls, as the prototype's Heat flow pick draws them.
 ##
 ##   HULL             the hull close up (ThermalGauge): its temperature
-##                    against what it bears, which way it is going, its wear.
+##                    against what it bears, which way it is going, its wear;
+##                    under it the hull's history (ThermalStation's
+##                    ReadingHistory), the scale's span top to foot, the
+##                    warning and what the hull bears dashed across it.
 ##   SPLIT            the heat flow large (HeatFlow), the Column down the
 ##                    middle sized by its share; under it the survey value
 ##                    the heat is losing (column_record_lost()) and the
@@ -44,10 +47,15 @@ const _CAPTION_PX := 16.0
 const _BAR_PX := 14.0
 const _ROW_PX := 30.0
 const _ROWS_MOST := 3
+## The hull's history chart's height at its most (the prototype's).
+const _CHART_PX := 130.0
 
 var sim: DiveSimulation
 ## The left panel, whose selection this one shows.
 var strips: ThermalStrips
+## The hull's temperature over the last minutes (ThermalStation's), plotted
+## on the HULL close-up; none, no chart.
+var history: ReadingHistory
 
 var _title := Label.new()
 var _subtitle := Label.new()
@@ -72,6 +80,8 @@ var _bar := {}
 var _row_bars: Array = []
 ## The SPLIT / COOLING group's box, as last placed.
 var _group := Rect2()
+## The hull's history chart, as last placed; empty while not shown.
+var _chart := Rect2()
 
 
 # --- What it shows ------------------------------------------------------------
@@ -118,6 +128,12 @@ func gauge() -> ThermalGauge:
 
 func flow() -> HeatFlow:
 	return _flow
+
+
+## Where the hull's history chart is, in the panel's pixels; empty while it
+## is not shown.
+func chart() -> Rect2:
+	return _chart
 
 
 ## Brings the writing up to the simulation and redraws: as the left panel
@@ -242,7 +258,7 @@ func _write_split() -> void:
 	_figure(0, loss_text(), "", "survey value lost to the cooked Column",
 			StationTheme.CAUTION if lost > LOSS_CAUTION else StationTheme.NOW)
 	var settles := sim.hull_settling_temperature()
-	_figure(1, "%.0f" % settles, "K", "the hull settles toward", _gauge.range_of(settles))
+	_figure(1, ThermalGauge.degrees(settles), "°C", "the hull settles toward", _gauge.range_of(settles))
 	if sim.gliding():
 		_note.text = "GLIDE: the jet carries the heat away aft, no Column is recorded."
 
@@ -317,6 +333,12 @@ func _place() -> void:
 		_gauge.position = Vector2(0.0, y)
 		_gauge.size = Vector2(size.x, ThermalGauge.height())
 		y += ThermalGauge.height() + _GAP_PX
+	_chart = Rect2()
+	if strip == ThermalStrips.HULL and history:
+		var room := size.y - _power.get_minimum_size().y - _GAP_PX - y
+		if room > _CHART_PX / 2.0:
+			_chart = Rect2(0.0, y, size.x, minf(_CHART_PX, room))
+			y += _chart.size.y + _GAP_PX
 	if strip == ThermalStrips.SPLIT:
 		_flow.position = Vector2(0.0, y)
 		_flow.size = Vector2(size.x, _FLOW_PX)
@@ -384,6 +406,8 @@ func _draw() -> void:
 		return
 	if _group.has_area():
 		PanelButton.draw_group(self, _group)
+	if _chart.has_area():
+		_draw_chart(_chart)
 	if _bar.has("rect"):
 		var bar: Rect2 = _bar.rect
 		StationTheme.draw_bar(self, bar, _bar.share, _bar.colour)
@@ -394,3 +418,20 @@ func _draw() -> void:
 		var label: Label = _rows[i].name
 		var bar := Rect2(0.0, label.position.y + label.get_minimum_size().y + 2.0, size.x, 6.0)
 		StationTheme.draw_bar(self, bar, _row_bars[i][0], _row_bars[i][1])
+
+
+## The hull's history on the gauge's scale, coolest at the foot, and the two
+## thresholds dashed across it with their names, as the prototype's chart
+## has creep and fail: the warning's under its line and what the hull bears
+## over its own, so the names stay clear of the narrow band between.
+func _draw_chart(box: Rect2) -> void:
+	history.draw(self, box, _gauge.scale_from(), _gauge.scale_to(), StationTheme.NOW_COLOUR)
+	var font := StationTheme.font()
+	var tiny := StationTheme.PANEL_FONT_TINY
+	var marks := [[sim.hull_warning_temperature(), "warns %s", StationTheme.CAUTION_COLOUR, 3.0 + font.get_ascent(tiny)],
+			[sim.hull_damage_temperature(), "bears %s", StationTheme.WARNING_COLOUR, -3.0]]
+	for mark: Array in marks:
+		var y: float = history.place(0, mark[0], box, _gauge.scale_from(), _gauge.scale_to()).y
+		draw_dashed_line(Vector2(box.position.x, y), Vector2(box.end.x, y), StationTheme.faded(mark[2], 0.6), 1.0, 3.0)
+		draw_string(font, Vector2(box.position.x + 4.0, y + mark[3]), mark[1] % ThermalGauge.degrees(mark[0]),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, tiny, mark[2])

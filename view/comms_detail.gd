@@ -6,7 +6,9 @@
 ##   TRANSMISSION  the record going up as a ribbon of pieces, lit as each
 ##                 goes, the last (outlined green) the one that pays; how
 ##                 much has gone as a share, the rate and the time to go,
-##                 speed-test style. LINK STOP / START and the autopilot.
+##                 speed-test style; for a few seconds after a record is
+##                 paid, "PAID · its name" in green. LINK STOP / START and
+##                 the autopilot.
 ##   QUEUE         every record waiting, in the order the link sends them,
 ##                 the first marked; click one to select it for MOVE, and
 ##                 drag it to where it should go (CommsStation.follow_drag());
@@ -148,6 +150,13 @@ func note() -> Array:
 		CommsStation.STORE:
 			return ["stop the link to keep the store for a relight", StationTheme.LEGEND]
 	return ["", StationTheme.NOW]
+
+
+## TRANSMISSION's flash for PAID_SAID_S after a record is paid, the
+## prototype's: "PAID · COLUMN 90–100 m · SAND"; "" when none was just paid.
+func paid_words() -> String:
+	var record := comms.just_paid()
+	return "PAID · %s" % CommsStation.record_name(record) if record else ""
 
 
 ## QUEUE's caption: the order in force and what has been paid.
@@ -361,6 +370,9 @@ func _write() -> void:
 	elif strip == CommsStation.TRANSMISSION and sim.transmission() == null:
 		_caption.text = "nothing going up: %s" % ("link stopped" if not sim.uploading() else "nothing aboard")
 	_mean(_caption, StationTheme.LEGEND)
+	if strip == CommsStation.TRANSMISSION and comms.just_paid() != null:
+		_caption.text = paid_words()
+		_mean(_caption, StationTheme.ENGAGED)
 	_write_queue(strip == CommsStation.QUEUE)
 	_write_messages(strip == CommsStation.MESSAGES)
 	_link.visible = strip in [CommsStation.TRANSMISSION, CommsStation.LINK, CommsStation.STORE]

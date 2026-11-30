@@ -4,7 +4,8 @@
 ##
 ##   COLUMN     the whole Column (the overview, the zoomed stretch outlined)
 ##              over a zoomed stretch of it that rides along with the Arm's
-##              lock (zoom_window()); where the Arm is locked on, in words;
+##              lock (zoom_window()), each rock's name along its foot;
+##              where the Arm is locked on, in words;
 ##              the click mode, MARK A or MARK B, in which a click on the
 ##              zoomed Column places that mark (one unframed control per
 ##              slice of it, mark_column_<i>); then the core sample plan,
@@ -126,6 +127,13 @@ func overview_rect() -> Rect2:
 
 func zoom_rect() -> Rect2:
 	return Rect2(0.0, overview_rect().end.y + 6.0, size.x, _ZOOM_PX)
+
+
+## The rocks named along the zoomed Column now, from the Head (#223, the
+## prototype's labels): each run wide enough for its name.
+func zoom_rock_names() -> PackedStringArray:
+	var window := zoom_window(sim, marks, BorePanel.spot_of(sim, spot_behind_head))
+	return BorePanel.rock_names(sim, zoom_rect(), window.x, window.y)
 
 
 func spectrum_rect() -> Rect2:
