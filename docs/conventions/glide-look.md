@@ -40,3 +40,15 @@ The simulation's side is `glide.md`; this file is the view's.
 The Column in the Bore is drawn on whole pixels (`ColumnStrip.snap_to_pixels`), its `shift()` passed to `BoreMelt`'s shader, which samples four taps over each pixel's footprint, and it is interpolated between physics steps: so the grain does not flicker as it scrolls (#173).
 The Habitat calls `_column_strip.stepped()` after each `advance()`, and interpolation is on only while `is_physics_processing()`, so shots and tests (stepped by hand) stay exact.
 Anything placed along the Column from the strip uses `ColumnStrip.shown_distance()` and `feature_box()`, never `sim.distance()`, since the strip shown is interpolated and snapped.
+
+## The aft window (#182)
+
+- `AftLook` (`view/aft_look.gd`) is plain view logic over existing queries plus a short history of where the Tail has been, no new simulation state; `AftWindow` (`view/aft_window.gd`) draws the Tail's chamber beyond the Tail cap from it, built after the front window and stepped after `advance()` (`Habitat.aft_window()`).
+- No Column remains behind the Tail: the view shows it melted there; `column_at()` past the Tail is unchanged.
+- Don't integrate the spinner's turning or the melt's flow: both are pinned to `AftLook.tail_at()` (one turn per bead width), so they stop when the vessel stops.
+- The bead's heat comes from AftLook's notes of when the Tail passed each place, kept within `SEEN_M`; it cools with `BEAD_COOL_S` and gives no light below the Draper point.
+- After a Glide the bead starts again once the Column cut since reaches the Tail (`column_absent(vessel_length())`); a Glide's rough wall has none, and dense rock (sealed) shows a glowing melt wall close behind.
+- The aft window reads the tunnel through its own `TunnelLook`; `AftWindow.room_light()` is cut by `EndWindow.passes()`, as the front window's is.
+- Its shaders are inline constants, as `FrontWindow`'s; `aft_window.gd` and `aft_look.gd` are on `station_theme_test.gd`'s list of scripts that draw on no screen.
+- Words: the Tail has a spinner (it lays the bead), never a nozzle; the jet leaves the Tail; a sealed tunnel's melt is a fill.
+- `tools/screenshot/recipes/aft.txt` is the evidence; `test/aft_window_test.gd` reads `AftLook`, never pixels.

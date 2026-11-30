@@ -31,7 +31,7 @@ The panel, F1 and the dispatch follow with no other change.
 
 | Where | Keys |
 |---|---|
-| Anywhere | WASD walk; mouse look (click captures, Esc releases; once captured, from the Arm, a click on a feature in the Column locks on, on it again lets go, #179); Space calls the Arm / lets go; A / D while held: next Station left / right |
+| Anywhere | WASD walk; mouse look (click captures, Esc releases; once captured, a click presses the control under the centre dot at a pair of panels, #184, else from the Arm a click on a feature in the Column locks on, on it again lets go, #179); Space calls the Arm / lets go; A / D while held: next Station left / right |
 | Anywhere, held by the Arm facing the Column (#179) | held A / D ride the Arm round the Column, held W / S along it (W toward the end gravity makes up); riding counts as being at the Bore Station. Not in the Cockpit, where W / S / A / D steer |
 | Anywhere | Tab the checklist (orders and next step; surface control's messages are on Comms, #191) |
 | Anywhere | `.` time rate x4 (held at x1 by an unacknowledged warning, but stranded or self-destructing), `,` normal; `/` the master acknowledge, lights stay lit; Enter / keypad Enter: back to the start menu (ignored unless surfaced or dead, and while the end lurch settles); F1 controls; F3 debug overlay; F4 debug: Navigation's next scan view (the three candidates of the point cloud) |
@@ -48,6 +48,7 @@ The panel, F1 and the dispatch follow with no other change.
 | Comms (#191) | U cycle which survey goes up first; B stop / start the link (stopping cuts the transmission in flight, #178); both disengage Comms' autopilot. Bound only at Comms; the simulation does not check attendance |
 | Thermal | C / V heat split outward / into the Column, 10% a press; stranded, how hard the pumps cool the hull on the store. Hold K three seconds: self-destruct (the view sends `hold_self_destruct()` each frame while K is held, the simulation counts the hold); K while it runs cancels it |
 | Reactor | C selects which channel the tuning keys tune, STANDBY or ACTIVE; N / M that Counter-wave's frequency down / up 2%; J / K its amplitude down / up 0.02; R swaps STANDBY and ACTIVE: the Shift (again: swaps back, another Shift); I relight the Head from the emergency store (stranded only; its own key so a Shift pressed as the plasma goes cannot spend the store) |
+| Reactor | P the spot shot: a pulse aimed by itself where the path crosses the next Boundary, Navigation's Beam untouched (#192). Every Reactor key is also its control on the pair of panels, clicked (#184) |
 | Every Station | E: that Station's autopilot on / off (any setting key there switches it off, with the disconnect tone and AUTOPILOT OFF flashing on the screen) |
 | Anywhere | numpad - opens and closes the debug menu |
 | Debug menu (open) | numpad: / overlay (as F3), * surface now, + skip 5 min; 7 / 4 hull wear +/-10%, 1 hull to the brink; 8 / 5 Head wear +/-10%, 2 detune ACTIVE now; 9 to the next Boundary (past where the Head's line meets it), 6 strand now, 3 lose the plasma; 0 refill the emergency store; . self-destruct now. Numpad Enter keeps its anywhere meaning (back to the start menu) |

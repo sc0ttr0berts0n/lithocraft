@@ -37,7 +37,7 @@ const MOUSE := -1
 ## Navigation and nudge off it at the Drive); a press runs the first binding, in this order, that applies
 ## where the crew stands.
 const BINDINGS: Array[Dictionary] = [
-	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse to look; then, from the Arm, on a feature in the Column: lock on / let go", action = &"click"},
+	{where = ANYWHERE, keys = [MOUSE], does = "capture the mouse; then press a control at your Station, or lock on to / let go of a feature", action = &"click"},
 	# The Cockpit: steering is one habit, W/S pitch, A/D yaw, Q/E roll.
 	{where = COCKPIT, keys = [KEY_F, KEY_ESCAPE], does = "out of the Cockpit, to the Arm", action = &"leave_cockpit"},
 	{where = COCKPIT, keys = [KEY_W, KEY_S], does = "pitch down / up (a Glide: finely)", action = &"cockpit_pitch"},
@@ -99,6 +99,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_REACTOR, keys = [KEY_J, KEY_K], does = "Counter-wave amplitude down / up", action = &"tune_amplitude"},
 	{where = DiveSimulation.STATION_REACTOR, keys = [KEY_R], does = "swap STANDBY in: the Shift", action = &"shift"},
 	{where = DiveSimulation.STATION_REACTOR, keys = [KEY_I], does = "stranded: relight the Head", action = &"relight"},
+	{where = DiveSimulation.STATION_REACTOR, keys = [KEY_P], does = "spot shot: pulse at where the path crosses the next Boundary", action = &"spot_shot"},
 	# The numpad debug menu, laid out as the numpad: one key each, so the
 	# menu can write what each does beside it.
 	{where = DEBUG, keys = [KEY_KP_DIVIDE], does = "debug overlay (F3)", action = &"debug_overlay"},

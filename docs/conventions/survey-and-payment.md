@@ -36,7 +36,8 @@ Each survey record goes up the link as one transmission (`SurveyLink.transmissio
 Anything that ends the light up the tunnel must call `_link.lose_transmission()` (today `_update_tunnel()` and `_seal_all()`); stopping the link (`set_uploading(false)`) is a cut too, losing what was sent of the record, which stays aboard.
 A priority change or a new record sets the one in flight aside keeping its progress (a hold).
 The step syncs the pause from `transmission_paused()` (`_link.set_paused()`), and `link_rate()` reads the same, so it is 0 while paused; the pause is Comms shed by Quiet Ship (`power-and-heat.md`).
-Comms' `TunnelPanel` (#191) draws the transmission line (cyan while held) and `seal_warning()`'s "Last chance for a fast transmission"; `TunnelPanel.HEADER_PX` is 110, and `header_lines()` shrinks each line to fit (`fitting_points()`).
+Comms' `TunnelPanel` (#191) draws the transmission line (cyan while held) and `seal_warning()`'s "Last chance for a fast transmission"; `TunnelPanel` derives its graph's top from `HEADER_ROWS`, so the graph starts below its last line, a short panel draws everything smaller (`drawn_zoom()`, #201), and `header_lines()` shrinks each line to fit (`fitting_points()`).
+The porosity trend's across axis is metres behind the Head, as its comment says (#201).
 
 **The Assay** (#193).
 Locking on is an Assay: `ColumnFeature.recorded` is its sureness, and `DiveSimulation.assay()` returns an `Assay` snapshot (`sim/assay.gd`): sureness, element lines (`ColumnFeature.elements()`, real weight fractions rounded, each share times sureness), whether the spot is firing, seconds left until the Tail.

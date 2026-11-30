@@ -42,7 +42,7 @@ target A, the Bore Station's screen: --scenario "Prospecting drill" --look "Bore
 Column on whole pixels, still: --look column --time 1 --do "0 start_below 127.8"
 Column on whole pixels, under way: --look column --time 20 --do "0 start_below 127.8" --do "0 set_power 1"
 
-# The tunnel panel (#173), Comms' screen since #191: the porosity trend with labelled axes (time across, porosity up).
+# The tunnel panel (#173), Comms' screen since #191: the porosity trend with labelled axes (metres behind the Head across, porosity up).
 tunnel panel, labelled axes: --look Comms --time 20 --do "0 set_power 0.5" --do "10 pulse"
 
 # Riding the Arm locked on (#179), mid-Bore at 131.5 m down, halted: the crew alongside the iron concretions,

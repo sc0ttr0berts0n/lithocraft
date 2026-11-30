@@ -9,7 +9,7 @@
 ## Heat (Heat), the plasma and its Counter-wave (Plasma), stranding (Stranding),
 ## the look-ahead (LookAhead), the turning rule and the projected path
 ## (ProjectedPath), the ring of Stations' slide (RingSlide), Navigation's
-## Beam (Beam), Sweep (Sweep) and scan (Scan), the Glide (Glide), Station
+## Beam (Beam), Sweep (Sweep), transducer (Transducer) and scan (Scan), the Glide (Glide), Station
 ## calls and the time rate (StationCalls), the tunnel and the link's rate
 ## (Tunnel), the survey (Survey), the survey aboard, its sending and its
 ## payment (SurveyLink), power between the Stations (PowerBudget), what the
@@ -170,6 +170,11 @@ const _GLIDE_OWN_HEADING := 0.05
 ## scan shows the way along it is worked out afresh (glide_scan_shows()).
 ## Not tuned.
 const _REACH_OFF_LINE_M := 1.0
+## Metres the Head covers between fresh looks for where the projected path
+## crosses the Inferred Boundary ahead (_look_ahead()), which a new scan or a
+## new setting of the Drive also brings: the path's own spacing
+## (ProjectedPath), so the look costs nothing a step. Tuned (ADR 0001).
+const _CROSSING_EVERY_M := 5.0
 ## The ranges a Sweep may be taken to (set_sweep_range()), metres, shortest
 ## first: a longer range takes longer.
 const SWEEP_RANGES: Array[float] = Sweep.RANGES
@@ -299,6 +304,17 @@ var _announced_index := -1
 ## beyond it, which STANDBY previews. It is handed the patches and the Head's
 ## movement, never the layout.
 var _look := LookAhead.new()
+## Where the projected path crosses the Inferred Boundary ahead
+## (LookAhead.crossing_on()), [] for none, and what it was found for
+## (_look_ahead()): the guess is as sure as the scan is of the Boundary there.
+var _crossing := []
+var _crossing_for := []
+## Navigation's transducer (sim/transducer.gd): every pulse heats it, the
+## Reactor's spot shot too; hot, it hears less clearly, and at the top it
+## refuses to pulse until it cools.
+var _transducer := Transducer.new()
+## The Reactor's spot shot is to go out on the next step (spot_shot()).
+var _spot_shot_pending := false
 ## Stranding, rescue and death: what losing the plasma or the hull comes to
 ## (sim/stranding.gd).
 var _stranding := Stranding.new()
@@ -551,7 +567,30 @@ func set_heat_split(to_column: float) -> void:
 func pulse() -> void:
 	if _off_the_crew():
 		return
+	if _transducer.locked():
+		_events.append({type = &"pulse_refused", station = STATION_NAVIGATION})
+		return
 	_scan.ask_pulse(false)
+
+
+## Reactor: send the Reactor's own pulse, the spot shot, on the next step. It
+## aims itself at where the projected path crosses the Inferred Boundary ahead
+## (dead ahead when the path crosses none the scan shows), at the narrowest
+## Beam width whose cone takes in the stretch of path where the crossing may
+## truly lie (the Boundary's plus-or-minus there), so its echoes are
+## concentrated where the vessel will cross, and STANDBY's guess, which is as
+## sure as the scan is there, firms the more. It heats the transducer as any
+## pulse does, and is refused, as any is, while the transducer is at the top
+## (transducer_locked()). It never changes Navigation's Beam: its width, aim
+## and switch stay as they were. A reading, not a setting: it leaves every
+## autopilot as it is. Raises &"spot_shot_sent", or &"pulse_refused".
+func spot_shot() -> void:
+	if _off_the_crew():
+		return
+	if _transducer.locked():
+		_events.append({type = &"pulse_refused", station = STATION_REACTOR})
+		return
+	_spot_shot_pending = true
 
 
 ## Navigation: the Beam's width, one of BEAM_WIDTHS (an unknown one is
@@ -1246,6 +1285,7 @@ func _step(dt: float) -> void:
 	if _surfaced or dead():
 		return  # The dive is over; nothing moves until new_dive().
 	_dive_time += dt
+	_transducer.cool(dt)  # It bleeds its heat stranded too.
 	_glide_slapping = false  # Until a Glide's piece slaps its sheath's wall.
 	# The ring of Stations follows the floor. It is told pitch(), not
 	# felt_acceleration(), so the Head's shudder cannot start a slide; and it
@@ -1282,12 +1322,26 @@ func _step(dt: float) -> void:
 		return
 	# The Beam pulses by itself over new ground, but not in a Glide: its jet
 	# drowns every echo.
-	if not _glide.active() and _beam.covered(_speed * dt) and not _scan.pulse_pending():
+	# A transducer at the top sends none until it cools; the ground goes on
+	# being counted, so the pulse due goes out then.
+	if not _glide.active() and _beam.covered(_speed * dt) and not _scan.pulse_pending() \
+			and not _transducer.locked():
 		_scan.ask_pulse(true)
 	if _scan.take_pending_pulse():
-		_send_pulse()
-		_firm_held_guess()
-		_look_ahead()
+		if _transducer.locked():
+			_events.append({type = &"pulse_refused", station = STATION_NAVIGATION})
+		else:
+			_send_pulse()
+			_firm_held_guess()
+			_look_ahead()
+	if _spot_shot_pending:
+		_spot_shot_pending = false
+		if _transducer.locked():
+			_events.append({type = &"pulse_refused", station = STATION_REACTOR})
+		else:
+			_send_spot_shot()
+			_firm_held_guess()
+			_look_ahead()
 	_listen_to_sweep(dt)
 	_steady_autopilots(dt)
 	_check_stranded()
@@ -1741,9 +1795,35 @@ func noise_floor() -> float:
 	return _noise.total()
 
 
-## How clearly an echo this strong would be heard now, 0 to 1 (Echoes.clarity()).
+## How clearly an echo this strong would be heard now, 0 to 1 (Echoes.clarity()):
+## less clearly the louder the vessel and the hotter the transducer.
 func echo_clarity(strength: float) -> float:
-	return Echoes.clarity(strength, Echoes.heard_noise(_noise.total(), _pulse_module))
+	return Echoes.clarity(strength, _heard_noise())
+
+
+## The noise an echo must beat now (Echoes.heard_noise()): the vessel's own,
+## as the pulse module fitted hears it through the transducer at its heat.
+func _heard_noise() -> float:
+	return Echoes.heard_noise(_noise.total(), _pulse_module, _transducer.weakening())
+
+
+## How hot Navigation's transducer is, 0 cool to 1 the top: each pulse heats
+## it, the Reactor's spot shot too, and the heat bleeds off by itself.
+func transducer_heat() -> float:
+	return _transducer.heat()
+
+
+## The transducer heat past which pulses are heard less clearly (0 to 1), for
+## the heat bars' mark.
+func transducer_mark() -> float:
+	return Transducer.mark()
+
+
+## True from the transducer reaching the top until it has cooled back to its
+## mark (transducer_mark()): every pulse, by hand, by itself or the Reactor's,
+## is refused.
+func transducer_locked() -> bool:
+	return _transducer.locked()
 
 
 ## Fits a pulse module of this grade (1 to Echoes.BEST_GRADE): an upgrade, kept.
@@ -1891,6 +1971,14 @@ func band_widest() -> float:
 ## `on_time`). Shorter as the Head wears, as the Band narrows.
 func confinement_time() -> float:
 	return _plasma.confinement_time()
+
+
+## Seconds ACTIVE's Residual at its fullest has stood outside the Band
+## without a break, as of the last step; 0 while it is inside. Past
+## confinement_time() a Shift is late: the Reactor's shift lights flash a
+## miss (#184).
+func mismatched_for() -> float:
+	return _plasma.mismatched_for()
 
 
 ## True from the step the Head crosses a Boundary until ACTIVE's Residual is
@@ -2867,6 +2955,13 @@ func survey_value() -> float:
 ##       pulsed, under Quiet Ship or not, at its width (one of BEAM_WIDTHS),
 ##       sent by hand (pulse()) or by itself (set_beam_pulsing()); `drowned`
 ##       when sent in a Glide, whose jet drowns it, so nothing returns.
+##   &"spot_shot_sent" {width, aimed, drowned}: the Reactor's spot shot went
+##       out (spot_shot()) at `width` (one of BEAM_WIDTHS), `aimed` at where
+##       the projected path crosses the Inferred Boundary ahead (false: dead
+##       ahead, the path crossing none the scan shows), `drowned` in a Glide.
+##   &"pulse_refused" {station}: a pulse was refused, the transducer at the
+##       top (transducer_locked()): Navigation's (by hand or by itself) or
+##       the Reactor's spot shot, as `station` says.
 ##   &"glide_plotted" {length}: Navigation plotted a Glide (plot_glide()),
 ##       `length` metres as held to glide_reach(); 0 cleared it.
 ##   &"glide_started" {length, distance}: the Drive started a Glide of
@@ -3172,9 +3267,11 @@ func wobble_ahead_amplitude() -> float:
 
 
 ## How sure the guess of the Wobble ahead is, 0 (no scan of the Boundary
-## ahead) to 1: the confidence of the Inferred Boundary ahead along the
-## Head's direction, so it comes from the scan's points alone and rises with
-## more pulses and quieter ones.
+## ahead) to 1: the confidence of the Inferred Boundary ahead where the
+## projected path crosses it (along the Head's direction when it crosses none
+## the scan shows, or the vessel is not moving), so it comes from the scan's
+## points alone and rises with more pulses, quieter ones and ones aimed there
+## (spot_shot()).
 func wobble_ahead_confidence() -> float:
 	return _look.guess().confidence
 
@@ -3619,7 +3716,22 @@ func _look_ahead() -> void:
 	# The guess's errors are fixed by which Boundary it is (its mean depth),
 	# never by where the line meets it, so a guess never jitters as it moves.
 	var seed: int = hash(NAN) if boundary.is_empty() else _layout.boundary_seed(boundary[1])
-	_look.look(inferred, _position, _direction, _distance, _wobble_beyond(boundary), seed)
+	# Where the path crosses is looked for afresh only when the scan, the
+	# Drive's setting or a stretch of ground covered could have moved it.
+	var looking_for := [_scan.revision(), floori(_distance / _CROSSING_EVERY_M), _speed > 0.0,
+			_drive.wanted_direction(), _effective_steering_effort()]
+	if looking_for != _crossing_for:
+		_crossing_for = looking_for
+		_crossing = LookAhead.crossing_on(inferred, _path_ahead(), _look.spent_ahead(_distance))
+	var crossing: Vector3 = Vector3(NAN, NAN, NAN) if _crossing.is_empty() else _crossing[0]
+	_look.look(inferred, _position, _direction, _distance, _wobble_beyond(boundary), seed, crossing)
+
+
+## The projected path, or, with the vessel not moving, the line the Head
+## points along: where it will go when it moves.
+func _path_ahead() -> PackedVector3Array:
+	var path := projected_path()
+	return path if path.size() > 1 else PackedVector3Array([_position, _position + _direction])
 
 
 ## A pulse just sent at a Glide's idle, where the guess of the rock round the
@@ -3630,7 +3742,7 @@ func _look_ahead() -> void:
 func _firm_held_guess() -> void:
 	if not _look.holding() or not _glide.idle():
 		return
-	var clarity := Echoes.clarity(navigation_supplied(), Echoes.heard_noise(_noise.total(), _pulse_module))
+	var clarity := Echoes.clarity(navigation_supplied(), _heard_noise())
 	_look.firm(_wobble(), clarity, _IDLE_GUESS_SEED + _glide.stretches().size())
 
 
@@ -4048,10 +4160,45 @@ func _send_pulse() -> void:
 	else:
 		var rays := _beam.rays(beam_axis(), _scan.random(), _direction)
 		_scan.take_pulse(head_position(), rays, _layout.echoes_along.bind(_beam.gain(), _beam.reach()),
-				navigation_supplied(), Echoes.heard_noise(_noise.total(), _pulse_module), _dive_time)
+				navigation_supplied(), _heard_noise(), _dive_time)
+	_transducer.fired()  # Heard at the heat it went out at.
 	_beam.sent()
 	_events.append({type = &"pulse_sent", quiet_ship = _quiet_ship, width = _beam.width(),
 			by_itself = _scan.pulse_by_itself(), drowned = drowned})
+
+
+## Sends the Reactor's spot shot (spot_shot()): aimed from the Head at where
+## the projected path crosses the Inferred Boundary ahead, at the narrowest
+## width whose cone takes in where on the path the crossing may truly lie
+## (LookAhead.doubt_metres() either way of it), or dead ahead at the narrowest
+## when the path crosses none the scan shows. Its echoes are heard as any
+## pulse's, through the same transducer, which it heats; Navigation's Beam is
+## left as it was. Drowned in a Glide, as any pulse is.
+func _send_spot_shot() -> void:
+	var path := _path_ahead()
+	var crossing := LookAhead.crossing_on(_scan.inferred(), path, _look.spent_ahead(_distance))
+	var origin := head_position()
+	var axis := _direction
+	var width := BEAM_NARROW
+	if not crossing.is_empty():
+		var place: Vector3 = crossing[0]
+		if not place.is_equal_approx(origin):
+			axis = (place - origin).normalized()
+		var doubt := LookAhead.doubt_metres(crossing[1], crossing[2])
+		var may_lie: Array[Vector3] = [LookAhead.place_along(path, crossing[1] - doubt),
+				LookAhead.place_along(path, crossing[1] + doubt)]
+		width = Beam.narrowest_taking_in(origin, axis, may_lie)
+	var drowned := _glide.active()
+	if drowned:
+		_scan.pulse_drowned()
+	else:
+		var gain := Echoes.gain_of(Beam.half_angle_of(width))
+		_scan.take_pulse(origin, Beam.rays_of(width, axis, _scan.random(), _direction),
+				_layout.echoes_along.bind(gain, Echoes.reach(gain)), navigation_supplied(), _heard_noise(),
+				_dive_time)
+	_transducer.fired()
+	_events.append({type = &"spot_shot_sent", width = width, aimed = not crossing.is_empty(),
+			drowned = drowned})
 
 
 ## The running Sweep's time goes on by a step: the rays now due are cast from
@@ -4068,7 +4215,7 @@ func _listen_to_sweep(dt: float) -> void:
 		var before: ScanPoint = null
 		for echo in _layout.echoes_along(_position, direction, Sweep.gain(), reach):
 			var heard := _scan.hear_sweep(echo, _sweep.where_placed(index, echo[0]), navigation_supplied(),
-					Echoes.heard_noise(_noise.total(), _pulse_module), _dive_time, before)
+					_heard_noise(), _dive_time, before)
 			if heard != null:
 				before = heard
 	if _sweep.hand_in_due():

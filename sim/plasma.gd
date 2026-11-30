@@ -439,6 +439,12 @@ func confinement_time() -> float:
 	return _CONFINEMENT_S * (1.0 - _WEAR_SHORTENING * _head_wear)
 
 
+## Seconds ACTIVE's Residual at its fullest has stood outside the Band
+## without a break, as of the last step; 0 while it is inside.
+func mismatched_for() -> float:
+	return _mismatched_for
+
+
 ## The Band on a Head worn `wear` with the hull's heat at `hull_heat_share`.
 static func _band_of(wear: float, hull_heat_share: float) -> float:
 	return _BAND * (1.0 - _WEAR_NARROWING * wear) \

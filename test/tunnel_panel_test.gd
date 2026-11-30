@@ -48,7 +48,8 @@ func test_the_porosity_scale_runs_up_the_graph_and_the_distance_along_its_foot()
 
 
 func test_the_axes_words_lie_on_the_panel_off_the_graph_and_clear_of_each_other() -> void:
-	for shape: Array in [[Vector2(400.0, 330.0), 1.7], [Vector2(300.0, 260.0), 1.0], [Vector2(240.0, 300.0), 1.7]]:
+	for shape: Array in [[Vector2(400.0, 330.0), 1.7], [Vector2(300.0, 260.0), 1.0], [Vector2(240.0, 300.0), 1.7],
+			[Vector2(800.0, 120.0), 1.7]]:
 		var panel := _panel(shape[0], shape[1])
 		var graph := panel.graph_rect()
 		var labels := panel.axis_labels()
@@ -127,3 +128,27 @@ func test_the_tunnel_about_to_seal_is_the_last_chance_for_a_fast_transmission() 
 	var words := " ".join(TunnelPanel.seal_warning(sim).map(func(line: Array) -> String: return line[0]))
 	assert_str(words).contains("TUNNEL SEALS")
 	assert_str(words.to_lower()).contains("last chance for a fast transmission")
+
+
+func test_no_line_over_the_trend_covers_the_graph_or_its_words() -> void:
+	# #201, the looker's case: "Tail in dense rock ... will seal" lay on the
+	# graph's 50%, Head and Tail. The Head and Tail are written inside the
+	# graph's top, so a line clear of the graph is clear of them too.
+	# The last two are Comms' under few status lines and under many (wrapped
+	# messages): a short panel draws smaller, never over itself.
+	for shape: Array in [[Vector2(400.0, 330.0), 1.7], [Vector2(300.0, 260.0), 1.0], [Vector2(800.0, 260.0), 1.7],
+			[Vector2(800.0, 190.0), 1.7], [Vector2(800.0, 120.0), 1.7]]:
+		var panel := _panel(shape[0], shape[1])
+		var font := panel.get_theme_default_font()
+		assert_float(panel.graph_rect().size.y).is_greater(1.0)
+		assert_float(panel.graph_rect().end.y).is_less_equal(panel.size.y)
+		var graph := panel.graph_rect()
+		var where := "at %s, zoom %s" % shape
+		for line: Dictionary in panel.header_lines():
+			var foot: float = line.at.y + font.get_descent(line.points)
+			assert_float(foot).override_failure_message("'%s' lies on the graph %s" % [line.text, where]) \
+					.is_less_equal(graph.position.y)
+			for label: Dictionary in panel.axis_labels():
+				var box: Rect2 = label.box
+				assert_float(foot).override_failure_message("'%s' lies on %s %s" % [line.text, label.text, where]) \
+						.is_less_equal(box.position.y)

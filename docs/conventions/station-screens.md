@@ -21,6 +21,8 @@
   A shot repeats byte for byte all the same: the simulation does not move while it is drawn, and the first frame always draws.
 - **Status lines** go through `station.show_lines(lines)` every frame from the Habitat's `_show_<station>()`: each line a String (white) or `[text, meaning]`, the meaning one of `StationTheme`'s.
   `show_reading(text)` is the same with every line white.
+  A line `[text, meaning, most]` wraps onto up to `most` lines, an ellipsis past them (`fitting_lines_size()`, `OVERRUN_ELLIPSIS` by number since Godot's name holds an avoided word); Comms' newest message wraps to `COMMS_NEWEST_LINES` through `Habitat.message_line()`, older ones keep to one (#201).
+  The status fit is as wide as the screen itself (`size.x`), since a pair's left panel is narrower than `SIZE` (#184).
 - **Caution lamps** (`GLOSSARY.md`) are declared in `CautionLamps.of(sim, station)` (`view/caution_lamps.gd`): one line per lamp, its label and the simulation query that lights it.
   The Habitat hands each Station's to its header strip every frame (`show_lamps()`), so a lamp lights and clears from the simulation's state alone; a lamp keeps its place lit or not.
   The Reactor's three (HEAD WORN, HOT, OUT OF BAND) are the causes `steadiness_causes()` names, one lamp each.
@@ -46,3 +48,9 @@
 Its Caution lamps (`CautionLamps`) are TUNNEL SEALING and LOW POWER on `PowerBudget.COMMS`; the Bore Station keeps LOW POWER alone, and its screen is `SurveyPanel` alone.
 
 `StationScreen._fit_status()` refits the status lines' font only when their text or room changes (`_fitted_for`): a line too long for any size measures every size, so a screen whose lines change every frame pays that each frame (wave 4).
+
+**A pair of panels (#184).** A Station becomes a pair by setting `GimballedStation.paired` before `_ready`: its left panel is its `StationScreen`, its right `right_panel().set_instrument(control)` (`StationPanel`); `set_open()`, `button_at()`, `buttons()`, `reading_point()` and `pair_corners()` serve it.
+The fold steps in `follow_up(up, dt)`; the Habitat calls `set_open()` from `_show_<station>()` (the Reactor's opens only while the crew is at it, folded back 0.7 rad otherwise).
+A pair has no key list (`show_keys()` does nothing): every key is printed on its control (`PanelButton.for_key()`), and a test holds that.
+A click (`&"click"`, once captured) runs `Habitat.press_under_dot()` before locking on, pressing the `PanelButton` under the centre dot at the crew's Station; a button's command is `{action, index}` (runs `_key_<action>(index)`, the same as its key) or `{select_channel}`.
+A `PanelButton` names itself as a reading (`<action>`, `<action>_<index>`, `pick_<channel>`); clickables come later in tree order than the readings they lie over; a control that would do nothing is dimmed; one click is one step, with no repeat while held (#194 adds it).

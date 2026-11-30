@@ -214,7 +214,11 @@ func test_every_label_on_every_station_of_the_habitat_is_written_in_a_theme_colo
 
 	for station in stations:
 		var labels := station.screen().root().find_children("*", "Label", true, false)
-		labels.append_array(station.key_list().root().find_children("*", "Label", true, false))
+		# A pair of panels (#184) has its keys on its controls, and a right panel.
+		if station.key_list():
+			labels.append_array(station.key_list().root().find_children("*", "Label", true, false))
+		if station.right_panel():
+			labels.append_array(station.right_panel().instrument().find_children("*", "Label", true, false))
 		assert_int(labels.size()).is_greater(3)
 		for label: Label in labels:
 			if label.get_parent() is TextureRect:
@@ -234,3 +238,25 @@ func test_the_reactors_worn_head_lamp_follows_the_simulation_onto_its_screen() -
 	habitat._physics_process(1.0 / 60.0)
 
 	assert_array(Array(reactor.screen().lit_lamps())).contains([CautionLamps.HEAD_WORN])
+
+
+func test_a_line_given_a_most_wraps_onto_up_to_that_many_lines_and_keeps_the_others_size() -> void:
+	# #201: a long line allowed more lines takes room, not every line's size.
+	var long := "a message that goes on and on, ".repeat(30)
+	var screen := _screen()
+	screen.show_lines(["short", "another"])
+	var roomy := screen.status_font_size()
+	screen.show_lines(["short", "another", [long, StationTheme.NOW, 2]])
+	await DiveTestKit.laid_out(self)
+
+	assert_int(screen.status_font_size()).is_equal(roomy)
+	var rects := screen.text_rects()
+	var one_line := rects[1].size.y
+	assert_float(rects[3].size.y).is_greater(one_line * 1.5)
+	assert_float(rects[3].size.y).is_less(one_line * 2.5)
+	assert_bool(_whole().grow(0.5).encloses(rects[3])).is_true()
+
+
+func test_a_wrapping_line_cut_short_ends_with_godot_s_ellipsis() -> void:
+	assert_int(StationScreen.OVERRUN_ELLIPSIS).is_equal(
+			ClassDB.class_get_integer_constant(&"TextServer", &"OVERRUN_TRIM_ELLIPSIS"))

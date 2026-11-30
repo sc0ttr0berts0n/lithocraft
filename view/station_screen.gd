@@ -10,7 +10,8 @@
 ##                 leaves, and is absent on a Station with no instrument yet
 ##   status        the Station's readings as lines of text, each in the
 ##                 colour of what it means (show_lines()); the text shrinks
-##                 until every line is whole, never cut off
+##                 until every line is whole, never cut off, but a line
+##                 given a most wraps instead and is cut past it
 ##   footer        one line every Station shows alike (the time rate)
 ##
 ## A Station comes to look its own by its instrument; the name in the header
@@ -32,6 +33,10 @@ const GAP_PX := 6.0
 const STATUS_MOST := 0.45
 ## The smallest the status text may shrink to.
 const FONT_SIZE_LEAST := 8
+## Godot's overrun that ends a line cut short with an ellipsis
+## (TextServer.OverrunBehavior 3), named by its value: its own name holds a
+## word GLOSSARY.md avoids (station_screen_test.gd checks the value).
+const OVERRUN_ELLIPSIS := 3 as TextServer.OverrunBehavior
 
 var _root := PanelContainer.new()
 var _header := PanelContainer.new()
@@ -50,7 +55,8 @@ var _footer := Label.new()
 var _footer_row := MarginContainer.new()
 ## The live pictures in the body, left to right, if show_pictures() put any.
 var _pictures: Array[TextureRect] = []
-## The status lines as last shown: each [text, meaning].
+## The status lines as last shown: each [text, meaning, most lines it wraps to,
+## or 0 for shown whole].
 var _lines: Array = []
 
 
@@ -184,23 +190,34 @@ func show_pictures(textures: Array[Texture2D]) -> void:
 
 ## The Station's readings as lines of text under its instrument. Each line
 ## is a String (white: what is happening now) or [text, meaning] with a
-## meaning of StationTheme (StationTheme.CAUTION ...) or StationTheme.LEGEND.
+## meaning of StationTheme (StationTheme.CAUTION ...) or StationTheme.LEGEND,
+## or [text, meaning, most] for a line that may wrap onto up to `most` lines
+## and is cut with an ellipsis past them (#201): a long one (a message) then
+## takes room, not the size of every other line. Any other line is shown
+## whole, the text shrinking to fit it.
 func show_lines(lines: Array) -> void:
 	_lines = []
 	for line: Variant in lines:
-		_lines.append([line, StationTheme.NOW] if line is String else [str(line[0]), line[1]])
+		if line is String:
+			_lines.append([line, StationTheme.NOW, 0])
+		else:
+			_lines.append([str(line[0]), line[1], maxi(1, int(line[2])) if line.size() > 2 else 0])
 	while _status.get_child_count() > _lines.size():
 		var spare := _status.get_child(_status.get_child_count() - 1)
 		_status.remove_child(spare)
 		spare.queue_free()
 	while _status.get_child_count() < _lines.size():
-		var label := Label.new()
-		label.clip_text = true
-		_status.add_child(label)
+		_status.add_child(Label.new())
 	for i in _lines.size():
 		var label := _status.get_child(i) as Label
+		var most: int = _lines[i][2]
 		label.text = _lines[i][0]
 		label.theme_type_variation = StationTheme.variation(_lines[i][1])
+		label.clip_text = most == 0
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF if most == 0 else TextServer.AUTOWRAP_WORD_SMART
+		label.max_lines_visible = -1 if most == 0 else most
+		label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if most == 0 \
+				else OVERRUN_ELLIPSIS
 	_fit_status()
 
 
@@ -325,16 +342,19 @@ func _lamp_labels(only_lit: bool) -> PackedStringArray:
 
 ## Shrinks the status text until every line is whole inside the room it has:
 ## all that the header and footer leave on a screen with no instrument,
-## STATUS_MOST of it under one.
+## STATUS_MOST of it under one. A wrapping line counts the lines it wraps to,
+## up to its most.
 func _fit_status() -> void:
-	var room := Vector2(SIZE.x - 2.0 * MARGIN_PX, status_room(_body.visible, _footer_row.visible))
+	# As wide as this screen is: a pair's left panel is narrower than SIZE.
+	var room := Vector2(size.x - 2.0 * MARGIN_PX, status_room(_body.visible, _footer_row.visible))
 	var texts := PackedStringArray()
+	var most := PackedInt32Array()
 	for line in _lines:
 		texts.append(line[0])
-	var text := "\n".join(texts)
-	if _fitted_for != [text, room]:
-		_fitted_for = [text, room]
-		_status_font_size = fitting_font_size(text, ThemeDB.fallback_font, StationTheme.FONT_SIZE, room)
+		most.append(line[2])
+	if _fitted_for != [texts, most, room]:
+		_fitted_for = [texts, most, room]
+		_status_font_size = fitting_lines_size(texts, most, ThemeDB.fallback_font, StationTheme.FONT_SIZE, room)
 	for label in _status.get_children():
 		(label as Label).add_theme_font_size_override(&"font_size", _status_font_size)
 
@@ -360,6 +380,36 @@ static func body_size(lines: int, with_footer := true) -> Vector2:
 static func _under_header(with_footer: bool) -> float:
 	var room := SIZE.y - HEADER_PX - GAP_PX
 	return room - FOOTER_PX - GAP_PX if with_footer else room
+
+
+## The largest font size, up to largest, at which these lines, one under
+## another, fit inside box, in font pixels; each wraps onto up to its `most`
+## lines at the box's width, else (0) must be no wider than the box.
+## Never below FONT_SIZE_LEAST.
+static func fitting_lines_size(texts: PackedStringArray, most: PackedInt32Array, font: Font, largest: int,
+		box: Vector2) -> int:
+	var whole := PackedStringArray()
+	var wrapping := []
+	for i in texts.size():
+		if most[i] > 0:
+			wrapping.append([texts[i], most[i]])
+		else:
+			whole.append(texts[i])
+	if wrapping.is_empty():
+		return fitting_font_size("\n".join(whole), font, largest, box)
+	var flags := TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	var font_size := largest
+	while font_size > FONT_SIZE_LEAST:
+		var block := Vector2.ZERO
+		if not whole.is_empty():
+			block = font.get_multiline_string_size("\n".join(whole), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		for line: Array in wrapping:
+			block.y += font.get_multiline_string_size(line[0], HORIZONTAL_ALIGNMENT_LEFT, box.x, font_size,
+					line[1], flags).y
+		if block.x <= box.x and block.y <= box.y:
+			break
+		font_size -= 1
+	return font_size
 
 
 ## The largest font size, up to largest, at which text (its lines one under

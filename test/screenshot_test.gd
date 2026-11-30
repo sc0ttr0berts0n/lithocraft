@@ -78,6 +78,19 @@ func test_the_same_shot_twice_stages_the_same_dive() -> void:
 	assert_float(second.vessel_temperature()).is_equal(first.vessel_temperature())
 
 
+func test_the_room_s_lights_have_faded_as_play_would_by_the_shot_s_time() -> void:
+	# #201: the lights fade on the view's frames, and a shot drew only a few of
+	# them, so "Habitat dimmed by Quiet Ship" showed a lit room.
+	var lit: Node = _staged(["--look", "crew", "--time", "30", "--do", "0 set_power 1"])
+	var shed: Node = _staged(["--look", "crew", "--time", "30", "--do", "0 set_power 1",
+			"--do", "20 set_quiet_ship true"])
+	var shed_sim: DiveSimulation = shed.simulation()
+
+	assert_float(HabitatLights.lit_share(shed_sim)).is_less(HabitatLights.lit_share(lit.simulation()))
+	assert_float(shed.room_lights().level()).is_equal_approx(HabitatLights.lit_share(shed_sim), 0.001)
+	assert_float(lit.room_lights().level()).is_equal_approx(HabitatLights.lit_share(lit.simulation()), 0.001)
+
+
 func test_time_is_dive_time_so_a_skip_counts_for_what_it_ran() -> void:
 	var habitat := _staged(["--look", "Reactor", "--time", "62", "--do", "1 debug_skip 60"])
 

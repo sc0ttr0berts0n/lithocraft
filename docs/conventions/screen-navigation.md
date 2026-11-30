@@ -38,7 +38,11 @@
   The target depth is `target_depth()`, from the Orders (`Scenario.Goal.target_depth`, NAN for a goal with none).
 - The projected path (`projected_path()`) is a solid cyan line on both of Navigation's displays, beside the Course's dashes: among the points in every candidate view, on the map unrolled onward from the Head (`MovingMap.ahead()`), and the map's scale makes room for it.
 - **The surface (#173)** is drawn on the forward scope as a line with the sky shaded above it, named "surface", and on world-up as a ring over the vessel.
+  The ring is drawn only when it is whole in the pane (`ScanDisplay.surface_ring()`), never clipped (#201).
+  World-up's "N" tries its old places, then a grid out to 80 px nearest first, clear of the marks, and only then is placed by force (#201).
 - **The Beam's countdown (#171):** `ScanDisplay.beam_label()` adds "PULSE IN N m" (rounded up) while `beam_next_pulse_in()` (`Beam.to_next_pulse()`; INF while the switch is off) is finite, falling as the vessel covers ground.
-  `tool_labels()` drops that part (`beam_label(false)`) only when the label will not fit at `FONT_SIZE_LEAST`. Navigation's status line (`habitat.gd::_beam_line()`) still says "pulses as it goes".
+  `tool_labels()` drops that part (`beam_label(false)`) only when the label will not fit at `FONT_SIZE_LEAST`. Navigation's status line (`habitat.gd::_beam_line()`) says "next pulse in N m" while pulsing, else "by hand only" (#201).
 
 **The Glide's heat reach** (#172): Navigation's Glide line shows the heat reach and the scan's extent, PAST SCAN when the plot runs beyond the scan, and the scan view draws the reach as a cap line (`habitat.gd::_glide_plot_line`, `glide_metres()`, `glide_refusal_words()`).
+
+**The transducer's heat (#192)** is on Navigation's third status line beside the noise (`habitat.gd::_listening_line()`): its heat in percent, amber past its mark, "TRANSDUCER HOT: COOLING" while it refuses pulses.

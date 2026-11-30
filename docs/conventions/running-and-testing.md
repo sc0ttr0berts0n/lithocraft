@@ -59,6 +59,7 @@ It prints the PNG's path and exits 0; on any failure it prints why, leaves no PN
   `--look crew --tilt 55` looks up the Habitat's height from the floor; `--look Drive --turn 180 --tilt 30` looks back across the room from the Arm's hold.
 - The same arguments give the same PNG, byte for byte: the Habitat is stepped by hand in the game's own 1/60 s steps (`ShotPlan.stage()`, `tools/screenshot/shot_plan.gd`), then drawn for a fixed 8 frames at a fixed frame time.
   So a view that animates off its own clock (`_process(delta)`: a display's sweep, sparks, a call light's fade) is always 8 frames old in a shot; drive it from `dive_time()` if a shot must show it moving.
+  The room's lights (`HabitatLights`) alone run alongside the staged dive, a `_process(STEP)` each step, so a shot's lights fade as play would have them (#201).
 - For more than one look, take a sheet: `tools/screenshot/shot.sh --sheet <list file>` takes every shot of a list in one Godot start (about 5 s a shot) and tiles them into one PNG, each tile under a label with its name and arguments, so one image read shows them all.
   The list is plain text, a shot to a line, `<name>: <arguments>`, the arguments those of one shot without `--out` or `--size`, quoted as on a command line; blank lines and lines starting with `#` are skipped, and the tiles go in the order of the lines:
   `lit: --look Reactor --time 120 --do "0 set_power 1"`.

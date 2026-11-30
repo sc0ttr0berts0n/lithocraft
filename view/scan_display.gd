@@ -214,6 +214,10 @@ const WORLD_ROUND_DEG := 12.0
 const WORLD_ABOVE_DEG := 20.0
 const WORLD_RING_M := 100.0
 const WORLD_PLUMB_M := 200.0
+## How far from the ring's north tick N may go to keep off the scan's marks,
+## and the step between the places tried, pixels (#201).
+const WORLD_NORTH_REACH_PX := 80.0
+const WORLD_NORTH_STEP_PX := 8.0
 
 const FONT_SIZE := StationTheme.FONT_SIZE_SMALL
 const CAPTION_PX := 28.0
@@ -229,6 +233,9 @@ const FONT_SIZE_LEAST := 12
 ## marker, pixels.
 const EXPECTED_SHIFTS := 3
 const MARKER_CLEAR_PX := 3.0
+
+## _north_offsets(), once worked out.
+static var _north_near: Array = []
 
 var sim: DiveSimulation
 
@@ -1359,19 +1366,16 @@ func _surface_label(labels: ScanLabels, place: Callable, area: Vector2) -> void:
 ## (it goes round as the compass heading does), a plumb line under the
 ## vessel with a tick every TICK_M, to read depth by and to show which way is
 ## down, and the same ring at the surface straight over it (#173), which
-## shows once the surface is near enough to be in the pane. Their words:
-## _world_scale_labels().
+## shows once the surface is near enough for it to be whole in the pane
+## (surface_ring()). Their words: _world_scale_labels().
 func _draw_world_marks(canvas: Control, place: Callable) -> void:
 	var ring := PackedVector2Array()
-	var over := PackedVector2Array()
-	var surface := Vector3(0.0, -sim.head_position().y, 0.0)
 	for i in 65:
 		var angle := TAU * i / 64.0
-		var round_m := Vector3(sin(angle), 0.0, -cos(angle)) * WORLD_RING_M
-		ring.append(place.call(round_m))
-		over.append(place.call(surface + round_m))
+		ring.append(place.call(Vector3(sin(angle), 0.0, -cos(angle)) * WORLD_RING_M))
 	canvas.draw_polyline(ring, StationTheme.RULE_COLOUR, 1.5)
-	if Rect2(Vector2.ZERO, canvas.size).intersects(_bounds(over)):
+	var over := surface_ring(place, sim.head_position(), canvas.size)
+	if not over.is_empty():
 		canvas.draw_colored_polygon(over.slice(0, over.size() - 1), StationTheme.SURFACEWARD_COLOUR)
 		canvas.draw_polyline(over, StationTheme.LEGEND_COLOUR, 2.0)
 	var north: Vector2 = place.call(Vector3.FORWARD * WORLD_RING_M)
@@ -1384,9 +1388,24 @@ func _draw_world_marks(canvas: Control, place: Callable) -> void:
 		canvas.draw_line(at - Vector2(6.0, 0.0), at + Vector2(6.0, 0.0), StationTheme.LEGEND_COLOUR, 1.5)
 
 
-## The world-up view's words: N beyond the ring's north tick, and each second
+## The world-up view's ring at the surface straight over the Head at `head`
+## (a closed line of places on the pane, through the view's `place`), or none
+## while any of it lies off a pane this big: drawn only whole, never cut by
+## the pane's edge (#201).
+static func surface_ring(place: Callable, head: Vector3, area: Vector2) -> PackedVector2Array:
+	var over := PackedVector2Array()
+	var surface := Vector3(0.0, -head.y, 0.0)
+	for i in 65:
+		var angle := TAU * i / 64.0
+		over.append(place.call(surface + Vector3(sin(angle), 0.0, -cos(angle)) * WORLD_RING_M))
+	return over if Rect2(Vector2.ZERO, area).encloses(_bounds(over)) else PackedVector2Array()
+
+
+## The world-up view's words: N by the ring's north tick, and each second
 ## tick's depth below the vessel beside the plumb line, right of it, else
-## left.
+## left. N keeps off the scan's marks (#201): at the first place clear of them
+## nearest the tick, out to WORLD_NORTH_REACH_PX, and over them by the tick
+## only where none is.
 func _world_scale_labels(labels: ScanLabels, place: Callable) -> void:
 	var legend := StationTheme.LEGEND_COLOUR
 	# Beyond the north tick, else as near it either side as clears the vessel.
@@ -1395,11 +1414,31 @@ func _world_scale_labels(labels: ScanLabels, place: Callable) -> void:
 	for x: float in [-5.0, 4.0, -14.0, 13.0, -23.0, 22.0, -32.0]:
 		places.append(north + Vector2(x, 7.0))
 		places.append(north + Vector2(x, 18.0))
-	labels.place("N", places, legend, 0, true)
+	if not labels.place("N", places, legend):
+		var near := []
+		for off: Vector2 in _north_offsets():
+			near.append(north + off)
+		if not labels.place("N", near, legend):
+			labels.place("N", places, legend, 0, true)
 	for tick in range(2, floori(WORLD_PLUMB_M / TICK_M) + 1, 2):
 		var at: Vector2 = place.call(Vector3.DOWN * tick * TICK_M)
 		var text := "+%d m" % roundi(tick * TICK_M)
 		labels.place(text, [at + Vector2(10.0, 6.0), at + Vector2(-10.0 - labels.width(text), 6.0)], legend)
+
+
+## Where N's baseline may go from the place beyond the north tick, a grid
+## WORLD_NORTH_STEP_PX apart out to WORLD_NORTH_REACH_PX, nearest first;
+## worked out once.
+static func _north_offsets() -> Array:
+	if _north_near.is_empty():
+		var steps := floori(WORLD_NORTH_REACH_PX / WORLD_NORTH_STEP_PX)
+		for x in range(-steps, steps + 1):
+			for y in range(-steps, steps + 1):
+				var off := Vector2(x, y) * WORLD_NORTH_STEP_PX
+				if off.length() <= WORLD_NORTH_REACH_PX:
+					_north_near.append(off + Vector2(-4.0, 7.0))
+		_north_near.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length() < b.length())
+	return _north_near
 
 
 ## The smallest rectangle round these places.

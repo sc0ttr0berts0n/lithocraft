@@ -139,6 +139,10 @@ const UPLOAD_PRIORITIES: Array[StringName] = [
 const BORE_PANEL_ZOOM := 1.7
 ## The most of surface control's messages Comms' status lines show, the newest.
 const COMMS_MESSAGES_SHOWN := 3
+## The most lines the newest message wraps onto on Comms' screen, cut past
+## them; each older one keeps to one (#201), so one long message never shrinks
+## the other lines to the least size.
+const COMMS_NEWEST_LINES := 3
 ## The status lines each Station's screen usually shows under its instrument:
 ## what its pictures' viewports are sized for (StationScreen.body_size()).
 const NAVIGATION_LINES := 7
@@ -182,6 +186,9 @@ var _bore_melt := BoreMelt.new()
 ## The view through the Head end cap's window (#181), and each end cap's ring
 ## of glass, the Head's first.
 var _front_window := FrontWindow.new()
+## The view through the Tail end cap's window (#182): the Column's end melting
+## and the spiral bead it is laid as, or a Glide's jet.
+var _aft_window := AftWindow.new()
 var _end_windows: Array[EndWindow] = []
 var _thermal: GimballedStation
 ## Thermal Station setting: share of heat sent into the Column.
@@ -311,6 +318,11 @@ func bore_melt() -> BoreMelt:
 ## What the front window shows: the Head's chamber, its plasma and the funnel.
 func front_window() -> FrontWindow:
 	return _front_window
+
+
+## What the aft window shows: the Tail's chamber, the bead and the jet.
+func aft_window() -> AftWindow:
+	return _aft_window
 
 
 ## The ring of window in each end cap, the Head's first, then the Tail's.
@@ -506,13 +518,44 @@ static func _minus_plus(index: int) -> float:
 	return -1.0 if index == 0 else 1.0
 
 
-## Click: the first captures the mouse to look; once it looks, a click from
-## the Arm on a feature in the Column locks on to it (lock_on_under_dot()).
+## Click: the first captures the mouse to look; once it looks, a click on a
+## control of the Station the crew is at presses it (press_under_dot()), and
+## one from the Arm on a feature in the Column locks on to it
+## (lock_on_under_dot()).
 func _key_click(_index: int) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
-	lock_on_under_dot()
+	if not press_under_dot():
+		lock_on_under_dot()
+
+
+## A click on a Station's panels (#184): presses the control under the centre
+## dot (PanelButton) on the Station the crew is at, as its key would, and
+## says whether one was pressed. One that would do nothing now (not enabled)
+## takes the click and does nothing. What a click does once the mouse looks;
+## for a tool or a test that clicks, as look_onto() points.
+func press_under_dot() -> bool:
+	var under := under_dot()
+	if under.is_empty() or not _at(under.station):
+		return false
+	var station: GimballedStation = under.station
+	var view := _crew.view()
+	var button := station.button_at(Pointing.on_face(view.origin, -view.basis.z, station.face()))
+	if button == null:
+		return false
+	if button.enabled:
+		_press(button.command)
+	return true
+
+
+## What a control's command does: a key's action, as that key would, or a
+## lane of the Shift dial picked outright.
+func _press(command: Dictionary) -> void:
+	if command.has("select_channel"):
+		_sim.select_channel(command.select_channel)
+		return
+	call("_key_%s" % command.action, command.index)
 
 
 func _key_release_mouse(_index: int) -> void:
@@ -894,6 +937,12 @@ func _key_relight(_index: int) -> void:
 	_sim.relight()
 
 
+## Reactor: the spot shot, its own pulse aimed by itself at where the
+## projected path crosses the next Boundary; Navigation's Beam is untouched.
+func _key_spot_shot(_index: int) -> void:
+	_sim.spot_shot()
+
+
 ## E at each Station: its autopilot's switch, on / off.
 func _key_autopilot_reactor(_index: int) -> void:
 	_switch_autopilot(DiveSimulation.STATION_REACTOR)
@@ -991,6 +1040,7 @@ func _physics_process(delta: float) -> void:
 	_hull_feel.step(delta, felt, _crew.position.z)
 	_bore_melt.step()
 	_front_window.step()
+	_aft_window.step()
 	for window in _end_windows:
 		window.step()
 	if _sim.surfaced() or _sim.dead():
@@ -1202,16 +1252,15 @@ func _course_line() -> Array:
 ## Navigation's status lines, under its point cloud and moving map (which
 ## show the Course): the Course plotted, whether the Drive follows it or how
 ## far off it steers (the Drive's own words, CourseDeviation), how quiet the
-## vessel is and the points heard, the Beam's width, reach and switch, the
-## scan's estimate of the rock beyond the Boundary ahead (ScanDisplay's words),
+## vessel is, the points heard and the transducer's heat, the Beam's width,
+## reach and switch, the scan's estimate of the rock beyond the Boundary ahead (ScanDisplay's words),
 ## and its power.
 func _show_navigation() -> void:
 	_navigation.show_lines([
 		_course_line(),
 		["Drive is off the Course by %s" % CourseDeviation.of(_sim), StationTheme.SELECTED]
 				if _sim.overriding() else ["Drive follows the Course", StationTheme.ENGAGED],
-		"%s  noise %d%%  %d points" % ["QUIET SHIP" if _sim.quiet_ship() else "under way",
-			roundi(_sim.noise() * 100.0), _sim.point_count()],
+		_listening_line(_sim),
 		[_beam_line(_sim), StationTheme.SELECTED],
 		ScanDisplay.rock_label(_sim),
 		_glide_plot_line(_sim),
@@ -1219,14 +1268,28 @@ func _show_navigation() -> void:
 	])
 
 
+## Navigation's line for how well it hears: how quiet the vessel is, the
+## points heard, and the transducer's heat (#192), amber past its mark (where
+## echoes are heard less clearly) and saying so while it refuses pulses.
+static func _listening_line(sim: DiveSimulation) -> Array:
+	var heat := "TRANSDUCER HOT: COOLING" if sim.transducer_locked() \
+			else "transducer %d%%" % roundi(sim.transducer_heat() * 100.0)
+	return ["%s  noise %d%%  %d points  %s" % ["QUIET SHIP" if sim.quiet_ship() else "under way",
+			roundi(sim.noise() * 100.0), sim.point_count(), heat],
+			StationTheme.CAUTION if sim.transducer_heat() > sim.transducer_mark() else StationTheme.NOW]
+
+
 ## Navigation's line for the Beam: its width and cone, where it is aimed
 ## once off the vessel's axis, how far it reaches in the rock the Head is in,
-## and whether it pulses by itself or by hand.
+## and, while it pulses by itself, the ground to its next pulse (the scan
+## strip's countdown, ScanDisplay.beam_label(), #201), else that it pulses by
+## hand only.
 static func _beam_line(sim: DiveSimulation) -> String:
 	var aimed := "" if sim.beam_aim() == Vector2.ZERO else "  aim %s" % ScanDisplay.aim_words(sim.beam_aim())
+	var next := sim.beam_next_pulse_in()
 	return "Beam %s  %d deg%s  reach %d m  %s" % [String(sim.beam_width()).to_upper(),
 			roundi(2.0 * sim.beam_half_angle()), aimed, roundi(sim.beam_reach()),
-			"pulses as it goes" if sim.beam_pulsing() else "by hand only"]
+			"by hand only" if is_inf(next) else "next pulse in %d m" % ceili(next)]
 
 
 ## A Station's power as a status line: set against actual, as shares of the
@@ -1246,6 +1309,8 @@ func _power_line(requested: float, drawn: float) -> Array:
 ## while the Lithocraft runs on it: it is all there is), and the relight
 ## under them once the plasma is lost (the instrument says that it is).
 func _show_reactor() -> void:
+	# Its panels fold out while the crew is at it (#184).
+	_reactor.set_open(_at(_reactor))
 	var full := _sim.reactor_full_output()
 	var steady := _sim.plasma_stability() >= 1.0
 	var short := PowerLine.percent(_sim.power_requested(), full) - PowerLine.percent(_sim.power_drawn(), full)
@@ -1584,13 +1649,21 @@ static func comms_reading(sim: DiveSimulation) -> Array:
 	if sim.stranded():
 		lines.append(["Rescue cutting down: here in %s" % _duration(sim.rescue_time()), StationTheme.NOW])
 	var messages := sim.surface_messages()
-	for text in messages.slice(maxi(0, messages.size() - COMMS_MESSAGES_SHOWN)):
-		lines.append("Surface: " + text)
+	var shown := messages.slice(maxi(0, messages.size() - COMMS_MESSAGES_SHOWN))
+	for i in shown.size():
+		lines.append(message_line(shown[i], i == shown.size() - 1))
 	if sim.messages_on_the_way() > 0:
 		lines.append(["Surface control: a message coming down the link", StationTheme.LEGEND])
 	elif messages.is_empty():
 		lines.append(["Surface control: nothing yet", StationTheme.LEGEND])
 	return lines
+
+
+## One of surface control's messages as a status line of Comms: the newest
+## wraps onto up to COMMS_NEWEST_LINES lines, an older one keeps to one, each
+## cut with an ellipsis past them (StationScreen.show_lines()).
+static func message_line(text: String, newest: bool) -> Array:
+	return ["Surface: " + text, StationTheme.NOW, COMMS_NEWEST_LINES if newest else 1]
 
 
 ## The Bore Station's status lines: what the survey is worth, and each feature in the Column, the one locked on to marked as the
@@ -1838,6 +1911,10 @@ func _build_room() -> void:
 	add_child(_front_window)
 	_front_window.build(-LENGTH / 2.0, HABITAT_BEHIND_HEAD_M, BORE_RADIUS, COLUMN_RADIUS,
 			OUTER_RADIUS, behind_head_at)
+	# Through the Tail end cap's window: the Tail's chamber and the tunnel behind.
+	_aft_window.sim = _sim
+	add_child(_aft_window)
+	_aft_window.build(LENGTH / 2.0, COLUMN_RADIUS, OUTER_RADIUS)
 
 
 ## A Station place's angle round the Bore axis, radians from +X toward +Y.
@@ -1890,6 +1967,8 @@ func _build_stations() -> void:
 		station.call_tone_hz = STATIONS[i][3]
 		station.call_pips = STATIONS[i][4]
 		station.position = pivot(i)
+		# The Reactor is a pair of panels (#184); the others' pairs follow.
+		station.paired = station.station_name == "Reactor"
 		add_child(station)
 		_stations.append(station)
 		if not station.station_name.is_empty():
@@ -1898,7 +1977,7 @@ func _build_stations() -> void:
 			station.show_keys(KeyMap.bindings_at(STATIONS[i][2]))
 		if station.station_name == "Reactor":
 			_reactor = station
-			_reactor.screen().set_instrument(_plasma_display())
+			_build_reactor_panels()
 		elif station.station_name == "Drive":
 			_drive = station
 			var flight := _flight_display()
@@ -1927,13 +2006,20 @@ func _build_cockpit(flight: Texture2D) -> void:
 	_cockpit.show_display(flight)
 
 
-## The Reactor Station's instrument, in the body of its screen: the Shift
-## dial's two lanes, each Residual against the Band, the Boundary countdown
-## and the Head's wear.
-func _plasma_display() -> Control:
+## The Reactor Station's pair of panels (#184): on the left, in the body of
+## its screen, the Shift dial's two lanes, the Boundary countdown with its
+## shift lights and the tuning controls (PlasmaDisplay); on the right, the
+## selected lane's Residual close up, the Band, the Head's wear and the rest
+## of its controls (ReactorDetail).
+func _build_reactor_panels() -> void:
 	var display := PlasmaDisplay.new()
 	display.sim = _sim
-	return display
+	var detail := ReactorDetail.new()
+	detail.sim = _sim
+	detail.display = display
+	display.detail = detail
+	_reactor.screen().set_instrument(display)
+	_reactor.right_panel().set_instrument(detail)
 
 
 ## The Drive's primary flight display, shown on the Drive Station's screen.
