@@ -194,3 +194,130 @@ func test_a_line_meets_a_wavy_boundary_where_its_surface_lies() -> void:
 	# The first meeting along a line, however far.
 	var next := wavy.next_meet(from, way)
 	assert_float(next[0]).is_equal_approx(met[0][0], 0.01)
+
+
+# --- What a pulse hears, cast the cheaper way (#211) ------------------------------
+
+## The plain way a ray was cast before #211, kept here to hold the layout's
+## cheaper casting to it: every sample and every halving asks
+## boundary_depth_at() itself.
+static func _plain_meets(layout: MediumLayout, from: Vector3, to: Vector3) -> Array:
+	var length := from.distance_to(to)
+	var found := []
+	if length <= 0.0:
+		return found
+	var depth_from := -from.y
+	var depth_to := -to.y
+	var media: Array[Medium] = layout._media
+	for index in layout.boundary_depths().size():
+		var mean: float = layout.boundary_depths()[index]
+		var reach := layout.boundary_amplitude(index)
+		if reach <= 0.0:
+			var deeper := depth_to >= mean
+			if (depth_from >= mean) != deeper:
+				found.append([MediumLayout._share_at_depth(depth_from, depth_to, mean) * length, index,
+						media[index + (0 if deeper else 1)], media[index + (1 if deeper else 0)]])
+			continue
+		var lo := clampf(MediumLayout._share_at_depth(depth_from, depth_to, mean - reach), 0.0, 1.0)
+		var hi := clampf(MediumLayout._share_at_depth(depth_from, depth_to, mean + reach), 0.0, 1.0)
+		if lo > hi:
+			var swap := lo
+			lo = hi
+			hi = swap
+		if is_equal_approx(depth_from, depth_to):
+			if absf(depth_from - mean) > reach:
+				continue
+			lo = 0.0
+			hi = 1.0
+		var below := func(share: float) -> bool:
+			var place := from.lerp(to, share)
+			return -place.y >= layout.boundary_depth_at(index, place.x, place.z)
+		var samples := maxi(1, ceili((hi - lo) * length / layout._sample_m))
+		var share := lo
+		var was_below: bool = below.call(share)
+		for s in samples:
+			var next := lerpf(lo, hi, float(s + 1) / samples)
+			var next_below: bool = below.call(next)
+			if next_below != was_below:
+				var a := share
+				var b := next
+				while (b - a) * length > MediumLayout._MEET_PRECISION_M:
+					var mid := (a + b) * 0.5
+					if below.call(mid) == was_below:
+						a = mid
+					else:
+						b = mid
+				var deeper := next_below
+				found.append([(a + b) * 0.5 * length, index,
+						media[index + (0 if deeper else 1)], media[index + (1 if deeper else 0)]])
+			share = next
+			was_below = next_below
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return found
+
+
+## The plain echoes_along() of before #211, on _plain_meets() (no targets).
+static func _plain_echoes(layout: MediumLayout, origin: Vector3, direction: Vector3, gain: float,
+		reach: float) -> Array:
+	var echoes := []
+	var faded := 0.0
+	var passed := 1.0
+	var travelled := 0.0
+	var time := 0.0
+	var squared := 0.0
+	for met in _plain_meets(layout, origin, origin + direction * reach):
+		var r: float = met[0]
+		if r <= 0.0:
+			continue
+		var before: Medium = met[2]
+		faded += Echoes.fading(r - travelled, before.sound_carrying)
+		var speed := RockSound.speed_of(before)
+		var taken := 2.0 * (r - travelled) / speed
+		time += taken
+		squared += speed * speed * taken
+		travelled = r
+		var strength := Echoes.strength(gain, faded)
+		if strength <= 0.0:
+			break
+		var after: Medium = met[3]
+		var contrast := MediumLayout.contrast_between(before, after)
+		var seed := hash(layout.boundary_depths()[met[1]])
+		var below := 1.0 if after == layout.medium_at(layout.boundary_depths()[met[1]] + 1.0) else -1.0
+		var reflected := absf(contrast)
+		if reflected <= 0.0:
+			continue
+		echoes.append([r, passed * reflected * strength, contrast, seed, below, time, sqrt(squared / time)])
+		passed *= 1.0 - reflected * reflected
+	return echoes
+
+
+func test_a_pulse_hears_exactly_what_the_plain_casting_heard() -> void:
+	# Every ray of a wide Beam's pulses from many places, steep, slanting and
+	# near level, over the First dive's folds and a test layout's: the very
+	# numbers, not near ones, so what each pulse hears is unchanged (#211).
+	var layouts: Array[MediumLayout] = [MediumLayout.first_dive(), _wavy(3), _wavy(11), _flat()]
+	var random := RandomNumberGenerator.new()
+	random.seed = 211
+	var gain := Echoes.gain_of(Beam.half_angle_of(Beam.WIDE))
+	var compared := 0
+	var echoed := 0
+	for layout in layouts:
+		for k in 12:
+			var deepest: float = layout.boundary_depths().back() + 40.0
+			var origin := Vector3(random.randf_range(-300.0, 300.0), -random.randf_range(5.0, deepest),
+					random.randf_range(-300.0, 300.0))
+			var axis := Vector3(random.randf_range(-1.0, 1.0), random.randf_range(-1.0, 0.3),
+					random.randf_range(-1.0, 1.0)).normalized()
+			for direction in Beam.rays_of(Beam.WIDE, axis, random, axis):
+				var cheap := layout.echoes_along(origin, direction, gain, Echoes.reach(gain))
+				var plain := _plain_echoes(layout, origin, direction, gain, Echoes.reach(gain))
+				assert_array(cheap).is_equal(plain)
+				compared += 1
+				echoed += plain.size()
+				var to := origin + direction * Echoes.reach(gain)
+				assert_array(layout.meets(origin, to)).is_equal(_plain_meets(layout, origin, to))
+		# A level line through the folds.
+		var level := Vector3(-200.0, -layout.boundary_depths()[0], 0.0)
+		var far := level + Vector3(600.0, 0.0, 150.0)
+		assert_array(layout.meets(level, far)).is_equal(_plain_meets(layout, level, far))
+	assert_int(echoed).is_greater(compared / 4)

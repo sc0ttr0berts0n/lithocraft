@@ -335,18 +335,31 @@ static func _described(patches: Array[BoundaryPatch]) -> Array:
 	return found
 
 
-func test_a_refit_gives_the_whole_fit_s_patches_and_keeps_those_of_cells_no_point_changed_in() -> void:
-	var kept := {}
+## Cells told of every point that joins `cloud`, in its order.
+static func _cells_of(cloud: Array[ScanPoint]) -> BoundaryFit.Cells:
+	var cells := BoundaryFit.Cells.new()
+	for point in cloud:
+		cells.add(point)
+	return cells
+
+
+func test_cells_kept_point_by_point_give_the_whole_fit_s_patches_and_keep_those_of_cells_no_point_changed_in() -> void:
 	var before := _sheet(-60.0, 60.0) + _sheet(-90.0, 60.0)
-	var first: Array[BoundaryPatch] = BoundaryFit.refit(before, kept)
+	var cells := _cells_of(before)
+	var first := cells.patches()
 	assert_array(_described(first)).is_equal(_described(BoundaryFit.fit(before)))
 
-	# A new pulse's points over one corner of the ground, and an old one gone.
+	# A new pulse's points over one corner of the ground, and the oldest gone,
+	# so its cell's order in the fit moves.
 	var after := before.slice(1)
-	after.append_array(_sheet(-70.0, 8.0, 2.0, 0.9, 5.0).map(func(p: ScanPoint) -> ScanPoint:
+	cells.remove(before[0])
+	var pulse := _sheet(-70.0, 8.0, 2.0, 0.9, 5.0).map(func(p: ScanPoint) -> ScanPoint:
 		p.position += Vector3(24.0, 0.0, 24.0)
-		return p))
-	var second: Array[BoundaryPatch] = BoundaryFit.refit(after, kept)
+		return p)
+	for point: ScanPoint in pulse:
+		cells.add(point)
+	after.append_array(pulse)
+	var second := cells.patches()
 	assert_array(_described(second)).is_equal(_described(BoundaryFit.fit(after)))
 	# Most of the ground is as it was: its patches are the very ones kept.
 	var same := 0
@@ -355,3 +368,49 @@ func test_a_refit_gives_the_whole_fit_s_patches_and_keeps_those_of_cells_no_poin
 			same += 1
 	assert_int(same).is_greater(second.size() / 2)
 	assert_int(same).is_less(second.size())
+
+
+func test_cells_put_the_survey_s_soundings_first_and_forget_a_cell_emptied() -> void:
+	var own := _sheet(-60.0, 60.0)
+	var cells := _cells_of(own)
+	# Soundings joining after the vessel's own points still come first in the
+	# cloud (Scan.points()), and so in the fit.
+	var surveyed: Array[ScanPoint] = []
+	for point in _sheet(-61.0, 60.0, 8.0, 0.05):
+		surveyed.append(ScanPoint.new(point.position, point.confidence, 60.0, -1, 0.0, true))
+	for point in surveyed:
+		cells.add(point)
+	var cloud: Array[ScanPoint] = surveyed + own
+	assert_array(_described(cells.patches())).is_equal(_described(BoundaryFit.fit(cloud)))
+
+	# Every point of one cell of ground gone: the cell is gone from the fit.
+	var corner := BoundaryFit.cell_of(own[0].position)
+	var left: Array[ScanPoint] = []
+	for point in cloud:
+		if BoundaryFit.cell_of(point.position) == corner:
+			cells.remove(point)
+		else:
+			left.append(point)
+	assert_int(left.size()).is_less(cloud.size())
+	assert_array(_described(cells.patches())).is_equal(_described(BoundaryFit.fit(left)))
+
+
+func test_a_long_dive_s_inferred_boundaries_are_the_whole_fit_of_its_cloud() -> void:
+	# Pulses past the cloud's capacity, so the oldest give way, replaced points
+	# go and the survey is outheard: the scan's fit, kept point by point, is
+	# still the fit of the cloud as it stands.
+	var sim := Scenario.shift_drill().start()
+	sim.set_autopilot(DiveSimulation.STATION_REACTOR, true)
+	var past_full := 0
+	for i in 6000:
+		if past_full >= 20:
+			break
+		if sim.point_count() >= sim.point_capacity():
+			past_full += 1
+		# A locked transducer is waited out: the loop is bounded.
+		if not sim.transducer_locked():
+			sim.pulse()
+		sim.advance(0.5)
+	assert_int(sim.point_count()).is_equal(sim.point_capacity())
+	assert_int(sim.survey_point_count()).is_greater(0)
+	assert_array(_described(sim.inferred_boundaries())).is_equal(_described(BoundaryFit.fit(sim.points())))

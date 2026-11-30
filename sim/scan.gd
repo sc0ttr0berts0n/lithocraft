@@ -109,9 +109,10 @@ var _revision := 0
 ## were fitted at: refitted only when the cloud has changed and someone asks.
 var _inferred: Array[BoundaryPatch] = []
 var _inferred_at_revision := -1
-## Each cell's points and patches as last fitted (BoundaryFit.refit()), so a
-## refit works out only the cells a sounding changed.
-var _fit_cells := {}
+## The cloud's points by their cell of ground and each cell's patches as last
+## fitted (BoundaryFit.Cells), told of every point that joins or leaves, so a
+## refit works out only the cells a sounding changed (#211).
+var _fit := BoundaryFit.Cells.new()
 ## The Orders' fuzzy place of each target surface control's survey saw, and
 ## the regions the scan has narrowed them to, narrowed only when the cloud
 ## has changed and someone asks.
@@ -288,6 +289,8 @@ static func _speed_error(confidence: float) -> float:
 ## points they replaced and the oldest past point_capacity(), once, and counts
 ## the change.
 func _take_in(replaced: Dictionary) -> void:
+	for point: ScanPoint in replaced:
+		_fit.remove(point)
 	if not replaced.is_empty():
 		_points = _points.filter(func(p: ScanPoint) -> bool: return not replaced.has(p))
 		if not _soundings.is_empty():
@@ -296,6 +299,7 @@ func _take_in(replaced: Dictionary) -> void:
 	if over > 0:
 		for point in _points.slice(0, over):
 			_unfile_point(point)
+			_fit.remove(point)
 		_points = _points.slice(over)
 	_revision += 1
 
@@ -325,6 +329,7 @@ func _add_point(point: ScanPoint, replaced: Dictionary) -> void:
 		_outhear_soundings(point, replaced)
 	_file_point(point)
 	_points.append(point)
+	_fit.add(point)
 
 
 ## Counts an echo of the vessel's own against the survey soundings near it
@@ -445,6 +450,7 @@ func _add_sounding(start: Vector3, i: int, j: int, depth: float, contrast: float
 			start.z + (j + 0.5) * _SURVEY_SPACING_M)
 	var point := ScanPoint.new(place, _SURVEY_CONFIDENCE, depth, -1, dive_time, true, contrast)
 	_soundings.append(point)
+	_fit.add(point)
 	var key := _sounding_cell(place)
 	if not _sounding_cells.has(key):
 		_sounding_cells[key] = []
@@ -515,7 +521,7 @@ func revision() -> int:
 func inferred() -> Array[BoundaryPatch]:
 	if _inferred_at_revision != _revision:
 		_inferred_at_revision = _revision
-		_inferred = BoundaryFit.refit(points(), _fit_cells)
+		_inferred = _fit.patches()
 	return _inferred
 
 
