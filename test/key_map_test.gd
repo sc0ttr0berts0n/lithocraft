@@ -273,7 +273,7 @@ func test_held_by_the_arm_wasd_ride_it_round_and_along_the_column() -> void:
 
 
 func test_the_links_keys_work_at_comms_and_not_at_the_bore_station() -> void:
-	for action: StringName in [&"link", &"upload_priority"]:
+	for action: StringName in [&"link", &"sort_queue"]:
 		var binding := KeyMap.binding(action)
 		assert_str(String(binding.where)).is_equal(String(DiveSimulation.STATION_COMMS))
 		for code in binding.keys:
