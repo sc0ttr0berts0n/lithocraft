@@ -214,7 +214,11 @@ func test_every_label_on_every_station_of_the_habitat_is_written_in_a_theme_colo
 
 	for station in stations:
 		var labels := station.screen().root().find_children("*", "Label", true, false)
-		labels.append_array(station.key_list().root().find_children("*", "Label", true, false))
+		# A pair of panels (#184) has its keys on its controls, and a right panel.
+		if station.key_list():
+			labels.append_array(station.key_list().root().find_children("*", "Label", true, false))
+		if station.right_panel():
+			labels.append_array(station.right_panel().instrument().find_children("*", "Label", true, false))
 		assert_int(labels.size()).is_greater(3)
 		for label: Label in labels:
 			if label.get_parent() is TextureRect:

@@ -1,52 +1,48 @@
-## The Reactor Station's instrument, in the body of its screen's frame
-## (habitat.gd `_build_stations`): the Shift dial's two channels, and one
-## question answered at a glance for each, is the Residual inside the Band.
+## The Reactor Station's left panel (#184, the prototype's variant A, Two
+## lanes): in the body of its screen's frame (habitat.gd `_build_stations`),
+## the Shift dial's two channels as stacked lanes, the Boundary countdown with
+## its shift lights, and the Reactor's controls. The selected lane's close-up
+## is the right panel (ReactorDetail), which this one keeps up to date.
 ##
 ## Two lanes, ACTIVE over STANDBY, like an airliner radio's active and standby
-## frequencies. Each reads left to right as a sum:
+## frequencies:
 ##
 ##   the names   the lane's name (cyan and marked TUNING on the one the
 ##               Reactor's controls tune, with a cyan bar down its edge), then
-##               its two waves by name in their own colours with their
-##               numbers: the WOBBLE (white: what is happening; STANDBY's is
-##               the WOBBLE GUESS, the scan's, which has no numbers) and the
-##               COUNTER-WAVE (cyan: what the crew has selected), and the
-##               verdict in words.
-##   the waves   the Wobble and the Counter-wave drawn over one another.
-##               STANDBY's Wobble is the scan's guess, drawn as a fuzzy trace
-##               as wide as its spread: faint Wobbles the guess allows, each
-##               with the spurious sines, narrowing as the Boundary ahead is
-##               better scanned (#174). Over the plot, where the lane's Wobble
-##               comes from and whether the scan is sure of it.
-##   the sum     the RESIDUAL, the two summed, drawn bold against the BAND, a
+##               its two waves by name in their own colours: the WOBBLE
+##               (white: what is happening; STANDBY's is the WOBBLE GUESS, the
+##               scan's, which has no numbers) and the COUNTER-WAVE (cyan:
+##               what the crew has selected) with its numbers. Clicking the
+##               names picks the lane (PanelButton.for_channel()).
+##   ACTIVE      its Wobble and Counter-wave drawn over one another, then its
+##               RESIDUAL, the two summed, drawn bold against the BAND, a
 ##               green strip about the middle line: white inside it, amber
 ##               once it reaches outside. Flat when the cancelling is perfect,
 ##               a wave of one size when the amplitude is off, one that swells
 ##               and fades when the frequency is off.
+##   STANDBY     the scan's guess of the Wobble ahead, drawn wide as many
+##               faint candidate Wobbles under its Counter-wave, a trace as
+##               wide as the spread, narrowing as the Boundary ahead is better
+##               scanned (#174); over it whether the scan is sure, and its
+##               prediction, whose fan is on the right panel.
 ##
-## STANDBY's Residual is PREDICTED, as odds: the Residuals the Counter-wave
-## would leave of each Wobble drawn, a fan against the Band (amber where one
-## leaves it), and over it the odds that the Residual stays inside
-## (DiveSimulation.standby_odds()). The guess prints no frequency or
-## amplitude, and the lane says BAND only once the guess is sure, so the
-## screen never gives the answer away: tuning is matching the trace and
-## narrowing the fan.
+## The guess prints no frequency or amplitude, and nothing here says BAND for
+## STANDBY until the guess is sure, so the screen never gives the answer
+## away: tuning is matching the trace and narrowing the fan.
 ##
-## Under the lanes: the Boundary countdown with its plus-or-minus and a track
-## the Boundary comes down toward NOW, opening out as it nears, with the span
-## either side of it in which a Shift is on time (the plasma's confinement
-## time) drawn green round it; giving way to "BOUNDARY CROSSED" until
-## the Residual is back inside the Band; the Band beside what it has narrowed
-## from (a fresh Head's with the hull cool, also the faint lines in each sum);
-## and the Head's wear. The Caution lamps are in the Station's header strip
-## (CautionLamps).
+## Under the lanes: the Boundary countdown with its plus-or-minus, the shift
+## lights over a track the Boundary comes down toward NOW (ShiftLights: all
+## green within the confinement time either side of the crossing, a miss
+## flashing after), giving way to "BOUNDARY CROSSED" and the swap's key while
+## the Residual is outside the Band after a crossing; then the controls, each
+## showing its key (PanelButton): TUNING, FREQ, AMP and SHIFT, room left at
+## the end of the row for the Reactor's PULSE (#192, #194).
 ##
-## Every wave is the simulation's own (DiveSimulation.wobble_wave(),
-## counter_wave(), residual_wave()) on the dive's clock, and the Band is
-## band() at the Residual's own scale, so the picture is what wears the Head
-## and a still of it is the dive at that moment. It reads only the simulation
-## and keeps no state. Its writing is Labels under the Theme; its colours are
-## StationTheme's.
+## Every wave is the simulation's own (DiveSimulation.waves()) on the dive's
+## clock, and the Band is band() at the Residual's own scale, so the picture
+## is what wears the Head and a still of it is the dive at that moment. It
+## reads only the simulation and keeps no state but its pace. Its writing is
+## Labels under the Theme; its colours are StationTheme's.
 class_name PlasmaDisplay
 extends Control
 
@@ -64,8 +60,8 @@ const RESIDUAL_SCALE := 0.5
 const TRACK_S := 120.0
 ## The track opens out toward NOW, as a logarithm of the seconds: these many
 ## seconds off take as much of it as twice as many beyond them, so the last
-## seconds before a Boundary, and the confinement time either side of it,
-## are wide enough to aim a Shift by. Ten seconds off stands mid-way.
+## seconds before a Boundary are wide enough to aim a Shift by. Ten seconds
+## off stands mid-way.
 const TRACK_NEAR_S := 1.0
 ## The seconds off at which the track is marked, NOW and its far end among
 ## them.
@@ -77,34 +73,54 @@ const TUNING := "TUNING"
 const _LANES := [[DiveSimulation.CHANNEL_ACTIVE, "ACTIVE"], [DiveSimulation.CHANNEL_STANDBY, "STANDBY"]]
 ## Points along a drawn wave.
 const _STEPS := 240
-## The layout, in the screen's pixels: the strip under the lanes, the names'
-## column, the row of writing over a plot, a row of the names' column, and
-## the margins.
-const _FOOT_PX := 50.0
-const _NAMES_PX := 318.0
-const _HEAD_ROW_PX := 24.0
-const _ROW_PX := 24.0
-const _EDGE_PX := 12.0
-const _GAP_PX := 10.0
-## The share of the plots' width the waves plot takes; the Residual's has
-## the rest.
-const _WAVES_SHARE := 0.4
+## The layout, in the panel's pixels: the countdown's row of writing and its
+## row of lights and track, the controls' row, the names' column, the row of
+## writing over a plot, and the margins.
+const _COUNT_ROW_PX := 24.0
+const _LIGHTS_ROW_PX := 30.0
+const _CONTROLS_PX := 38.0
+const _NAMES_PX := 206.0
+const _HEAD_ROW_PX := 20.0
+const _EDGE_PX := 10.0
+const _GAP_PX := 8.0
+## The share of ACTIVE's plots' width its waves plot takes; its Residual's
+## has the rest.
+const _WAVES_SHARE := 0.55
 ## How strongly each line of STANDBY's spread is drawn: faint, so where they
 ## crowd together reads brightest.
 const _FAINT := 0.4
+## The writing's sizes: a lane's name, its rows, the legends over a plot and
+## the controls.
+const _NAME_FONT := StationTheme.FONT_SIZE_SMALL
+const _ROW_FONT := 17
+const _LEGEND_FONT := 15
+const _CONTROL_FONT := 16
 
 var sim: DiveSimulation
+## The right panel, brought up to date with this one (refresh()).
+var detail: ReactorDetail
 
-## Each lane's writing, by channel: {name, tuning, wobble, wobble_numbers,
-## counter, counter_numbers, verdict, source, residual, band}.
+## Each lane's writing, by channel: {name, tuning, wobble, counter,
+## counter_numbers, source, residual, band}.
 var _lanes := {}
+## Each lane's place to click, by channel.
+var _picks := {}
 var _boundary := Label.new()
 var _swap := Label.new()
 var _now := Label.new()
 var _far := Label.new()
-var _band := Label.new()
-var _wear := Label.new()
 var _lost := Label.new()
+var _lights := ShiftLights.new()
+## The controls, left to right.
+var _select := PanelButton.for_key("TUNING", &"select_channel", 0, _CONTROL_FONT)
+var _frequency_down := PanelButton.for_key("FREQ -", &"tune_frequency", 0, _CONTROL_FONT)
+var _frequency_up := PanelButton.for_key("+", &"tune_frequency", 1, _CONTROL_FONT)
+var _amplitude_down := PanelButton.for_key("AMP -", &"tune_amplitude", 0, _CONTROL_FONT)
+var _amplitude_up := PanelButton.for_key("+", &"tune_amplitude", 1, _CONTROL_FONT)
+var _shift := PanelButton.for_key("SHIFT", &"shift", 0, _CONTROL_FONT)
+## Each channel's waves as last fetched (DiveSimulation.waves()), kept until
+## the next refresh() so both panels draw from one fetch.
+var _traced := {}
 ## How often it brings itself up to the simulation: every frame while the
 ## crew is at the Reactor, a few times a second while they are not.
 var _pace := ScreenPace.new()
@@ -128,9 +144,8 @@ static func residual_text(residual: float) -> String:
 	return "RESIDUAL %.2f" % residual
 
 
-## STANDBY's predicted Residual over its plot, as the odds (0 to 1) that it
-## stays inside the Band against the rocks the guess allows; a dash with no
-## scan (NAN). It names no Band: the plot beside it shows one.
+## STANDBY's predicted Residual, as the odds (0 to 1) that it stays inside
+## the Band against the rocks the guess allows; a dash with no scan (NAN).
 static func predicted_text(odds: float) -> String:
 	if is_nan(odds):
 		return "PREDICTED —"
@@ -148,7 +163,7 @@ static func sure_text(frequency: float, sure: bool) -> String:
 ## A lane's verdict as [words, meaning]: whether its Residual at its fullest
 ## is inside the Band. A `predicted` one (STANDBY's) is only as true as the
 ## scan: with no scan (NAN) there is none, and until the guess is `sure` it
-## names no Band and asks for pulses, the odds over the plot standing alone.
+## names no Band and asks for pulses, the odds standing alone.
 static func verdict(residual: float, band: float, sure: bool, predicted: bool) -> Array:
 	if not predicted and is_nan(residual):
 		return ["NO WOBBLE ON THE PLASMA", StationTheme.LEGEND]
@@ -186,19 +201,24 @@ static func track_place(seconds: float) -> float:
 			0.0, 1.0)
 
 
-## The span of the track in which a Shift is on time, for a Boundary
-## `seconds` off and a plasma that rides a mismatch out for `held` seconds
-## (DiveSimulation.confinement_time()): Vector2(from, to) as track_place()s,
-## `held` either side of the Boundary, NOW at the nearest.
-static func on_time_span(seconds: float, held: float) -> Vector2:
-	return Vector2(track_place(seconds - held), track_place(seconds + held))
-
-
 ## The height on the screen of a wave's `value` in `plot`, with `full_scale`
 ## at the plot's top edge and its negative at the bottom; a value beyond is
 ## pinned to the edge.
 static func value_y(plot: Rect2, value: float, full_scale: float) -> float:
 	return plot.get_center().y - plot.size.y / 2.0 * clampf(value / full_scale, -1.0, 1.0)
+
+
+## One wave's `values` across `plot`, oldest at the left, at `full_scale`;
+## empty for a wave the simulation cannot give (NAN).
+static func line(plot: Rect2, values: PackedFloat64Array, full_scale: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var last := values.size() - 1
+	for i in values.size():
+		if is_nan(values[i]):
+			return PackedVector2Array()
+		points.append(Vector2(plot.position.x + plot.size.x * float(i) / last,
+				value_y(plot, values[i], full_scale)))
+	return points
 
 
 # --- What it shows, read from the simulation ----------------------------------
@@ -212,44 +232,52 @@ func boundary_text() -> String:
 			sim.boundary_countdown_cap())
 
 
-## Under that, once crossed: the key that swaps STANDBY in. "" before.
+## Beside that, once crossed: the key that swaps STANDBY in. "" before.
 func swap_text() -> String:
-	return "PRESS %s TO SWAP STANDBY IN" % KeyMap.label(&"shift") if sim.settling_in() else ""
+	return "%s SWAPS STANDBY IN" % KeyMap.label(&"shift") if sim.settling_in() else ""
 
 
 func boundary_meaning() -> StringName:
 	return StationTheme.CAUTION if sim.settling_in() else StationTheme.NOW
 
 
-func wear_text() -> String:
-	return "HEAD WEAR %d%%" % roundi(sim.head_wear() * 100.0)
-
-
-## The Band as a share of the widest it can be.
-func band_share() -> float:
-	return sim.band() / sim.band_widest()
+## The shift lights' reading now (ShiftLights.reading()): toward the
+## Boundary ahead, or, once crossed, by how long the Residual has stood
+## outside the Band. Dark with the plasma lost or no Wobble on it.
+func shift_lights() -> Dictionary:
+	if sim.plasma_lost() or is_nan(sim.residual(DiveSimulation.CHANNEL_ACTIVE)):
+		return ShiftLights.reading(INF, sim.confinement_time())
+	return ShiftLights.reading(sim.boundary_countdown(), sim.confinement_time(), sim.settling_in(),
+			sim.mismatched_for())
 
 
 ## Where lane `index` lies: the lanes share the height over the foot.
 func lane_rect(index: int) -> Rect2:
-	var height := (size.y - _FOOT_PX) / _LANES.size()
+	var height := (size.y - _foot_px()) / _LANES.size()
 	return Rect2(0.0, height * index, size.x, height)
 
 
-## Where a channel's Wobble and Counter-wave are drawn.
+## Where a channel's Wobble and Counter-wave are drawn: beside ACTIVE's
+## Residual, or the whole of STANDBY's lane, whose Residual is the right
+## panel's.
 func waves_plot(channel: StringName) -> Rect2:
 	var room := _plots(channel)
+	if channel == DiveSimulation.CHANNEL_STANDBY:
+		return room
 	return Rect2(room.position, Vector2((room.size.x - _GAP_PX) * _WAVES_SHARE, room.size.y))
 
 
-## Where a channel's Residual is drawn against the Band.
+## Where ACTIVE's Residual is drawn against the Band; nowhere on STANDBY's
+## lane (an empty Rect2): its predicted Residual is the right panel's.
 func residual_plot(channel: StringName) -> Rect2:
+	if channel == DiveSimulation.CHANNEL_STANDBY:
+		return Rect2()
 	var room := _plots(channel)
 	var from := waves_plot(channel).end.x + _GAP_PX
 	return Rect2(from, room.position.y, room.end.x - from, room.size.y)
 
 
-## The drawn Band's top and bottom edges in a channel's Residual plot, as
+## The drawn Band's top and bottom edges in ACTIVE's Residual plot, as
 ## Vector2(top, bottom): band() either side of the middle line, at the
 ## Residual's scale.
 func band_edges(channel: StringName) -> Vector2:
@@ -257,23 +285,12 @@ func band_edges(channel: StringName) -> Vector2:
 	return Vector2(value_y(plot, sim.band(), RESIDUAL_SCALE), value_y(plot, -sim.band(), RESIDUAL_SCALE))
 
 
-## A channel's Residual as it is drawn, oldest to newest; empty when the
-## simulation has none to give, and on STANDBY, which draws its spread
-## instead (residual_fan()).
+## ACTIVE's Residual as it is drawn, oldest to newest; empty when the
+## simulation has none to give, and on STANDBY.
 func residual_points(channel: StringName) -> PackedVector2Array:
 	if channel == DiveSimulation.CHANNEL_STANDBY:
 		return PackedVector2Array()
-	return _line(residual_plot(channel), _waves(channel).residual, RESIDUAL_SCALE)
-
-
-## STANDBY's predicted Residuals as they are drawn, one line for each Wobble
-## the guess allows that is drawn (DiveSimulation.waves() `residuals`),
-## oldest to newest; empty on ACTIVE and with no scan.
-func residual_fan(channel: StringName) -> Array[PackedVector2Array]:
-	var fan: Array[PackedVector2Array] = []
-	for values: PackedFloat64Array in _waves(channel).residuals:
-		fan.append(_line(residual_plot(channel), values, RESIDUAL_SCALE))
-	return fan
+	return line(residual_plot(channel), traced(channel).residual, RESIDUAL_SCALE)
 
 
 ## STANDBY's guess as it is drawn: one line for each Wobble it allows that is
@@ -281,9 +298,17 @@ func residual_fan(channel: StringName) -> Array[PackedVector2Array]:
 ## scan.
 func guess_trace(channel: StringName) -> Array[PackedVector2Array]:
 	var lines: Array[PackedVector2Array] = []
-	for values: PackedFloat64Array in _waves(channel).guesses:
-		lines.append(_line(waves_plot(channel), values, WAVE_SCALE))
+	for values: PackedFloat64Array in traced(channel).guesses:
+		lines.append(line(waves_plot(channel), values, WAVE_SCALE))
 	return lines
+
+
+## A channel's waves from SPAN_S seconds ago to now (DiveSimulation.waves()),
+## fetched once a refresh() for both panels.
+func traced(channel: StringName) -> Dictionary:
+	if not _traced.has(channel):
+		_traced[channel] = sim.waves(channel, SPAN_S, _STEPS)
+	return _traced[channel]
 
 
 ## The words on a channel's lane that are showing.
@@ -291,43 +316,64 @@ func lane_texts(channel: StringName) -> PackedStringArray:
 	return _showing(_lanes[channel].values())
 
 
-## Every word on the instrument that is showing.
+## Every word on the panel that is showing, its controls' among them.
 func texts() -> PackedStringArray:
 	return _showing(labels())
 
 
-## Every Label of the instrument, showing or not.
+## Every Label of the panel, showing or not, its controls' among them.
 func labels() -> Array[Label]:
-	var all: Array[Label] = [_boundary, _swap, _now, _far, _band, _wear, _lost]
+	var all: Array[Label] = [_boundary, _swap, _now, _far, _lost]
 	for lane: Dictionary in _lanes.values():
 		for label: Label in lane.values():
 			all.append(label)
+	for button in buttons():
+		all.append_array(button.labels())
 	return all
 
 
-## What the crew can point at on the instrument, each a rectangle in its own
-## pixels (StationScreen.instrument_readings()): each channel's lane, then
-## the foot's three parts.
+## The controls on the panel, the lanes' places to click first.
+func buttons() -> Array[PanelButton]:
+	var all: Array[PanelButton] = [_picks[DiveSimulation.CHANNEL_ACTIVE], _picks[DiveSimulation.CHANNEL_STANDBY],
+			_select, _frequency_down, _frequency_up, _amplitude_down, _amplitude_up, _shift]
+	return all
+
+
+## The row of controls, for checks: where it lies.
+func controls_rect() -> Rect2:
+	return Rect2(_EDGE_PX, size.y - _CONTROLS_PX, size.x - 2.0 * _EDGE_PX, _CONTROLS_PX - 4.0)
+
+
+## The shift lights' place.
+func lights_rect() -> Rect2:
+	return _lights.get_rect()
+
+
+## What the crew can point at on the panel, each a rectangle in its own
+## pixels (StationScreen.instrument_readings()): each channel's lane and the
+## countdown. Its controls name themselves (PanelButton.readings()).
 func readings() -> Dictionary:
-	var foot := _foot_parts()
 	return {
 		&"active": lane_rect(_index(DiveSimulation.CHANNEL_ACTIVE)),
 		&"standby": lane_rect(_index(DiveSimulation.CHANNEL_STANDBY)),
-		&"boundary_countdown": foot[0],
-		&"band": foot[1],
-		&"head_wear": foot[2],
+		&"boundary_countdown": Rect2(_EDGE_PX, _foot_top(), size.x - 2.0 * _EDGE_PX,
+				_COUNT_ROW_PX + _LIGHTS_ROW_PX),
 	}
 
 
 ## Brings the writing up to the simulation, and asks for the waves to be
-## drawn anew: every frame while the crew is at the Reactor, and at least
-## every ScreenPace.UNWATCHED_S while they are not (_process()).
+## drawn anew, here and on the right panel: every frame while the crew is at
+## the Reactor, and at least every ScreenPace.UNWATCHED_S while they are not
+## (_process()).
 func refresh() -> void:
 	if sim == null or _lanes.is_empty():
 		return
+	_traced = {}
 	_write()
 	_place()
 	queue_redraw()
+	if detail:
+		detail.refresh()
 
 
 # --- Inside -------------------------------------------------------------------
@@ -337,21 +383,31 @@ func _init() -> void:
 	clip_contents = true
 	for lane: Array in _LANES:
 		var writing := {}
-		for part: StringName in [&"name", &"tuning", &"wobble", &"wobble_numbers", &"counter",
-				&"counter_numbers", &"verdict", &"source", &"residual", &"band"]:
-			writing[part] = _label(StationTheme.FONT_SIZE if part == &"name" else StationTheme.FONT_SIZE_SMALL)
+		for part: StringName in [&"name", &"tuning", &"wobble", &"counter", &"counter_numbers",
+				&"source", &"residual", &"band"]:
+			var font_size := _NAME_FONT if part == &"name" \
+					else _LEGEND_FONT if part in [&"source", &"residual", &"band", &"tuning"] else _ROW_FONT
+			writing[part] = _label(font_size)
 		writing.name.text = lane[1]
 		writing.tuning.text = TUNING
 		writing.counter.text = "COUNTER-WAVE"
 		writing.band.text = "BAND"
 		_lanes[lane[0]] = writing
-	for label: Label in [_boundary, _swap, _now, _far, _band, _wear]:
-		_own(label, StationTheme.FONT_SIZE_SMALL)
+		_picks[lane[0]] = PanelButton.for_channel(lane[0])
+		add_child(_picks[lane[0]])
+	for label: Label in [_boundary, _swap]:
+		_own(label, _ROW_FONT)
+	for label: Label in [_now, _far]:
+		_own(label, _LEGEND_FONT)
 	_now.text = "NOW"
 	_far.text = "%d min" % roundi(TRACK_S / 60.0)
 	_own(_lost, StationTheme.FONT_SIZE_HEADER)
 	_lost.text = "PLASMA LOST"
 	_lost.visible = false
+	add_child(_lights)
+	for button: PanelButton in [_select, _frequency_down, _frequency_up, _amplitude_down,
+			_amplitude_up, _shift]:
+		add_child(button)
 
 
 func _process(delta: float) -> void:
@@ -377,7 +433,7 @@ func _own(label: Label, font_size: int) -> Label:
 func _showing(of: Array) -> PackedStringArray:
 	var words := PackedStringArray()
 	for label: Label in of:
-		if label.visible and not label.text.is_empty():
+		if label.is_visible_in_tree() and not label.text.is_empty():
 			words.append(label.text)
 	return words
 
@@ -386,8 +442,17 @@ func _mean(label: Label, meaning: StringName) -> void:
 	label.theme_type_variation = StationTheme.variation(meaning)
 
 
-## The room a channel's two plots share: right of the names, under the row
-## of writing over them.
+## The foot under the lanes: the countdown's two rows, then the controls.
+func _foot_px() -> float:
+	return _COUNT_ROW_PX + _LIGHTS_ROW_PX + _CONTROLS_PX + _GAP_PX
+
+
+func _foot_top() -> float:
+	return size.y - _foot_px() + _GAP_PX / 2.0
+
+
+## The room a channel's plots share: right of the names, under the row of
+## writing over them.
 func _plots(channel: StringName) -> Rect2:
 	var lane := lane_rect(_index(channel))
 	return Rect2(_NAMES_PX, lane.position.y + _HEAD_ROW_PX,
@@ -401,129 +466,142 @@ func _index(channel: StringName) -> int:
 	return 0
 
 
-## The foot's three parts, left to right: the countdown, the Band, the wear.
-func _foot_parts() -> Array[Rect2]:
-	var top := size.y - _FOOT_PX + 2.0
-	var high := _FOOT_PX - 2.0
-	var wide := size.x - 2.0 * _EDGE_PX
-	var band_from := _EDGE_PX + wide * 0.49
-	var wear_from := _EDGE_PX + wide * 0.77
-	return [Rect2(_EDGE_PX, top, band_from - _EDGE_PX - 2.0 * _GAP_PX, high),
-			Rect2(band_from, top, wear_from - band_from - 2.0 * _GAP_PX, high),
-			Rect2(wear_from, top, size.x - _EDGE_PX - wear_from, high)]
-
-
-## The bar under a foot part's writing.
-func _foot_bar(part: Rect2) -> Rect2:
-	return Rect2(part.position.x, part.position.y + _ROW_PX + 4.0, part.size.x, 10.0)
-
-
-## The countdown's track: between NOW and the far end's name.
+## The countdown's track: under the countdown's words, between NOW and the
+## far end's name. The shift lights take its place for the last seconds.
 func _track() -> Rect2:
-	var bar := _foot_bar(_foot_parts()[0])
-	var from := bar.position.x + _now.get_minimum_size().x + 8.0
-	var to := bar.end.x - _far.get_minimum_size().x - 8.0
-	return Rect2(from, bar.position.y, to - from, bar.size.y)
+	var y := _foot_top() + _COUNT_ROW_PX + (_LIGHTS_ROW_PX - 6.0) / 2.0
+	var from := _EDGE_PX + _now.get_minimum_size().x + 8.0
+	var to := size.x - _EDGE_PX - _far.get_minimum_size().x - 8.0
+	return Rect2(from, y, to - from, 6.0)
 
 
-## The words, from the simulation.
+## Whether the shift lights show in the track's place now: from the first
+## pair lit before a Boundary (ShiftLights.LEAD confinement times before its
+## window, about the last 10 s on a fresh Head) through the window and a miss
+## after; the track the rest of the approach.
+func lights_take_over() -> bool:
+	return not sim.plasma_lost() and ShiftLights.takes_over(shift_lights())
+
+
+## The words and the controls' states, from the simulation.
 func _write() -> void:
 	var lost := sim.plasma_lost()
 	var band := sim.band()
 	_lost.visible = lost
 	_mean(_lost, StationTheme.WARNING)
-	for label: Label in [_boundary, _swap, _now, _far, _band]:
+	for label: Label in [_boundary, _swap, _now, _far]:
 		label.visible = not lost
+	var lights := lights_take_over()
+	_lights.visible = lights
 	_boundary.text = boundary_text()
 	_mean(_boundary, boundary_meaning())
 	_swap.text = swap_text()
 	_mean(_swap, boundary_meaning())
-	var tracked := not lost and not sim.settling_in()
+	var tracked := not lost and not sim.settling_in() and not lights
 	_now.visible = tracked
 	_far.visible = tracked
 	_mean(_now, StationTheme.LEGEND)
 	_mean(_far, StationTheme.LEGEND)
-	_band.text = band_text(band, sim.band_widest())
-	_mean(_band, StationTheme.ENGAGED)
-	_wear.text = wear_text()
-	_mean(_wear, StationTheme.CAUTION if DiveSimulation.CAUSE_WORN in sim.steadiness_causes()
-			else StationTheme.NOW)
+	_lights.show_reading(shift_lights(), sim.dive_time())
+	var selected := sim.selected_channel()
 	for lane: Array in _LANES:
 		var channel: StringName = lane[0]
 		var writing: Dictionary = _lanes[channel]
 		for label: Label in writing.values():
 			label.visible = not lost
+		_picks[channel].visible = not lost
 		if lost:
 			continue
 		var standby := channel == DiveSimulation.CHANNEL_STANDBY
-		var selected := sim.selected_channel() == channel
+		var is_selected := selected == channel
 		var residual := sim.residual(channel)
 		var sure := standby and sim.wobble_ahead_sure()
 		var odds := sim.standby_odds() if standby else NAN
-		_mean(writing.name, StationTheme.SELECTED if selected else StationTheme.NOW)
-		writing.tuning.visible = selected
+		_mean(writing.name, StationTheme.SELECTED if is_selected else StationTheme.NOW)
+		writing.tuning.visible = is_selected
 		_mean(writing.tuning, StationTheme.SELECTED)
 		writing.wobble.text = "WOBBLE GUESS" if standby else "WOBBLE"
-		writing.wobble_numbers.text = ""  # The guess is drawn, never printed.
 		_mean(writing.counter, StationTheme.SELECTED)
 		writing.counter_numbers.text = wave_text(sim.counter_wave_frequency(channel),
 				sim.counter_wave_amplitude(channel))
 		_mean(writing.counter_numbers, StationTheme.SELECTED)
-		var said := verdict(residual, band, sure, standby)
-		writing.verdict.text = said[0]
-		_mean(writing.verdict, said[1])
 		if standby:
 			writing.source.text = sure_text(sim.wobble_ahead_frequency(), sure)
 		else:
 			writing.source.text = "ON THE HEAD NOW"
 		_mean(writing.source, StationTheme.LEGEND)
-		writing.residual.text = predicted_text(odds) if standby else residual_text(residual)
+		# STANDBY's Residual is predicted, its fan on the right panel.
+		writing.residual.text = predicted_text(odds) + "  >" if standby else residual_text(residual)
 		var doubtful := odds < 0.5 if standby else _outside(residual, band)
 		_mean(writing.residual, StationTheme.CAUTION if doubtful else StationTheme.NOW)
-		# STANDBY names the Band only once its guess is sure.
-		writing.band.visible = sure or not standby
+		# STANDBY's lane draws no Band: its Residual is the right panel's.
+		writing.band.visible = not standby
 		_mean(writing.band, StationTheme.ENGAGED)
+	_select.set_words("TUNING %s" % ("ACTIVE" if selected == DiveSimulation.CHANNEL_ACTIVE else "STANDBY"),
+			KeyMap.label(&"select_channel"))
+	_select.set_state(not lost, true)
+	for button: PanelButton in [_frequency_down, _frequency_up, _amplitude_down, _amplitude_up, _shift]:
+		button.set_state(not lost, false)
 
 
-## Puts every word in its place, by the instrument's size now.
+## Puts every word and control in its place, by the panel's size now.
 func _place() -> void:
 	for lane: Array in _LANES:
 		var channel: StringName = lane[0]
 		var writing: Dictionary = _lanes[channel]
 		var rect := lane_rect(_index(channel))
 		var left := _EDGE_PX + 4.0
-		var right := _NAMES_PX - _GAP_PX
 		var name_high: float = writing.name.get_minimum_size().y
 		var row_high: float = writing.wobble.get_minimum_size().y
 		# The three rows under the name share what the lane has left, a row
 		# never further below the last than a row's own height.
-		var under := rect.position.y + name_high - 5.0
+		var under := rect.position.y + name_high - 4.0
 		var row := minf(row_high, (rect.end.y - under - row_high) / 2.0)
-		var y := under
 		writing.name.position = Vector2(left, rect.position.y)
-		writing.tuning.position = Vector2(left + writing.name.get_minimum_size().x + 14.0,
-				rect.position.y + name_high - writing.tuning.get_minimum_size().y - 2.0)
-		writing.wobble.position = Vector2(left, y)
-		_right(writing.wobble_numbers, right, y)
-		writing.counter.position = Vector2(left, y + row)
-		_right(writing.counter_numbers, right, y + row)
-		writing.verdict.position = Vector2(left, y + 2.0 * row)
+		writing.tuning.position = Vector2(left + writing.name.get_minimum_size().x + 10.0,
+				rect.position.y + name_high - writing.tuning.get_minimum_size().y - 3.0)
+		writing.wobble.position = Vector2(left, under)
+		writing.counter.position = Vector2(left, under + row)
+		writing.counter_numbers.position = Vector2(left, under + 2.0 * row)
 		var waves := waves_plot(channel)
-		var sum := residual_plot(channel)
-		var over := rect.position.y
+		var over := rect.position.y + 1.0
 		writing.source.position = Vector2(waves.position.x, over)
-		writing.residual.position = Vector2(sum.position.x, over)
-		_right(writing.band, sum.end.x, over)
-	var parts := _foot_parts()
-	_boundary.position = parts[0].position
-	_swap.position = parts[0].position + Vector2(0.0, _ROW_PX - 4.0)
-	_band.position = parts[1].position
-	_wear.position = parts[2].position
-	var bar := _foot_bar(parts[0])
-	var beside := bar.get_center().y - _now.get_minimum_size().y / 2.0
-	_now.position = Vector2(bar.position.x, beside)
-	_right(_far, bar.end.x, beside)
+		if channel == DiveSimulation.CHANNEL_STANDBY:
+			_right(writing.residual, waves.end.x, over)
+		else:
+			var sum := residual_plot(channel)
+			writing.residual.position = Vector2(sum.position.x, over)
+			_right(writing.band, sum.end.x, over)
+		var pick: PanelButton = _picks[channel]
+		pick.position = rect.position + Vector2(_EDGE_PX, 2.0)
+		pick.size = Vector2(_NAMES_PX - _EDGE_PX - _GAP_PX, rect.size.y - 4.0)
+	var top := _foot_top()
+	_boundary.position = Vector2(_EDGE_PX, top)
+	# Once crossed, beside the crossing.
+	_swap.position = Vector2(_EDGE_PX + _boundary.get_minimum_size().x + 16.0, top)
+	# The lights in the track's own row, across its width.
+	var track := _track()
+	_lights.position = Vector2(_EDGE_PX, top + _COUNT_ROW_PX + 1.0)
+	_lights.size = Vector2(size.x - 2.0 * _EDGE_PX, _LIGHTS_ROW_PX - 6.0)
+	var beside := track.get_center().y - _now.get_minimum_size().y / 2.0
+	_now.position = Vector2(_EDGE_PX, beside)
+	_right(_far, size.x - _EDGE_PX, beside)
+	_place_controls()
 	_lost.position = (size - _lost.get_minimum_size()) / 2.0
+
+
+## The controls along the foot, left to right, each as wide as its words
+## and key need: the tuning pair and the frequency and amplitude pairs
+## together, then SHIFT; the rest of the row is left for PULSE (#194).
+func _place_controls() -> void:
+	var row := controls_rect()
+	var x := row.position.x
+	for group: Array in [[_select], [_frequency_down, _frequency_up], [_amplitude_down, _amplitude_up], [_shift]]:
+		for button: PanelButton in group:
+			button.position = Vector2(x, row.position.y)
+			button.size = Vector2(button.get_combined_minimum_size().x, row.size.y)
+			x += button.size.x
+		x += _GAP_PX
 
 
 ## Places a Label with its right end at `x`.
@@ -536,98 +614,81 @@ func _outside(residual: float, band: float) -> bool:
 	return not is_nan(residual) and residual > band
 
 
-## A channel's three waves from SPAN_S seconds ago to now, one point for
-## each of _STEPS (DiveSimulation.waves()).
-func _waves(channel: StringName) -> Dictionary:
-	return sim.waves(channel, SPAN_S, _STEPS)
-
-
-## One wave's `values` across `plot`, oldest at the left; empty for a wave the
-## simulation cannot give (NAN).
-func _line(plot: Rect2, values: PackedFloat64Array, full_scale: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	var last := values.size() - 1
-	for i in values.size():
-		if is_nan(values[i]):
-			return PackedVector2Array()
-		points.append(Vector2(plot.position.x + plot.size.x * float(i) / last,
-				value_y(plot, values[i], full_scale)))
-	return points
-
-
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), StationTheme.SCREEN_COLOUR)
 	if sim == null:
 		return
-	var foot := size.y - _FOOT_PX
+	var foot := size.y - _foot_px()
 	draw_line(Vector2(0.0, foot), Vector2(size.x, foot), StationTheme.RULE_COLOUR, 2.0)
-	_draw_wear(_foot_bar(_foot_parts()[2]))
 	if sim.plasma_lost():
 		return
 	for i in _LANES.size():
 		_draw_lane(i)
 	_draw_track()
-	_draw_band_bar(_foot_bar(_foot_parts()[1]))
 
 
-## One channel's lane: its edge (cyan on the one being tuned), its waves, and
-## its Residual against the Band.
+## One channel's lane: its edge (cyan on the one being tuned), its waves,
+## and ACTIVE's Residual against the Band.
 func _draw_lane(index: int) -> void:
 	var channel: StringName = _LANES[index][0]
 	var lane := lane_rect(index)
 	if index > 0:
 		draw_line(lane.position, Vector2(lane.end.x, lane.position.y), StationTheme.RULE_COLOUR, 1.0)
 	if sim.selected_channel() == channel:
-		draw_rect(Rect2(lane.position.x, lane.position.y + 3.0, 6.0, lane.size.y - 6.0),
+		draw_rect(Rect2(lane.position.x, lane.position.y + 3.0, 5.0, lane.size.y - 6.0),
 				StationTheme.SELECTED_COLOUR)
 
-	var traced := _waves(channel)
+	var waves_now := traced(channel)
 	var waves := waves_plot(channel)
 	_draw_plot(waves)
-	var standby := channel == DiveSimulation.CHANNEL_STANDBY
-	var lines := traced.guesses as Array
-	if lines.is_empty():
+	var guesses := waves_now.guesses as Array
+	if guesses.is_empty():
 		# ACTIVE's Wobble, felt; STANDBY's with no scan, the spurious sines alone.
-		_draw_wave(_line(waves, traced.wobble, WAVE_SCALE), StationTheme.NOW_COLOUR, 2.0)
-	for values: PackedFloat64Array in lines:
+		_draw_wave(line(waves, waves_now.wobble, WAVE_SCALE), StationTheme.NOW_COLOUR, 2.0)
+	for values: PackedFloat64Array in guesses:
 		# The guess, fuzzy: each Wobble it allows, faint, as wide as its spread.
-		_draw_wave(_line(waves, values, WAVE_SCALE), StationTheme.faded(StationTheme.NOW_COLOUR, _FAINT), 2.0)
-	_draw_wave(_line(waves, traced.counter, WAVE_SCALE), StationTheme.SELECTED_COLOUR, 2.0)
+		_draw_wave(line(waves, values, WAVE_SCALE), StationTheme.faded(StationTheme.NOW_COLOUR, _FAINT), 2.0)
+	_draw_wave(line(waves, waves_now.counter, WAVE_SCALE), StationTheme.SELECTED_COLOUR, 2.0)
+	if channel == DiveSimulation.CHANNEL_STANDBY:
+		return
 
 	var sum := residual_plot(channel)
-	_draw_plot(sum)
-	var edges := band_edges(channel)
-	draw_rect(Rect2(sum.position.x, edges.x, sum.size.x, edges.y - edges.x),
-			StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.22))
-	for edge: float in [edges.x, edges.y]:
-		draw_line(Vector2(sum.position.x, edge), Vector2(sum.end.x, edge),
-				StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.8), 1.5)
-	# What the Band has narrowed from: a fresh Head's, the hull cool.
-	if band_share() < 0.97:
-		for sign: float in [1.0, -1.0]:
-			var widest := value_y(sum, sign * sim.band_widest(), RESIDUAL_SCALE)
-			draw_dashed_line(Vector2(sum.position.x, widest), Vector2(sum.end.x, widest),
-					StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.45), 1.0, 6.0)
-	if standby:
-		# The Residuals the rocks the guess allows would leave: a fan against
-		# the Band, amber for each that leaves it.
-		var fan := traced.residuals as Array
-		for i in fan.size():
-			var colour := StationTheme.NOW_COLOUR if traced.inside[i] else StationTheme.CAUTION_COLOUR
-			_draw_wave(_line(sum, fan[i], RESIDUAL_SCALE), StationTheme.faded(colour, _FAINT), 2.5)
-		return
+	draw_band(self, sum, sim.band(), sim.band_widest(), RESIDUAL_SCALE)
 	var residual := sim.residual(channel)
-	_draw_wave(_line(sum, traced.residual, RESIDUAL_SCALE), StationTheme.CAUTION_COLOUR if _outside(residual, sim.band())
-			else StationTheme.NOW_COLOUR, 3.5)
+	_draw_wave(line(sum, waves_now.residual, RESIDUAL_SCALE), StationTheme.CAUTION_COLOUR if _outside(residual, sim.band())
+			else StationTheme.NOW_COLOUR, 3.0)
 
 
 ## A plot's frame and its middle line.
 func _draw_plot(plot: Rect2) -> void:
-	draw_rect(plot, StationTheme.faded(StationTheme.RULE_COLOUR, 0.25))
-	draw_rect(plot, StationTheme.RULE_COLOUR, false, 1.0)
+	draw_plot(self, plot)
+
+
+## A plot's frame and its middle line, drawn on `canvas`.
+static func draw_plot(canvas: CanvasItem, plot: Rect2) -> void:
+	canvas.draw_rect(plot, StationTheme.faded(StationTheme.RULE_COLOUR, 0.25))
+	canvas.draw_rect(plot, StationTheme.RULE_COLOUR, false, 1.0)
 	var mid := plot.get_center().y
-	draw_line(Vector2(plot.position.x, mid), Vector2(plot.end.x, mid),
+	canvas.draw_line(Vector2(plot.position.x, mid), Vector2(plot.end.x, mid),
 			StationTheme.faded(StationTheme.RULE_COLOUR, 0.8), 1.0)
+
+
+## The Band in a Residual plot on `canvas`: a green strip `band` either side
+## of the middle line at `full_scale`, and dashed where it has narrowed from
+## (`widest`, a fresh Head's with the hull cool).
+static func draw_band(canvas: CanvasItem, plot: Rect2, band: float, widest: float, full_scale: float) -> void:
+	var top := value_y(plot, band, full_scale)
+	var bottom := value_y(plot, -band, full_scale)
+	canvas.draw_rect(Rect2(plot.position.x, top, plot.size.x, bottom - top),
+			StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.22))
+	for edge: float in [top, bottom]:
+		canvas.draw_line(Vector2(plot.position.x, edge), Vector2(plot.end.x, edge),
+				StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.8), 1.5)
+	if band / widest < 0.97:
+		for sign: float in [1.0, -1.0]:
+			var at := value_y(plot, sign * widest, full_scale)
+			canvas.draw_dashed_line(Vector2(plot.position.x, at), Vector2(plot.end.x, at),
+					StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.45), 1.0, 6.0)
 
 
 func _draw_wave(points: PackedVector2Array, colour: Color, width: float) -> void:
@@ -635,12 +696,11 @@ func _draw_wave(points: PackedVector2Array, colour: Color, width: float) -> void
 		draw_polyline(points, colour, width, true)
 
 
-## The countdown's track: NOW at its left, the Boundary coming down it, with
-## its plus-or-minus as a span either side and, round the Boundary, the span
-## in which a Shift is on time (on_time_span()), green, opening out as the
-## Boundary nears. Not drawn once crossed.
+## The countdown's track: NOW at its left, the Boundary coming down it with
+## its plus-or-minus as a span either side, opening out as it nears. Not
+## drawn once crossed.
 func _draw_track() -> void:
-	if sim.settling_in():
+	if sim.settling_in() or lights_take_over():
 		return
 	var track := _track()
 	var mid := track.get_center().y
@@ -656,22 +716,4 @@ func _draw_track() -> void:
 	var from := track.position.x + track.size.x * track_place(seconds - doubt)
 	var to := track.position.x + track.size.x * track_place(seconds + doubt)
 	draw_rect(Rect2(from, mid - 3.0, to - from, 6.0), StationTheme.faded(StationTheme.NOW_COLOUR, 0.45))
-	var span := on_time_span(seconds, sim.confinement_time()) * track.size.x + Vector2.ONE * track.position.x
-	draw_rect(Rect2(span.x, track.position.y - 4.0, maxf(span.y - span.x, 2.0), track.size.y + 8.0),
-			StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.8))
-	draw_rect(Rect2(at - 2.0, track.position.y - 2.0, 4.0, track.size.y + 4.0), StationTheme.NOW_COLOUR)
-
-
-## The Band as a bar: filled to its share of the widest it can be.
-func _draw_band_bar(bar: Rect2) -> void:
-	draw_rect(bar, StationTheme.RULE_COLOUR, false, 1.0)
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(band_share(), 0.0, 1.0), bar.size.y)),
-			StationTheme.faded(StationTheme.ENGAGED_COLOUR, 0.8))
-
-
-## The Head's wear as a bar: filled as it wears.
-func _draw_wear(bar: Rect2) -> void:
-	draw_rect(bar, StationTheme.RULE_COLOUR, false, 1.0)
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(sim.head_wear(), 0.0, 1.0), bar.size.y)),
-			StationTheme.colour(StationTheme.CAUTION if DiveSimulation.CAUSE_WORN in sim.steadiness_causes()
-			else StationTheme.NOW))
+	draw_rect(Rect2(at - 2.0, track.position.y - 3.0, 4.0, track.size.y + 6.0), StationTheme.NOW_COLOUR)

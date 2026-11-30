@@ -163,6 +163,11 @@ func test_every_screen_and_key_panel_stays_inside_the_room_in_every_down() -> vo
 						var where := "%s's corner %s, up %s, ring slid %s" % [
 								DiveTestKit.station_name(place), corner, up, slid]
 						_assert_inside_the_room(corner, where)
+				# A pair of panels (#184), open, folded back and part way.
+				for fold: float in [0.0, GimballedStation.FOLD_REST / 2.0, GimballedStation.FOLD_REST]:
+					for at in GimballedStation.pair_corners(fold):
+						_assert_inside_the_room(pivot + cradle * at, "%s's pair folded %s, up %s, ring slid %s" % [
+								DiveTestKit.station_name(place), fold, up, slid])
 
 
 ## Fails unless this point (Habitat frame) is inside the room: within the
