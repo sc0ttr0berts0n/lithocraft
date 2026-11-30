@@ -222,8 +222,8 @@ var _direction := Vector3.DOWN
 ## What the Drive steers for: the Course Navigation plots, the Drive's
 ## override, the lean and the steering effort (sim/drive_steering.gd).
 var _drive := DriveSteering.new()
-## What waits for EXEC while the Drive's autopilot holds: a Course and a
-## Glide plot (sim/pending_set.gd, #195).
+## What waits for EXEC while the Drive's autopilot holds: a Course
+## (sim/pending_set.gd, #195; a Glide plot never pends, #240).
 var _pending := PendingSet.new()
 ## The last compass heading the vessel had while not pointing straight up or
 ## down, where heading has no meaning. Degrees, 0 along -Z, 90 along +X.
@@ -870,31 +870,23 @@ func set_quiet_ship(on: bool) -> void:
 ## is, held to glide_reach(), the most the Head's heat allows along it (0
 ## clears the plot). The Drive starts it (start_glide()); plotting a new Course gives
 ## it up. Ignored while a Glide runs. A setting: it disengages Navigation's
-## autopilot. While the Drive's autopilot holds (#195) it pends, held to the
-## reach along the dialled Course (dialled_heading(), dialled_pitch()), until
-## exec_pending(); one equal to the live plot leaves none pending. Raises
-## &"glide_plotted", or &"glide_pending".
+## autopilot. It acts at once, the Drive's autopilot on or off (#240): a Glide
+## does not happen when EXEC is pressed, so it never pends. It lies along the
+## live Course, so a pending Course made live (exec_pending()) gives it up.
+## Raises &"glide_plotted".
 func plot_glide(metres: float) -> void:
 	if _off_the_crew() or _glide.active():
 		return
 	_disengage_on_command(STATION_NAVIGATION)
-	if autopilot(STATION_DRIVE):
-		var reach := _glide_reach_along(DriveSteering.direction_of(dialled_heading(), dialled_pitch()))
-		_pending.pend_glide(clampf(metres, 0.0, maxf(reach, 0.0)))
-		if is_equal_approx(_pending.glide(), _glide.plotted()):
-			_pending.drop_glide()
-		_events.append({type = &"glide_pending", length = dialled_glide(), pending = has_pending_glide()})
-		return
 	_glide.plot(metres, glide_reach())
 	_events.append({type = &"glide_plotted", length = _glide.plotted()})
 
 
-## EXEC (#195): makes the pending set live, the Course first (as set_course()
-## would hand-flying, giving up a Glide plotted along the old one) and then
-## the Glide plot along it, held to the reach then (ignored while a Glide
-## runs). The Drive's or Navigation's command, which leaves every autopilot
-## as it is. Nothing pending, it does nothing. Raises &"course_plotted" and
-## &"glide_plotted" for what it makes live, then &"pending_executed".
+## EXEC (#195): makes the pending Course live, as set_course() would
+## hand-flying, giving up a Glide plotted along the old one. The Drive's or
+## Navigation's command, which leaves every autopilot as it is. Nothing
+## pending, it does nothing. Raises &"course_plotted", then
+## &"pending_executed".
 func exec_pending() -> void:
 	if _off_the_crew() or not has_pending():
 		return
@@ -902,9 +894,6 @@ func exec_pending() -> void:
 	_pending = PendingSet.new()
 	if made_live.has_course():
 		_plot_course(made_live.heading(), made_live.pitch())
-	if made_live.has_glide() and not _glide.active():
-		_glide.plot(made_live.glide(), glide_reach())
-		_events.append({type = &"glide_plotted", length = _glide.plotted()})
 	_events.append({type = &"pending_executed"})
 
 
@@ -923,7 +912,7 @@ func set_attended(station: StringName, attended: bool) -> void:
 ## slowly sends heat into the Column while the hull warns; the Drive follows
 ## the Course (ending any override) at slow, safe power, steering gently, and
 ## backs its power off to the grip limit while it slips; while it holds, the
-## Course and the Glide plot pend until EXEC (exec_pending(), #195).
+## Course pends until EXEC (exec_pending(), #195), the Glide plot never (#240).
 ## Navigation's and the Bore Station's have no rule yet. Comms has no
 ## autopilot (#229, has_autopilot()): the switch is refused there, and the
 ## link sends whoever is at it. Off, a Station holds its setting and does
@@ -1839,8 +1828,8 @@ func course_direction() -> Vector3:
 	return _drive.course_direction()
 
 
-## Whether anything waits for EXEC (exec_pending(), #195): a Course or a
-## Glide plot set while the Drive's autopilot holds. The EXEC lamp.
+## Whether anything waits for EXEC (exec_pending(), #195): a Course set
+## while the Drive's autopilot holds. The EXEC lamp.
 func has_pending() -> bool:
 	return not _pending.is_empty()
 
@@ -1859,16 +1848,6 @@ func pending_course_pitch() -> float:
 	return _pending.pitch()
 
 
-func has_pending_glide() -> bool:
-	return _pending.has_glide()
-
-
-## The pending Glide plot, metres, held to the reach along the dialled
-## Course; meaningful only while has_pending_glide().
-func pending_glide() -> float:
-	return _pending.glide()
-
-
 ## What the Course's dials show: the pending Course while there is one, else
 ## the live Course. A dial's step is from here (set_course(dialled_heading()
 ## + step, dialled_pitch())), so steps add up while they pend.
@@ -1878,12 +1857,6 @@ func dialled_heading() -> float:
 
 func dialled_pitch() -> float:
 	return _pending.pitch() if _pending.has_course() else course_pitch()
-
-
-## The Glide plot as set: the pending one while there is one, else the live
-## glide_plotted().
-func dialled_glide() -> float:
-	return _pending.glide() if _pending.has_glide() else glide_plotted()
 
 
 ## True while the Drive steers toward its own override, not the Course.
@@ -3271,7 +3244,6 @@ func survey_value() -> float:
 ##   &"course_pending" {heading, pitch, pending}: a Course was set while the
 ##       Drive's autopilot holds: the dialled Course, and whether one pends
 ##       (none when set back onto the live Course).
-##   &"glide_pending" {length, pending}: as &"course_pending", a Glide plot.
 ##   &"pending_executed": EXEC made the pending set live (exec_pending()).
 ##   &"pending_dropped" {cause}: the Drive's autopilot let go with something
 ##       pending, which is gone; `cause` as &"autopilot_off"'s.

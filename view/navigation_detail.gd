@@ -172,7 +172,7 @@ static func pending_words(of: DiveSimulation) -> Array:
 		return ["PENDING · %s · %s EXEC makes it live" % [DriveDetail.pending_text(of),
 				KeyMap.label(&"exec_navigation")], StationTheme.CAUTION]
 	if engaged:
-		return ["autopilot holds · Course and Glide plot wait for EXEC", StationTheme.LEGEND]
+		return ["autopilot holds · Course changes wait for EXEC", StationTheme.LEGEND]
 	return ["hand-flying · the dials act at once · no EXEC", StationTheme.LEGEND]
 
 
@@ -471,8 +471,7 @@ func _write_glide() -> void:
 	var pending := pending_words(sim)
 	_rows[0].text = pending[0]
 	_mean(_rows[0], pending[1])
-	_bar = {share = sim.dialled_glide() / most, colour = StationTheme.CAUTION_COLOUR if sim.has_pending_glide()
-			else StationTheme.SELECTED_COLOUR, marks = [[sim.glide_reach() / most, StationTheme.CAUTION_COLOUR],
+	_bar = {share = sim.glide_plotted() / most, colour = StationTheme.SELECTED_COLOUR, marks = [[sim.glide_reach() / most, StationTheme.CAUTION_COLOUR],
 			[sim.glide_scan_shows() / most, StationTheme.SELECTED_COLOUR]]}
 
 

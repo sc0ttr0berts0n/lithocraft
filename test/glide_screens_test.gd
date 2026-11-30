@@ -43,6 +43,18 @@ func test_a_plotted_glide_shows_on_navigation_and_the_drive() -> void:
 	assert_str(_written(habitat, "Drive")).contains("Glide 300 m plotted")
 
 
+func test_a_glide_plotted_under_the_drives_autopilot_shows_plotted_with_nothing_pending() -> void:
+	var habitat := await _staged("Drive", 3.0, ["1 set_autopilot drive true", "2 plot_glide 300"])
+	var sim: DiveSimulation = habitat.simulation()
+	assert_bool(sim.autopilot(DiveSimulation.STATION_DRIVE)).is_true()
+
+	var drive := _written(habitat, "Drive")
+	assert_str(drive).contains("Glide 300 m plotted")
+	assert_str(drive.to_upper()).contains("NOTHING PENDING")
+	assert_str(drive.to_upper()).not_contains("PENDING ·")
+	assert_str(_written(habitat, "Navigation").to_upper()).not_contains("PENDING ·")
+
+
 func test_a_running_glide_shows_its_range_left_and_state() -> void:
 	var habitat := await _staged("Drive", 3.0, ["1 plot_glide 300", "1 start_glide"])
 	var sim: DiveSimulation = habitat.simulation()

@@ -115,7 +115,7 @@ func transducer_meaning() -> StringName:
 ## what the scan shows, whichever is longer, so both fit with room past them;
 ## a reach beyond it is marked at the bar's end.
 func glide_scale_m() -> float:
-	return maxf(sim.dialled_glide(), maxf(sim.glide_scan_shows(), GLIDE_LEAST_M)) * GLIDE_ROOM
+	return maxf(sim.glide_plotted(), maxf(sim.glide_scan_shows(), GLIDE_LEAST_M)) * GLIDE_ROOM
 
 
 ## A Target's distance from the Head, metres, as the scan has it.
@@ -276,9 +276,7 @@ func _write() -> void:
 	var line := NavigationStation._glide_plot_line(sim)
 	glide.figure.text = "%s · reach %s" % [NavigationStation.glide_metres(sim.glide_plotted()),
 			NavigationStation.glide_metres(sim.glide_reach())]
-	if sim.has_pending_glide():
-		glide.figure.text += " → %s PEND" % NavigationStation.glide_metres(sim.pending_glide())
-	_mean(glide.figure, StationTheme.CAUTION if sim.has_pending_glide() else StationTheme.SELECTED)
+	_mean(glide.figure, StationTheme.SELECTED)
 	glide.left.text = line[0]
 	_mean(glide.left, line[1])
 	glide.right.text = ""
@@ -430,8 +428,7 @@ func _draw() -> void:
 	if NavigationStation.GLIDE_PLOT in shown():
 		var bar := _bar_rect(NavigationStation.GLIDE_PLOT)
 		var most := glide_scale_m()
-		StationTheme.draw_bar(self, bar, sim.dialled_glide() / most,
-				StationTheme.CAUTION_COLOUR if sim.has_pending_glide() else StationTheme.SELECTED_COLOUR)
+		StationTheme.draw_bar(self, bar, sim.glide_plotted() / most, StationTheme.SELECTED_COLOUR)
 		_mark(bar, sim.glide_reach() / most, StationTheme.CAUTION_COLOUR)
 		_mark(bar, sim.glide_scan_shows() / most, StationTheme.SELECTED_COLOUR)
 

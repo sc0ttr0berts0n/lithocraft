@@ -32,7 +32,7 @@ var depth_history := ReadingHistory.new()
 var _glance: DriveGlance
 var _detail: DriveDetail
 ## What the pending set was at the last step, to say what became of it: the
-## autopilot, whether anything pended, and the live Course and Glide plot.
+## autopilot, whether anything pended, and the live Course.
 var _was := {}
 ## When EXEC last made the pending set live, and when the autopilot letting
 ## go last dropped it, in dive seconds.
@@ -123,7 +123,7 @@ static func pending_line(of: DiveSimulation, since_executed: float, since_droppe
 	if not engaged and since_dropped < SAID_S:
 		return ["AUTOPILOT OFF · PENDING SET DROPPED · Course changes act at once", StationTheme.CAUTION]
 	if engaged:
-		return ["autopilot holds · Course and Glide plot wait for EXEC", StationTheme.LEGEND]
+		return ["autopilot holds · Course changes wait for EXEC", StationTheme.LEGEND]
 	return ["hand-flying · Course changes act at once · no EXEC", StationTheme.LEGEND]
 
 
@@ -132,11 +132,11 @@ static func pending_line(of: DiveSimulation, since_executed: float, since_droppe
 ## autopilot let go.
 func _follow_pending() -> void:
 	var now := {engaged = sim.autopilot(DiveSimulation.STATION_DRIVE), pending = sim.has_pending(),
-			live = Vector3(sim.course_heading(), sim.course_pitch(), sim.glide_plotted())}
+			live = Vector2(sim.course_heading(), sim.course_pitch())}
 	if _was.get(&"pending", false) and not now.pending:
 		if _was.engaged and not now.engaged:
 			_dropped_at = sim.dive_time()
-		elif now.engaged and not (_was.live as Vector3).is_equal_approx(now.live):
+		elif now.engaged and not (_was.live as Vector2).is_equal_approx(now.live):
 			_executed_at = sim.dive_time()
 	_was = now
 
@@ -216,7 +216,7 @@ func _key_autopilot_drive(_index: int) -> void:
 	_switch_autopilot()
 
 
-## EXEC (#195): the autopilot's pending Course and Glide plot made live.
+## EXEC (#195): the autopilot's pending Course made live.
 func _key_exec_drive(_index: int) -> void:
 	sim.exec_pending()
 

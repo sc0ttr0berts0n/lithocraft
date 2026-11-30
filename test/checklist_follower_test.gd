@@ -183,7 +183,6 @@ static func _observe_target(sim: DiveSimulation) -> void:
 static func _plot_glide_all(sim: DiveSimulation) -> void:
 	if sim.glide_plotted() <= 0.0:
 		sim.plot_glide(NavigationStation.glide_plot_all(sim))
-		sim.exec_pending()  # EXEC at the Drive: under its autopilot the plot waits for it (#195).
 
 
 ## = at Navigation, a press each look: the Glide's plot one step longer.
