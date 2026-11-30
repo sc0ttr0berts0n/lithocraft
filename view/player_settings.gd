@@ -1,7 +1,8 @@
 ## The player's own settings, kept between runs in a file of the user's
 ## (PATH, Godot's user:// folder), never in the project: for now the mouse's
-## sensitivity (#173, the play test's finding 20), set on the start menu and
-## read by the Habitat as a dive starts. A missing or unreadable file gives
+## sensitivity (#173, the play test's finding 20), set on the start menu or
+## the settings menu over a dive (#230, SettingsMenu) and read by the Habitat
+## as a dive starts. A missing or unreadable file gives
 ## the defaults. Each call takes the file's path, so a test keeps its own.
 class_name PlayerSettings
 extends RefCounted
@@ -9,11 +10,14 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 ## The mouse's sensitivity, a multiple of the look's own
 ## (CrewMember.MOUSE_SENSITIVITY): its least, its most, as it starts, and the
-## start menu's step.
-const SENSITIVITY_LEAST := 0.2
-const SENSITIVITY_MOST := 2.0
+## sliders' step. Wide (#230): mice run from about 400 to over 3200 counts an
+## inch, eight times apart, before taste, so x0.1 to x5 lets either end of
+## that range find its feel; the sliders go by ratio, so the range costs no
+## fineness near x1.
+const SENSITIVITY_LEAST := 0.1
+const SENSITIVITY_MOST := 5.0
 const SENSITIVITY_DEFAULT := 1.0
-const SENSITIVITY_STEP := 0.05
+const SENSITIVITY_STEP := 0.01
 
 const _SECTION := "mouse"
 const _SENSITIVITY := "sensitivity"

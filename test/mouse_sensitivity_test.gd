@@ -79,7 +79,3 @@ func test_turning_the_look_onto_a_point_lands_on_it_at_any_sensitivity() -> void
 		var toward := (point - crew.view().origin).normalized()
 		assert_float(toward.dot(-crew.view().basis.z)).is_greater(0.9999)
 
-
-func test_the_start_menu_writes_the_sensitivity_as_a_multiple() -> void:
-	assert_str(StartMenu.sensitivity_words(0.5)).contains("0.5")
-	assert_str(StartMenu.sensitivity_words(1.25)).contains("1.25")

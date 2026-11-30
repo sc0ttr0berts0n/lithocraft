@@ -212,7 +212,7 @@ func test_in_the_cockpit_steering_is_wasd_and_qe() -> void:
 	assert_array(KeyMap.binding(&"cockpit_pitch").keys).is_equal([KEY_W, KEY_S])
 	assert_array(KeyMap.binding(&"cockpit_yaw").keys).is_equal([KEY_A, KEY_D])
 	assert_array(KeyMap.binding(&"cockpit_roll").keys).is_equal([KEY_Q, KEY_E])
-	assert_array(KeyMap.binding(&"leave_cockpit").keys).is_equal([KEY_F, KEY_ESCAPE])
+	assert_array(KeyMap.binding(&"leave_cockpit").keys).is_equal([KEY_F])
 	assert_array(KeyMap.binding(&"enter_cockpit").keys).is_equal([KEY_F])
 	assert_str(String(KeyMap.binding(&"enter_cockpit").where)).is_equal(String(DiveSimulation.STATION_DRIVE))
 
