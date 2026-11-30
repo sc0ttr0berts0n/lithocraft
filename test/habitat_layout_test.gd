@@ -170,6 +170,20 @@ func test_every_screen_and_key_panel_stays_inside_the_room_in_every_down() -> vo
 								DiveTestKit.station_name(place), fold, up, slid])
 
 
+func test_navigation_s_one_wide_panel_stays_inside_the_room_in_every_down() -> void:
+	# Navigation's one scope (#246) is a single panel as wide as a pair and
+	# taller, its foot where the pair's is: its top reaches further.
+	var place := DiveTestKit.station_place("Navigation")
+	for slid in [0.0, 0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98, 1.0]:
+		for up in _ups():
+			var pivot := Habitat.pivot(place, slid)
+			var cradle := GimballedStation.settled_cradle(pivot, up, Basis())
+			for fold: float in [0.0, GimballedStation.FOLD_REST / 2.0, GimballedStation.FOLD_REST]:
+				for at in GimballedStation.pair_corners(fold, GimballedStation.wide_bounds()):
+					_assert_inside_the_room(pivot + cradle * at, "Navigation's wide panel folded %s, up %s, ring slid %s" % [
+							fold, up, slid])
+
+
 ## Fails unless this point (Habitat frame) is inside the room: within the
 ## outer wall, outside the Bore glass and between the end caps.
 func _assert_inside_the_room(corner: Vector3, where: String) -> void:

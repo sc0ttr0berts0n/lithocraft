@@ -215,7 +215,7 @@ func _init() -> void:
 			[&"shorter", "−", &"plot_glide_step", 0], [&"plotted", "", &"plot_glide_all", 0],
 			[&"longer", "+", &"plot_glide_step", 1],
 			[&"zoom_out", "−", &"scope_zoom", 0], [&"zoom_in", "+", &"scope_zoom", 1],
-			[&"arc", "ARC", &"navigation_tab", 0], [&"three_d", "3D VIEW", &"scope_3d", 0],
+			[&"arc", "ARC", &"scope_arc", 0], [&"three_d", "3D VIEW", &"scope_3d", 0],
 			[&"previous_target", "‹", &"next_target", 1], [&"next_target", "›", &"next_target", 0],
 			[&"course_to_target", "COURSE TO TARGET", &"course_to_target", 0], [&"exec", "EXEC", &"exec_navigation", 0],
 			[&"heading_down", "", &"plot_heading_step", 0], [&"heading_up", "", &"plot_heading_step", 1],

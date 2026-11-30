@@ -1,5 +1,5 @@
 # The Drive's pair of panels (#195): DriveGlance on the left (speed, the nav compass, depth, steering effort, the Glide;
-# AUTOPILOT, EXEC, BACK TO THE COURSE, INTO THE COCKPIT; the pending set's caption), DriveDetail on the right
+# AUTOPILOT, EXEC, BACK TO COURSE, COCKPIT; the pending set's caption), DriveDetail on the right
 # (a strip's close-up, its controls and the three status lines). Then the flight display (FlightDisplay) and its
 # attitude ball (#119), now the Cockpit's: following the Course and off it (#65), the lean straight down (#91), a climb.
 # From the repo root: tools/screenshot/shot.sh --sheet tools/screenshot/recipes/drive.txt

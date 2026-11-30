@@ -275,7 +275,7 @@ A place on the ring round the Habitat's wall where a crew member controls one of
 _Avoid_: Console, panel, terminal, seat
 
 **Pair of panels**:
-A Station's controls as two panels folding out from the Habitat ring while the crew is at it: readings and controls on the left, the selected detail on the right, each control clicked from the Arm or pressed by the key printed on it; every Station but Navigation is one since wave 7.
+A Station's controls as two panels folding out from the Habitat ring while the crew is at it: readings and controls on the left, the selected detail on the right, each control clicked from the Arm or pressed by the key printed on it; every Station is one since wave 7, Navigation's since #246 one wide panel round its Scope.
 A pair's left panel is mostly strips, each picked to show its close-up on the right; a guarded control's cover is raised, never lifted (the Arm's word).
 _Avoid_: Dashboard, console
 
@@ -299,7 +299,8 @@ The Station that senses the Medium ahead and plots the Course.
 _Avoid_: Sonar, radar, helm
 
 **Scope**:
-Navigation's picture of its scan on the PLOT tab: the plan, north up, over the section along the Course, zoomed from 100 m to 10 km; zoomed out it is the dive's map (the moving map it replaced was dropped in #197), and the Course is dialled and sent with EXEC on it.
+Navigation's one picture of its scan, the whole of its wide panel (#246): the plan, north up, beside the section along the Course (or the 3D view in the section's place), zoomed from 100 m to 10 km, in ARC (the vessel set back, most of it ahead) or ROSE (centred); zoomed out it is the dive's map, and the Course is dialled and sent with EXEC under it.
+Its panel words: NEXT BOUNDARY, NEXT PULSE and GLIDE ENDS in its readouts row; the expected crossing, where the path is expected to meet the next Boundary, drawn with its doubt; OFF HEADING, how far the picked Target lies off the heading.
 _Avoid_: Radar screen
 
 **Assay**:

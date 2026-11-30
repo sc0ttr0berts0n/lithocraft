@@ -1,3 +1,8 @@
+# Navigation's one scope (#246): one wide 16:9 panel, the plan beside the section (or the 3D view in the section's
+# place), the dials, the readouts row and the controls round them. The old forward scope and the second candidate
+# (plan and section) now draw the same picture; debug_next_scan_view twice turns the 3D view on (as G does). The tiles
+# below kept from before #246 keep their states; their words name lines and strips Navigation no longer has (its
+# status lines went with the wording cull, #244, and #246): what they show is now read on the scope.
 # Navigation's screen: each candidate scan view (ScanDisplay) diving and mid-turn, as ticket #67 named,
 # then its Course lines with the Drive following the Course and off it, as ticket #65 named,
 # then the Beam's three widths and its own pulsing, as ticket #117 named,
@@ -163,9 +168,19 @@ transducer at the top, cooling: --look Navigation --time 8 --do "0 set_quiet_shi
 # with the vessel's top.
 rolled 30 deg right, level: --look Navigation --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630
 
-# Navigation's pair (#197): PLOT (SCOPE 0, BEAM 1, GLIDE PLOT 2) and PROSPECT (SWEEP 3, TARGETS 4, TARGET 5); a strip
-# is --key "<s> navigation_strip <index>", the tab --key "<s> navigation_tab", the zoom "scope_zoom", the 3D "scope_3d".
-# Flat beside the prototype: tools/screenshot/flat.sh --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60"
+# Navigation's one scope (#246): no strips or tabs. Keys: ARC / ROSE --key "<s> scope_arc", the zoom out
+# "scope_zoom" (index 1 in), the 3D view "scope_3d", the Beam's width "beam_width" (WID, MID, NAR in turn).
+# Flat beside the prototype: tools/screenshot/flat.sh --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300"
+# The scope under way: a Course turning, three pulses, the Beam pulsing by itself, a 300 m Glide plotted: ARC, the
+# compass arc with bearings in tens and the Course bug, the next-pulse tick, the expected crossing's bow-tie with its
+# doubt brackets, NEXT BOUNDARY and NEXT PULSE in the readouts row, the violet Glide plot with its flag and REACH.
+SCOPE, under way: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300"
+# The same in ROSE: the vessel centred on the plan, ROSE lit on its control.
+SCOPE, ROSE: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300" --key "84 scope_arc"
+# The same with today's world-up 3D view in the section's place (the reworked 3D view is a later ticket).
+SCOPE, 3D view in the section's place: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300" --key "84 scope_3d"
+# The same zoomed in to 250 m across (Shift+C): the section at V.E. x1.
+SCOPE, zoomed in to 250 m: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300" --key "84 scope_zoom 1"
 # SCOPE with a pending Course: the Drive's autopilot on, a Course dialled at 6 s: EXEC amber, the pending Course dashed
 # amber on the plan and the section, "PENDING ... EXEC"; the density key top right of the plan.
 SCOPE, pending Course: --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60"
@@ -173,16 +188,14 @@ SCOPE, pending Course: --scenario "Prospecting drill" --look Navigation --time 3
 SCOPE, zoomed to 500 m: --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60" --key "7 scope_zoom"
 # The same, the world-up 3D view in place of the plan and section.
 SCOPE, 3D view: --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60" --key "7 scope_3d"
-# BEAM's close-up: narrow, aimed right 15, the transducer's heat bar.
-BEAM close-up: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse" --key "1 navigation_strip 1"
-# GLIDE PLOT under the autopilot: the Drive's autopilot on, a 150 m Glide plotted at 12 s: live at once (#240), solid cyan, no dashes, no PEND.
-GLIDE PLOT, under the autopilot: --look Navigation --time 40 --do "0 set_power 0.6" --do "0 set_course 0 60" --do "10 set_autopilot drive true" --do "12 plot_glide 150" --key "13 navigation_strip 2"
-# PROSPECT: a 100 m Sweep running at Quiet Ship, its spiral on SWEEP's close-up; the transducer warming.
-PROSPECT, Sweep running: --scenario "Prospecting drill" --look Navigation --time 30 --do "0 set_sweep_range 100" --do "6 start_sweep" --key "1 navigation_strip 3"
-# TARGETS: target A from the Orders, its distance, picked cyan.
-PROSPECT, TARGETS: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --key "1 navigation_strip 4"
-# TARGET: the look down the projected path at target A, after prospecting.
-PROSPECT, TARGET down the path: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse" --key "1 navigation_strip 5"
+# The Beam narrow, aimed right 15: NAR lit, its cone and handles on the plan, the transducer's bar in the left column.
+SCOPE, Beam narrow aimed right 15: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse"
+# The Glide plot under the autopilot: the Drive's autopilot on, a 150 m Glide plotted at 12 s: live at once (#240), no PEND.
+SCOPE, Glide plot under the autopilot: --look Navigation --time 40 --do "0 set_power 0.6" --do "0 set_course 0 60" --do "10 set_autopilot drive true" --do "12 plot_glide 150"
+# A 100 m Sweep running: SWEEP lit in the left column, its band on the scope; the transducer warming.
+SCOPE, Sweep running: --scenario "Prospecting drill" --look Navigation --time 30 --do "0 set_sweep_range 100" --do "6 start_sweep"
+# Target A from the Orders: its diamond on the plan, TARGET A with its RANGE and OFF HEADING in the bottom row.
+SCOPE, Target picked: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse"
 
 # The gaps the side-by-side showed (#226).
 # The dials hand-flying, turned by their keys (the wheel and a drag go through the centre dot, which the tool does not
@@ -201,16 +214,15 @@ SCOPE, plan at 10 km, dunes and the camp: --look Navigation --time 30 --do "1 pu
 # The Orders' depth on the section: the First dive 300 m down, zoomed to 2 km: a dashed cyan line across the section
 # with "ORDERS' DEPTH n m" at its right (or at the pane's foot, "below", when off it).
 SCOPE, the Orders' depth on the section: --look Navigation --time 6 --do "0 start_below 300" --key "1 scope_zoom"
-# BEAM's cone in section beside its aim: the Shift drill diving, narrow, aimed up 45: the cone swung off straight down
-# toward the vessel's top, its reach arc, the path dashed and the crossing ringed, green "COVERS THE CROSSING" or
-# amber "MISSES THE CROSSING".
-BEAM, cone in section aimed up 45: --scenario "Shift drill" --look Navigation --time 10 --do "0 set_beam_width narrow" --do "0 set_beam_aim 0 45" --do "4 pulse" --do "8 pulse" --key "1 navigation_strip 1"
-BEAM, cone in section dead ahead: --scenario "Shift drill" --look Navigation --time 10 --do "4 pulse" --do "8 pulse" --key "1 navigation_strip 1"
+# The Beam's cone in the section beside its aim: the Shift drill diving, narrow, aimed up 45: the cone swung off
+# straight down toward the vessel's top, its handles, and the expected crossing's bow-tie; then dead ahead.
+SCOPE, Beam cone in section aimed up 45: --scenario "Shift drill" --look Navigation --time 10 --do "0 set_beam_width narrow" --do "0 set_beam_aim 0 45" --do "4 pulse" --do "8 pulse"
+SCOPE, Beam cone in section dead ahead: --scenario "Shift drill" --look Navigation --time 10 --do "4 pulse" --do "8 pulse"
 
-# The equal-area Sweep (#242): a 100 m Sweep (60 s) at Quiet Ship on SWEEP's close-up, half-way and near its end:
-# dots spread evenly over the Lambert disc from the Beam's edge out, the latest green, not thickest in the middle.
-PROSPECT, equal-area Sweep half-way: --scenario "Prospecting drill" --look Navigation --time 36 --do "0 set_quiet_ship true" --do "0 set_sweep_range 100" --do "6 start_sweep" --key "1 navigation_strip 3"
-PROSPECT, equal-area Sweep near its end: --scenario "Prospecting drill" --look Navigation --time 63 --do "0 set_quiet_ship true" --do "0 set_sweep_range 100" --do "6 start_sweep" --key "1 navigation_strip 3"
+# The equal-area Sweep (#242): a 100 m Sweep (60 s) at Quiet Ship, half-way and near its end, on the scope (SWEEP's
+# close-up and its Lambert disc went with #246).
+SCOPE, equal-area Sweep half-way: --scenario "Prospecting drill" --look Navigation --time 36 --do "0 set_quiet_ship true" --do "0 set_sweep_range 100" --do "6 start_sweep"
+SCOPE, equal-area Sweep near its end: --scenario "Prospecting drill" --look Navigation --time 63 --do "0 set_quiet_ship true" --do "0 set_sweep_range 100" --do "6 start_sweep"
 
 # Listening (#243): full power at 575 m, the Head cutting, zoomed to 10 km and back round to 100 m: a soft white band
 # where the next Boundary may lie, narrow this near; ~60 m off (540 m) a wider band (it may lie below the section pane

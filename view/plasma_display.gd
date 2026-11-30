@@ -263,9 +263,9 @@ static func band_text(band: float, widest: float) -> String:
 	return "BAND %.2f OF %.2f" % [band, widest]
 
 
-## The transducer's heat as STANDBY's lane writes it beside its bar, in
-## Navigation's words (NavigationStation._listening_line()): cool, hot past
-## the mark where echoes blur, or at the top, refusing pulses while it cools.
+## The transducer's heat as STANDBY's lane writes it beside its bar: cool,
+## hot past the mark where echoes blur, or at the top, refusing pulses while
+## it cools.
 static func transducer_text(heat: float, mark: float, locked: bool) -> String:
 	if locked:
 		return "TRANSDUCER HOT: COOLING"

@@ -138,7 +138,7 @@ static func _beam_pulsing_on(sim: DiveSimulation) -> void:
 		sim.set_beam_pulsing(true)
 
 
-## N at Navigation, a press each look: the Beam one width narrower until it
+## B at Navigation, a press each look: the Beam one width narrower until it
 ## is at its narrowest.
 static func _narrow_the_beam(sim: DiveSimulation) -> void:
 	var widths := DiveSimulation.BEAM_WIDTHS

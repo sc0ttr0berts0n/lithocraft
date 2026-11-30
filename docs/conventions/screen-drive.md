@@ -1,7 +1,7 @@
 # The Drive's panels and the Cockpit's flight display
 
 - **The Drive is a pair** (#195): the left panel (`DriveGlance`, `view/drive_glance.gd`; "console" avoided) is a speed bar with a cyan throttle mark, Elite's nav compass (the Course's dot filled ahead, hollow behind, placed on `vessel_right()` / `vessel_top()`, so it turns with the roll), a depth bar, steering effort and Glide bars.
-  Under them AUTOPILOT, EXEC, BACK TO THE COURSE, INTO THE COCKPIT and a caption about the pending set ("EXEC · LIVE" or "PENDING SET DROPPED" for 3 dive-seconds, else what the autopilot holds or hand-flying).
+  Under them AUTOPILOT, EXEC, BACK TO COURSE, COCKPIT (#244) and a caption about the pending set ("EXEC · LIVE" or "PENDING SET DROPPED" for 3 dive-seconds, else what the autopilot holds or hand-flying).
   A strip's click (`drive_strip`) shows its close-up on the right (`DriveDetail`), with its own controls and the three status lines below written as before; the Course close-up has UPRIGHT [B]. Nudges are the Cockpit's only (design 26), so the Drive's panel has none.
   `DriveGlance` is paced; the Drive's Caution lamps are SLIPPING, EXEC and LOW POWER.
 - **The pending set** (`sim/pending_set.gd`, glossary) holds a Course only: while the Drive's autopilot is on, `set_course()` pends (setting the live Course again drops it); off, it acts at once.
@@ -26,7 +26,7 @@
   The ball's circles and labels are worked out again only when the Head turns by `BALL_SNAP` (`_ball_picture()`), its circles' world directions once for all (`AttitudeBall._circles`); the cost budget saw the Drive's display at about 0.2 ms of the mean frame, a third over the flat one's.
   The Course is always cyan (`StationTheme.SELECTED_COLOUR`), what the Drive steers for off it hollow in the same cyan (both are what the crew has selected), and where the Head points white.
 - The deviation is stated in one set of words on every screen that states it (`CourseDeviation`, `view/course_deviation.gd`: "30 deg up, 15 deg right", from `deviation_pitch()` and `deviation_heading()`):
-  in the ball's foot, "OFF COURSE" beside the hollow mark over the words, shrunk by `FlightDisplay.fitting_size()` only if they would not fit whole (else FOLLOWS THE COURSE in green), in the Drive's status line ("off Course: 30 deg up") and in Navigation's second status line ("Drive is off the Course by 30 deg up", else "Drive follows the Course" in green).
+  in the ball's foot, "OFF COURSE" beside the hollow mark over the words, shrunk by `FlightDisplay.fitting_size()` only if they would not fit whole (else FOLLOWS THE COURSE in green), in the Drive's status line ("OFF COURSE  30 deg up", #244); Navigation states no deviation since #246.
   `course_deviation_test.gd` stages a Habitat and fails if the two screens differ on the Course or the deviation; a new screen that shows either uses `StationView.course_line()` and `CourseDeviation`.
   Pitch follows the simulation's sign (+ diving), so steeper directions lie below the middle and the rock's half below the horizon.
 - **SPEED's and DEPTH's close-ups** carry a two-minute history plot each (#223, a `ReadingHistory` on `DriveStation`, `screen-thermal.md`): speed from 0 to at least the glance's crawl scale, depth deeper lower over at least 1 m, each with a grey legend ("LAST 2 MIN · 0 to 1.0 m/s").

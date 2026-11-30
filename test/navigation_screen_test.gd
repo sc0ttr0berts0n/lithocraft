@@ -133,8 +133,8 @@ func test_every_navigation_key_is_on_a_control_but_those_kept_for_the_keyboard()
 		if binding.action in keyboard:
 			continue
 		for i in binding.keys.size():
-			if binding.keys[i] < 0 or (binding.action == &"beam_width" and i == 1):
-				continue  # The wheel turns the dials themselves; N is to be freed.
+			if binding.keys[i] < 0:
+				continue  # The wheel turns the dials themselves.
 			var key := KeyMap.label(binding.action, i) if binding.keys.size() > 1 else KeyMap.label(binding.action)
 			assert_bool(shown.has(key)).override_failure_message("%s is on no control" % key).is_true()
 
@@ -187,7 +187,7 @@ func test_in_arc_the_vessel_sits_back_opposite_its_heading_and_rose_centres_it()
 	if ahead.length() > 0.01:
 		assert_float((vessel - plan.size * 0.5).dot(ahead)).is_less(0.0)
 
-	_press(habitat, &"navigation_tab")
+	_press(habitat, &"scope_arc")
 	_step(habitat)
 
 	assert_bool(view.arc).is_false()
@@ -245,7 +245,7 @@ func test_b_cycles_the_beam_s_width_and_its_control_lights_the_current() -> void
 			Array(DiveSimulation.BEAM_WIDTHS))
 	for i in lit.size() - 1:
 		assert_str(lit[i]).is_not_equal(lit[i + 1])
-	assert_bool(_click(habitat, &"beam_width_0")).is_true()
+	assert_bool(_click(habitat, &"beam_width")).is_true()
 	assert_str(sim.beam_width()).is_not_equal(seen[-1])
 
 

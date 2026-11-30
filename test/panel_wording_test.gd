@@ -1,9 +1,13 @@
 # The wording cull (#244): a Station's panels read as an instrument's labels
-# and figures, never as sentences. Navigation's panels are left to its own
-# rebuild (#246). Surface control's messages on Comms are their words, quoted,
+# and figures, never as sentences; Navigation's one scope (#246) too.
+# Surface control's messages on Comms are their words, quoted,
 # so they are left out. Each state is staged as the screenshot tool stages it.
 extends GdUnitTestSuite
 
+## Navigation's scope with a Course, pulses heard and a Glide plotted.
+const SCOPE := ["--time", "85", "--do", "0 set_power 1", "--do", "0 set_steering_effort 1",
+		"--do", "0 set_autopilot thermal true", "--do", "0 set_beam_pulsing true", "--do", "60 set_course 40 20",
+		"--do", "75 pulse", "--do", "80 pulse", "--do", "84 pulse", "--do", "84 plot_glide 300"]
 ## Under way at 300 m, steadied, so the tunnel seals behind for a strand.
 const UNDER_WAY := ["--do", "0 start_below 300", "--do", "0 set_power 1", "--do", "0 set_autopilot thermal true",
 		"--do", "0 set_autopilot reactor true"]
@@ -29,6 +33,11 @@ const STATES := [
 			"--do", "1 set_observed_feature 1"], []],
 	["Bore Station", ["--time", "3", "--do", "0 start_below 131.5", "--do", "0 set_power 0",
 			"--do", "1 set_observed_feature 1", "--key", "1 bore_strip 1"], []],
+	["Navigation", ["--time", "2"], []],
+	["Navigation", SCOPE, []],
+	["Navigation", SCOPE + ["--key", "84 scope_3d"], []],
+	["Navigation", SCOPE + ["--key", "84 scope_arc"], []],
+	["Navigation", ["--time", "1"] + UNDER_WAY, []],
 ]
 ## The Habitat's own step.
 const STEP := 1.0 / 60.0
@@ -70,7 +79,7 @@ func test_the_sentence_test_knows_a_sentence_from_a_label() -> void:
 	assert_bool(_sentence("RISING 128 °C/min")).is_false()
 
 
-func test_no_station_panel_but_navigations_carries_a_sentence() -> void:
+func test_no_station_panel_carries_a_sentence() -> void:
 	for state: Array in STATES:
 		var arguments: Array = ["--look", state[0]] + state[1] + ["--out", "unused.png"]
 		var habitat := DiveTestKit.staged_shot(self, arguments)

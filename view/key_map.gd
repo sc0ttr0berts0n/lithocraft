@@ -84,7 +84,7 @@ const BINDINGS: Array[Dictionary] = [
 	# arrows (the Reactor's tuning line's habit), the scope's zoom and 3D view,
 	# COURSE TO TARGET and its own EXEC (the prototype's Enter is the start
 	# menu's, so Backspace beside it); PROSPECT's Sweep and Targets.
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_U], does = "the left panel's other tab: PLOT / PROSPECT", action = &"navigation_tab"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_U], does = "the scope ARC / ROSE", action = &"scope_arc"},
 	# The dials turn by the wheel too, as a flight simulator's knobs (#226):
 	# over a dial a notch is the fine step, with Shift (or sideways) the coarse.
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [WHEEL_DOWN, WHEEL_UP, WHEEL_RIGHT, WHEEL_LEFT],
@@ -96,11 +96,11 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_T], does = "COURSE TO TARGET: aim the Course at the picked Target", action = &"course_to_target"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_Y], does = "the next Target", action = &"next_target"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_BACKSPACE], does = "EXEC: the pending Course made live", action = &"exec_navigation"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_C], does = "the scope's next zoom step", action = &"scope_zoom"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_C, KEY_C | KEY_MASK_SHIFT], does = "the scope zoom out / in", action = &"scope_zoom"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_G], does = "the scope's 3D view / plan and section", action = &"scope_3d"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_P], does = "pulse", action = &"pulse"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_Q], does = "Quiet Ship", action = &"quiet_ship"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_B, KEY_N], does = "Beam wider / narrower", action = &"beam_width"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_B], does = "Beam width: WID, MID, NAR in turn", action = &"beam_width"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_O], does = "Beam pulses by itself on / off", action = &"beam_pulsing"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_MINUS, KEY_EQUAL], does = "Glide plot -/+50 m, no further than the heat allows", action = &"plot_glide_step"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_M], does = "Glide plot: all the scan shows (or the heat allows) / clear", action = &"plot_glide_all"},
@@ -108,7 +108,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_BRACKETLEFT, KEY_BRACKETRIGHT], does = "Sweep range shorter / longer", action = &"sweep_range"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_F, KEY_H], does = "beam roll left / right", action = &"beam_aim_across"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_K, KEY_I], does = "beam pitch down / up", action = &"beam_aim_up"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_R], does = "Beam aim dead ahead", action = &"beam_aim_ahead"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_R], does = "AHEAD", action = &"beam_aim_ahead"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_drive"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_F], does = "into the Cockpit", action = &"enter_cockpit"},
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_T, KEY_G], does = "throttle +/-10%", action = &"power_step"},
@@ -223,7 +223,8 @@ static func places() -> Array[StringName]:
 
 ## What a press of `code` runs where the crew stands (`wheres`: ANYWHERE and
 ## the Stations they are at): `{action, index}`, or {} when nothing. A
-## wheel's notch nothing binds there presses as MOUSE.
+## wheel's notch nothing binds there presses as MOUSE; a Shift-held key
+## nothing binds with Shift there presses as the key alone.
 static func find(code: int, wheres: Array) -> Dictionary:
 	for b in bindings():
 		if b.held or not wheres.has(b.where):
@@ -233,18 +234,23 @@ static func find(code: int, wheres: Array) -> Dictionary:
 			return {action = b.action, index = index}
 	if code in _WHEELS.values():
 		return find(MOUSE, wheres)
+	if code > 0 and code & KEY_MASK_SHIFT:
+		return find(code & ~KEY_MASK_SHIFT, wheres)
 	return {}
 
 
 ## The key code a fresh press in this event is, MOUSE for a mouse button, a
 ## WHEEL_ code for a wheel's notch, or KEY_NONE for anything else (a release,
-## an echo, motion).
+## an echo, motion). A key pressed with Shift held carries KEY_MASK_SHIFT
+## (Shift+C, #246), named "Shift+C" by name_of().
 static func code_of(event: InputEvent) -> int:
 	if event is InputEventMouseButton and event.pressed:
 		var button := (event as InputEventMouseButton).button_index
 		return RIGHT_CLICK if button == MOUSE_BUTTON_RIGHT else _WHEELS.get(button, MOUSE)
 	if event is InputEventKey and event.pressed and not event.echo:
-		return (event as InputEventKey).physical_keycode
+		var key := event as InputEventKey
+		var shift := key.shift_pressed and key.physical_keycode != KEY_SHIFT
+		return key.physical_keycode | (KEY_MASK_SHIFT if shift else 0)
 	return KEY_NONE
 
 

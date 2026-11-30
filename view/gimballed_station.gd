@@ -44,8 +44,10 @@ const PAIR_LEFT_PX := Vector2i(624, 480)
 const PAIR_RIGHT_PX := Vector2i(496, 480)
 const PAIR_GAP := 0.03
 ## A wide Station's one panel (#246, Navigation's one scope), in place of a
-## pair: 16:9, as wide as a pair's panels and gap, its foot where theirs is,
-## so it rises higher. Laid out in the prototype's own pixels.
+## pair: 16:9, as wide as a pair's panels and gap, hung from the pair's
+## hinge, so it reaches lower: risen higher, its top went through the Tail
+## end cap while diving with the ring by the Tail end. Laid out in the
+## prototype's own pixels.
 const WIDE_PX := Vector2i(1600, 900)
 ## They fold out from where the Station hangs off the Habitat ring, hinged
 ## along their top edge: open (upright) while the crew is at the Station,
@@ -466,15 +468,15 @@ func _build_pair() -> void:
 
 
 ## The hinge along a pair's (or a wide panel's) top edge, in the cradle's
-## frame: its foot is where a screen's is.
+## frame: where a screen's top is.
 func _hinge() -> Vector3:
 	return SCREEN_CENTRE + Vector3(0.0, _top(), 0.0)
 
 
 ## The panels' top edge in face coordinates (y up from where a screen's
-## middle would be): a pair's is the screen's, a wide panel's higher.
+## middle would be): a screen's, for a pair and a wide panel alike.
 func _top() -> float:
-	return -SCREEN_SIZE.y / 2.0 + _panel_size(0).y
+	return SCREEN_SIZE.y / 2.0
 
 
 ## Panel `side`'s size in metres and in its own pixels, and its middle along
@@ -501,9 +503,10 @@ static func wide_panel_size() -> Vector2:
 
 
 ## A wide Station's whole face in face coordinates, as pair_bounds() is a
-## pair's: its foot where a screen's is.
+## pair's: its top where a screen's is.
 static func wide_bounds() -> Rect2:
-	return Rect2(-SCREEN_SIZE / 2.0, wide_panel_size())
+	var size := wide_panel_size()
+	return Rect2(Vector2(-SCREEN_SIZE.x / 2.0, SCREEN_SIZE.y / 2.0 - size.y), size)
 
 
 ## A pair's panel `side` (0 the left, 1 the right) in metres.
@@ -707,7 +710,7 @@ func panels() -> Array[Rect2]:
 		found.append(Rect2(-SCREEN_SIZE / 2.0, SCREEN_SIZE))
 		return found
 	for side in _sides():
-		found.append(Rect2(Vector2(_panel_left_edge(side), -SCREEN_SIZE.y / 2.0), _panel_size(side)))
+		found.append(Rect2(Vector2(_panel_left_edge(side), _top() - _panel_size(side).y), _panel_size(side)))
 	return found
 
 

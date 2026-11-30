@@ -298,3 +298,16 @@ func test_a_wheel_notch_is_its_own_key_and_a_click_where_nothing_binds_it() -> v
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
 	assert_int(KeyMap.code_of(click)).is_equal(KeyMap.MOUSE)
+
+
+func test_a_key_with_shift_is_its_own_key_and_the_key_alone_where_nothing_binds_it() -> void:
+	var at_navigation := [KeyMap.ANYWHERE, DiveSimulation.STATION_NAVIGATION]
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_C
+	press.pressed = true
+	assert_dict(KeyMap.find(KeyMap.code_of(press), at_navigation)).is_equal({action = &"scope_zoom", index = 0})
+	press.shift_pressed = true
+	assert_dict(KeyMap.find(KeyMap.code_of(press), at_navigation)).is_equal({action = &"scope_zoom", index = 1})
+	assert_str(KeyMap.label(&"scope_zoom", 1)).contains("Shift")
+	press.physical_keycode = KEY_P
+	assert_str(String(KeyMap.find(KeyMap.code_of(press), at_navigation).action)).is_equal("pulse")

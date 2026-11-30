@@ -387,9 +387,8 @@ func _key_scope_zoom(index: int) -> void:
 
 
 ## ARC (the vessel set back, most of the scope ahead) or ROSE (centred)
-## (#246, U). The key map still names U's action by the tabs it replaced; it
-## is to be renamed scope_arc.
-func _key_navigation_tab(_index: int) -> void:
+## (#246, U).
+func _key_scope_arc(_index: int) -> void:
 	arc = not arc
 	_pass_state()
 
@@ -419,15 +418,10 @@ func _key_quiet_ship(_index: int) -> void:
 
 
 ## The Beam's width (#246): B (and a click on its control) cycles WID →
-## MID → NAR → WID; N, while the key map keeps it, one narrower, stopping at
-## the narrowest.
-func _key_beam_width(index: int) -> void:
+## MID → NAR → WID.
+func _key_beam_width(_index: int) -> void:
 	var widths := DiveSimulation.BEAM_WIDTHS
-	var at := widths.find(sim.beam_width())
-	if index == 0:
-		sim.set_beam_width(widths[(at + 1) % widths.size()])
-	else:
-		_step_width(1)
+	sim.set_beam_width(widths[(widths.find(sim.beam_width()) + 1) % widths.size()])
 
 
 ## The Beam one width narrower (`by` 1) or wider (-1), stopping at the ends.

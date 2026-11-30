@@ -7,7 +7,7 @@
 # ACTIVE cancels the sand's Wobble: the Residual flat inside the Band, no lamp lit, no scan yet.
 steady in the sand: --look Reactor --time 20 --do "0 set_power 0.5"
 
-# One pulse under way, STANDBY tuned to the guess (#174): GUESS UNSURE and PULSE TO FIRM THE GUESS, the guess a
+# One pulse under way, STANDBY tuned to the guess (#174): GUESS UNSURE (#244), the guess a
 # wide fuzzy trace, the predicted Residual a fan straddling the Band (amber where a line leaves it), PREDICTED
 # about 44% IN, and no BAND named on STANDBY's lane.
 Boundary ahead, poor scan: --scenario "Shift drill" --look Reactor --time 20 --do "2 tune_frequency 1.29" --do "2 tune_amplitude 0.65"
