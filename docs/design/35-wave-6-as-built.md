@@ -41,6 +41,7 @@ Vocabulary follows `GLOSSARY.md`.
 - **The status lines are a POWER block on the Reactor's right panel** until #194's tab; SHIFT is amber only while a crossing wants it, AUTOPILOT green while on, RELIGHT amber while the plasma is lost.
 - **STANDBY's candidates are a 5x5 grid** of 25 Wobbles (`WobbleGuess.drawn()`), about 1.2 ms of `waves()` on average, inside the cost budget.
 - **A flat render** (`tools/screenshot/flat.sh`) draws a Station's panels flat under its prototype's picture (`tools/screenshot/prototypes/`), and every panel ticket now hands one back.
+- **The developer approved the look** (29 November 2026): of the flat side-by-side of the Reactor pair against prototype variant A, "Yes, that's it." That meets #218's picture criterion and #184's "It follows variant A"; the lanes' shorter span and the panels' filtering came after and only bring it closer.
 - **Differences left**: 25 grid lines in the fan, not 70 random; the controls on one row; the left header is the Station's; the right panel carries the bars, POWER lines and three buttons; titles tracked 2 px.
 
 ## The seams (integrator)
@@ -66,7 +67,6 @@ Calls kept, listed, not blocking:
 - Engaging the Drive's autopilot puts the vessel back upright (#204).
 - At Quiet Ship the room reads clearly blue only once the funnel's melt has cooled, about 40 s after the shed (#214, design 25).
 - The tunnel drawn 0.9 m deeper than the simulation's, the Tail chamber's depth (#212).
-- #218's flat side-by-side is the developer's to look at; the ticket's picture criterion waits on it.
 
 ## Notes for later tickets
 
