@@ -14,4 +14,13 @@
 - Status lines are `NavigationStation._lines()`, split per close-up by `NavigationDetail.LINES`, at each close-up's foot.
 - F4 (`debug_next_scan_view`) still stages the 3D view for a shot; the recipes reach the tabs, strips and zoom with `--key`.
 - Words: "train of pulses" for the Sweep's rays (never "Burst"); the traveling cylinder is described, not named.
-- Left for #226: the dials take no wheel or drag; DIVE / LEVEL / CLIMB (1 / 2 / 3) came back; the survey grid's crosses crowd the plan; no dune contours or camp; BEAM's close-up lacks the cone's section; nothing draws `target_depth()`; PULSE and QUIET SHIP are only on BEAM.
+- **The dials turn as dials** (#226): over a dial (`NavigationDetail.DIALS`, unframed places over each `CourseDial`) the wheel turns it a fine step, Shift or a sideways notch a coarse one (`dial_wheel`).
+  A click on a dial begins a drag (keyless `dial_drag`) that turns it a step each `DRAG_PX_PER_STEP` the dot moves (`DRAG_PX_PER_COARSE_STEP` with Shift), the heading clockwise for right or up, the pitch's bug following the dot up or down, until let go.
+  Both go through `NavigationStation.hover()` and `_turn_dial()`, from the Course as dialled, so they pend under the Drive's autopilot as the keys do; tests hand in `pressing` and `coarse`.
+- No DIVE / LEVEL / CLIMB (#226, design 32): no presets and no 1 / 2 / 3; the Checklist's plotting steps name `plot_pitch_step` and say "the PITCH dial down to straight down" or "up to straight up". SCOPE's row is ZOOM, 3D VIEW, PULSE and QUIET SHIP, as the prototype's.
+- **BEAM's cone in section** (`BeamCone`, #226) sits beside `BeamAim`: upright, across the level way the Beam points (the spot shot's onward when it points straight up or down), fitted to the reach; the cone and its reach arc, the heading faint, the path dashed, the crossing ringed green when the cone covers it (`covers_crossing()`), amber when it misses.
+  It reads `spot_shot_crossing()`, cached per step, never the costly `spot_shot_section()`.
+- **The calmer plan** (#226): on the pair's plan (`ScanDisplay.pair_plan()`) the survey's crosses show only from 2 km across (`SURVEY_PLAN_FROM_M`), one to a `SURVEY_PLAN_GAP_PX` square and fainter (`plan_crosses()`, `calm_crosses()`).
+  There a level patch (`PLAN_EDGELESS_UP`) keeps its fill but loses its edge: seen from above the survey's level patches tiled the plan in a lattice. The framed views and the section are unchanged.
+- **The Orders' depth** (`target_depth()`, #226) is a dashed cyan line across the section with "ORDERS' DEPTH n m" at its right, or at the pane's top or foot with "above" or "below" while off it (`orders_depth_y()`, must show).
+- Left after #226: no dune contours or camp on the plan zoomed out; the wheel takes one step a notch, so a trackpad's many small events turn a dial fast.

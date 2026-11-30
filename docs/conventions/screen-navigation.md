@@ -6,7 +6,7 @@
   The plan and section pair is a top-down view beside a side-on one, ahead to the right in both and at one scale, nothing in 3D.
   The world-up 3D view has deeper always lower and goes round only with the compass heading.
   The debug key F4 (anywhere, `debug_next_scan_view()`) flips to the next, and the display's caption names the one shown, its number and the key.
-  Surface control's survey points are drawn apart from the vessel's own in all three, small open crosses, faint in the legend's grey, never a filled square (`ScanDisplay.SURVEY_PX`, `SURVEY_ALPHA`), since they are one branch of `_draw_scan()`; `navigation.txt`'s "survey beside own" tiles show them.
+  Surface control's survey points are drawn apart from the vessel's own in all three, small open crosses, faint in the legend's grey, never a filled square (`ScanDisplay.SURVEY_PX`, `SURVEY_ALPHA`), since they are one branch of `_draw_scan()` (calmer on the pair's plan since #226, `screen-navigation-pair.md`); `navigation.txt`'s "survey beside own" tiles show them.
   How the views are drawn, and the rules for changing them: `docs/conventions/scan.md`, "Drawing the scan".
   Each pane draws in three layers (#207): under the scan (`_draw_under_scan()`: scale marks, the Beam's cone, a Sweep's fill, the targets), the scan's own marks (`_draw_scan()`: the rock's colours, the patches, the points) and over it (`_draw_over_scan()`, then the words).
   The scan's layer is drawn again only when it would look otherwise (`_marks_stale()`): the cloud or the view changed, where the world lies on the pane moved by half a pixel (`_marks_key()`), or `SCAN_REFRESH_S` of the dive passed, so the fade steps by about a hundredth at most; the other two are redrawn every `REDRAW_FRAMES`.
@@ -36,7 +36,7 @@
 - A faint density fill on a known backdrop is `DensityPalette.colour(density, alpha, over)` (#214): opaque, in the chip's own hue, over `SCREEN_COLOUR`; the point cloud still blends its fills with alpha, since an opaque fill there would cover the grid and the surfaceward tint drawn under it (left, design 35).
 - The moving map (`MovingMap`) is gone (#197, wave 8): the pick dropped MAP, the SCOPE's plan zoomed out is the map, and the density palette's key moved to the plan's top right (`ScanDisplay.plan_key()`, words kept off it, `label_boxes().key`).
   The projected path (`projected_path()`) is a solid cyan line beside the Course's dashes in every view.
-  Nothing on the screen draws `target_depth()` now; #226 holds it with the pair's other gaps.
+  The Orders' depth (`target_depth()`) is drawn on the SCOPE's section since #226 (`screen-navigation-pair.md`).
 - **The surface (#173)** is drawn on the forward scope as a line with the sky shaded above it, named "surface", and on world-up as a ring over the vessel.
   The ring is drawn only when it is whole in the pane (`ScanDisplay.surface_ring()`), never clipped (#201).
   World-up's "N" tries its old places, then a grid out to 80 px nearest first, clear of the marks, and only then is placed by force (#201).

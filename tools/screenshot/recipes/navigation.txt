@@ -183,3 +183,22 @@ PROSPECT, Sweep running: --scenario "Prospecting drill" --look Navigation --time
 PROSPECT, TARGETS: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --key "1 navigation_strip 4"
 # TARGET: the look down the projected path at target A, after prospecting.
 PROSPECT, TARGET down the path: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse" --key "1 navigation_strip 5"
+
+# The gaps the side-by-side showed (#226).
+# The dials hand-flying, turned by their keys (the wheel and a drag go through the centre dot, which the tool does not
+# move): HEADING 15 deg right then 1 deg, PITCH 1 deg up; the bugs and the figures move together, no PEND. No DIVE /
+# LEVEL / CLIMB under the dials: ZOOM, 3D VIEW, PULSE and QUIET SHIP.
+SCOPE, dials turned hand-flying: --scenario "Prospecting drill" --look Navigation --time 10 --do "1 pulse" --key "6 plot_heading_step 1" --key "6 plot_heading_fine 1" --key "6 plot_pitch_fine 0"
+# The calmer plan: the First dive from the surface with surface control's survey all round. At 500 m across no survey
+# crosses and level patches without edges, only their faint fills and the rock's colours; at 2 km a sparse scatter of
+# crosses, one to each spot where the survey looked.
+SCOPE, plan calm at 500 m: --look Navigation --time 6 --do "0 set_power 0.5" --do "3 pulse"
+SCOPE, plan at 2 km, survey crosses thinned: --look Navigation --time 6 --do "0 set_power 0.5" --do "3 pulse" --key "4 scope_zoom"
+# The Orders' depth on the section: the First dive 300 m down, zoomed to 2 km: a dashed cyan line across the section
+# with "ORDERS' DEPTH n m" at its right (or at the pane's foot, "below", when off it).
+SCOPE, the Orders' depth on the section: --look Navigation --time 6 --do "0 start_below 300" --key "1 scope_zoom"
+# BEAM's cone in section beside its aim: the Shift drill diving, narrow, aimed up 45: the cone swung off straight down
+# toward the vessel's top, its reach arc, the path dashed and the crossing ringed, green "COVERS THE CROSSING" or
+# amber "MISSES THE CROSSING".
+BEAM, cone in section aimed up 45: --scenario "Shift drill" --look Navigation --time 10 --do "0 set_beam_width narrow" --do "0 set_beam_aim 0 45" --do "4 pulse" --do "8 pulse" --key "1 navigation_strip 1"
+BEAM, cone in section dead ahead: --scenario "Shift drill" --look Navigation --time 10 --do "4 pulse" --do "8 pulse" --key "1 navigation_strip 1"

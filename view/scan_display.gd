@@ -94,6 +94,24 @@ const POINT_LEAST_ALPHA := 0.3
 ## seen small (#151).
 const SURVEY_PX := 6.0
 const SURVEY_ALPHA := 0.5
+## On the pair's plan (#226) the survey's crosses are calmer: one at most in
+## each square this many pixels on a side (a survey's column of points lies
+## on one spot seen from above, and its grid packs tight zoomed out), and
+## fainter, so the plan is not a lattice of crosses.
+const SURVEY_PLAN_GAP_PX := 24.0
+const SURVEY_PLAN_ALPHA := 0.3
+## The pair's plan draws the survey's crosses only from this zoom step out,
+## metres across (#226): nearer, they are a lattice over the vessel's own
+## echoes and the survey shows through its Boundaries' fills; wide, they
+## mark where the survey looked.
+const SURVEY_PLAN_FROM_M := 2000.0
+## On the pair's plan a patch lying about level (its normal's up part at
+## least this) is drawn without its edge (#226): seen from above the
+## survey's level patches tile the plan, and their edges were a lattice
+## over everything; their faint fill and the rock's density colours stay.
+const PLAN_EDGELESS_UP := 0.9
+## The Orders' depth's dashed line on the section (#226), how opaque.
+const ORDERS_DEPTH_ALPHA := 0.6
 ## Seconds for a point to fade to about a third of its brightness: an old echo
 ## describes rock the vessel has since moved relative to.
 const FADE_S := 90.0
@@ -875,7 +893,7 @@ func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 		return
 	var key := _marks_key(place, area)
 	if layer == LAYER_MARKS:
-		var drawn := _draw_scan(canvas, place, frame.get(&"slice", {}))
+		var drawn := _draw_scan(canvas, place, frame.get(&"slice", {}), pair_plan(index))
 		drawn.merge({sim = sim, revision = _revision_shown, view = view(), key = key,
 				time = sim.dive_time(), slice = _slice_half()})
 		_drawn[index] = drawn
@@ -1186,8 +1204,10 @@ func _draw_under_scan(canvas: Control, place: Callable) -> void:
 ## On the section (`slice`: {across, the unit across its slice; half, its
 ## half-width; head}) each mark is as strong as slice_weight() of how far
 ## off the slice it lies (#197): what lies within the Beam's width faintly,
-## nothing beyond.
-func _draw_scan(canvas: Control, place: Callable, slice := {}) -> Dictionary:
+## nothing beyond. On the pair's `plan` the survey's crosses are calmer
+## (calm_crosses(), #226).
+func _draw_scan(canvas: Control, place: Callable, slice := {}, plan := false) -> Dictionary:
+	var survey := PackedVector2Array()
 	var to_pane := _world_to_pane(place, sim.head_position())
 	var on_pane := to_pane * _patch_corners
 	var outlines: Array[PackedVector2Array] = []
@@ -1213,6 +1233,8 @@ func _draw_scan(canvas: Control, place: Callable, slice := {}) -> Dictionary:
 		var corners := outlines[p].duplicate()
 		if _face(corners) >= SURFACE_LEAST_FACE_PX:
 			canvas.draw_colored_polygon(corners, StationTheme.faded(SURFACE_COLOUR, SURFACE_MOST_ALPHA * sureness))
+		if plan and _patches[p].normal.y >= PLAN_EDGELESS_UP:
+			continue
 		corners.append(corners[0])
 		canvas.draw_polyline(corners, StationTheme.faded(SURFACE_COLOUR,
 				SURFACE_EDGE_ALPHA * maxf(sureness, POINT_LEAST_ALPHA)), 1.5)
@@ -1236,15 +1258,46 @@ func _draw_scan(canvas: Control, place: Callable, slice := {}) -> Dictionary:
 		drawn.append(at)
 		var side := _point_sides[i]
 		if side <= 0.0:
-			crosses.append_array([at - Vector2(arm, arm), at + Vector2(arm, arm),
-					at + Vector2(-arm, arm), at + Vector2(arm, -arm)])
+			survey.append(at)
 			continue
 		var colour := _point_colours[i]
 		colour.a = maxf(colour.a * exp((_point_returned[i] - now) / FADE_S), POINT_LEAST_ALPHA) * weight
 		canvas.draw_rect(Rect2(at.x - side * 0.5, at.y - side * 0.5, side, side), colour)
+	if plan:
+		survey = plan_crosses(survey, span_m)
+	for at in survey:
+		crosses.append_array([at - Vector2(arm, arm), at + Vector2(arm, arm),
+				at + Vector2(-arm, arm), at + Vector2(arm, -arm)])
 	if not crosses.is_empty():
-		canvas.draw_multiline(crosses, StationTheme.faded(DOUBTFUL, SURVEY_ALPHA), 1.0)
+		canvas.draw_multiline(crosses, StationTheme.faded(DOUBTFUL, SURVEY_PLAN_ALPHA if plan else SURVEY_ALPHA), 1.0)
 	return {points = drawn, outlines = outlines}
+
+
+## The survey's crosses the pair's plan draws of those at `places` (#226),
+## `span` metres across: none nearer than SURVEY_PLAN_FROM_M; from there,
+## calm_crosses(), so a survey's column (one spot seen from above) is one
+## cross and a tight grid thins out.
+static func plan_crosses(places: PackedVector2Array, span: float) -> PackedVector2Array:
+	return calm_crosses(places) if span >= SURVEY_PLAN_FROM_M else PackedVector2Array()
+
+
+## Of the survey's crosses at `places`, the first in each square
+## SURVEY_PLAN_GAP_PX on a side.
+static func calm_crosses(places: PackedVector2Array) -> PackedVector2Array:
+	var taken := {}
+	var kept := PackedVector2Array()
+	for at in places:
+		var cell := Vector2i((at / SURVEY_PLAN_GAP_PX).floor())
+		if not taken.has(cell):
+			taken[cell] = true
+			kept.append(at)
+	return kept
+
+
+## Whether pane `index` is the pair's plan (#197), where the survey's
+## crosses are calmer (#226).
+func pair_plan(index: int) -> bool:
+	return not framed and view() == DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION and index == 0
 
 
 ## What is drawn over the scan (see _draw_under_scan()); the vessel's
@@ -1617,6 +1670,20 @@ func _draw_grid(canvas: Control, frame: Dictionary, section: bool) -> void:
 			canvas.draw_line(Vector2(0.0, line.y), Vector2(canvas.size.x, line.y), StationTheme.LEGEND_COLOUR, 2.0)
 		else:
 			canvas.draw_line(Vector2(0.0, line.y), Vector2(canvas.size.x, line.y), faint, 1.0)
+	var orders := orders_depth_y(vessel, frame.vertical)
+	if orders >= 0.0 and orders <= canvas.size.y:
+		canvas.draw_dashed_line(Vector2(0.0, orders), Vector2(canvas.size.x, orders),
+				StationTheme.faded(StationTheme.SELECTED_COLOUR, ORDERS_DEPTH_ALPHA), 1.5, 6.0)
+
+
+## Where the Orders' depth (DiveSimulation.target_depth(), #226) lies down
+## the section, `vertical` pixels to a metre of depth from the vessel's
+## place; NAN when the Orders set none.
+func orders_depth_y(vessel: Vector2, vertical: float) -> float:
+	var target := sim.target_depth()
+	if is_nan(target):
+		return NAN
+	return vessel.y + (target + sim.head_position().y) * vertical
 
 
 ## The grid's spacing, metres: about GRID_SHARE of the span, a 1, 2 or 5
@@ -1653,6 +1720,22 @@ func _section_scale_labels(labels: ScanLabels, vessel: Vector2, vertical: float,
 			labels.place("surface", [Vector2(right, line.y - 5.0), Vector2(right, line.y + font_size)], legend)
 		elif roundi(line.x / grid_m()) % 2 == 0:
 			labels.place("%d m" % roundi(line.x), [Vector2(8.0, line.y - 4.0)], legend)
+	# The Orders' depth (#226), which must show: on its dashed line at the
+	# right, else at the pane's top or foot saying which way it lies.
+	var orders := orders_depth_y(vessel, vertical)
+	if is_nan(orders):
+		return
+	var depth := roundi(sim.target_depth())
+	var colour := StationTheme.SELECTED_COLOUR
+	var words := "ORDERS' DEPTH %d m" % depth
+	if orders < 0.0:
+		words += " above"
+	elif orders > area.y:
+		words += " below"
+	var right := area.x - labels.width(words) - 6.0
+	var at := clampf(orders, font_size + 4.0, area.y - font_size - 10.0)
+	labels.place(words, [Vector2(right, at - 4.0), Vector2(right, at + font_size + 2.0),
+			Vector2(right * 0.5, at - 4.0), Vector2(right * 0.5, at + font_size + 2.0)], colour, 0, true)
 
 
 ## Half the width of the section's slice, metres (#197): the Beam's cone's

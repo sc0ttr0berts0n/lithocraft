@@ -44,10 +44,14 @@ static func _engage(sim: DiveSimulation, station: StringName) -> void:
 		sim.set_autopilot(station, true)
 
 
-## 1 or 3 at Navigation: the Course's pitch plotted outright, the heading left
-## as it is.
-static func _plot_pitch(sim: DiveSimulation, pitch: float) -> void:
-	sim.set_course(sim.dialled_heading(), pitch)
+## X (`direction` +1, toward diving) or Z (-1, toward climbing) at Navigation,
+## held: the PITCH dial's coarse step from the Course as dialled until it
+## stops at straight down or straight up, the heading left as it is (the
+## dials replaced the dive / level / climb presets, #226; the step's words
+## name straight down or up).
+static func _dial_pitch(sim: DiveSimulation, direction: float) -> void:
+	for press in ceili(180.0 / NavigationStation.PITCH_STEP):
+		sim.set_course(sim.dialled_heading(), sim.dialled_pitch() + direction * NavigationStation.PITCH_STEP)
 	sim.exec_pending()  # EXEC at the Drive: under its autopilot the Course waits for it (#195).
 
 
@@ -246,7 +250,7 @@ static func _first_dive_table() -> Dictionary:
 		&"read_orders": {action = &"toggle_checklist", follow = _read_orders},
 		&"reactor_autopilot": {action = &"autopilot_reactor", follow = _engage.bind(DiveSimulation.STATION_REACTOR)},
 		&"thermal_autopilot": {action = &"autopilot_thermal", follow = _engage.bind(DiveSimulation.STATION_THERMAL)},
-		&"plot_course": {action = &"plot_pitch", follow = _plot_pitch.bind(NavigationStation.PITCHES[0])},
+		&"plot_course": {action = &"plot_pitch_step", follow = _dial_pitch.bind(1.0)},
 		&"drive_autopilot": {action = &"autopilot_drive", follow = _engage.bind(DiveSimulation.STATION_DRIVE)},
 		&"beam_pulsing": {action = &"beam_pulsing", follow = _beam_pulsing_on},
 		&"quiet_scan": {action = &"quiet_ship", follow = _quiet_scan},
@@ -269,7 +273,7 @@ static func _first_dive_table() -> Dictionary:
 		&"in_column": {action = &"", follow = _wait},
 		&"observe_target": {action = &"click", follow = _observe_target},
 		&"identified": {action = &"", follow = _wait},
-		&"plot_climb": {action = &"plot_pitch", follow = _plot_pitch.bind(NavigationStation.PITCHES[2])},
+		&"plot_climb": {action = &"plot_pitch_step", follow = _dial_pitch.bind(-1.0)},
 		&"climbing": {action = &"", follow = _wait},
 		&"narrow_beam": {action = &"beam_width", follow = _narrow_the_beam},
 		&"straight_on": {action = &"", follow = _wait},
@@ -466,6 +470,12 @@ static func _step_pitch(sim: DiveSimulation, direction: float) -> void:
 	sim.set_course(sim.course_heading(), sim.course_pitch() + direction * NavigationStation.PITCH_STEP)
 
 
+## Up or Down at Navigation: the Course's pitch one fine step up (`direction`
+## -1) or down (+1).
+static func _fine_pitch(sim: DiveSimulation, direction: float) -> void:
+	sim.set_course(sim.course_heading(), sim.course_pitch() + direction * NavigationStation.FINE_STEP)
+
+
 ## J or L at Navigation: the Course's heading one step left (`direction` -1)
 ## or right (+1).
 static func _step_heading(sim: DiveSimulation, direction: float) -> void:
@@ -475,8 +485,8 @@ static func _step_heading(sim: DiveSimulation, direction: float) -> void:
 ## Every Course key the Checklist does not ask for at the surface, by name.
 static func _unasked_course_keys() -> Dictionary:
 	return {
-		"level": _plot_pitch.bind(NavigationStation.PITCHES[1]),
-		"climb": _plot_pitch.bind(NavigationStation.PITCHES[2]),
+		"pitch up a fine step": _fine_pitch.bind(-1.0),
+		"pitch down a fine step": _fine_pitch.bind(1.0),
 		"pitch up a step": _step_pitch.bind(-1.0),
 		"pitch down a step": _step_pitch.bind(1.0),
 		"heading left a step": _step_heading.bind(-1.0),

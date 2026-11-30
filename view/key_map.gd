@@ -18,6 +18,19 @@ const COCKPIT := &"cockpit"
 const DEBUG := &"debug"
 ## The mouse as a key: any mouse button pressed.
 const MOUSE := -1
+## The mouse's wheel as keys (#226): a notch down, up, and sideways (what
+## Shift turns a wheel's notch into on a Mac). Where nothing binds them they
+## press as MOUSE does, as every wheel's notch did before (find()).
+const WHEEL_DOWN := -2
+const WHEEL_UP := -3
+const WHEEL_RIGHT := -4
+const WHEEL_LEFT := -5
+const _WHEELS := {
+	MOUSE_BUTTON_WHEEL_DOWN: WHEEL_DOWN,
+	MOUSE_BUTTON_WHEEL_UP: WHEEL_UP,
+	MOUSE_BUTTON_WHEEL_RIGHT: WHEEL_RIGHT,
+	MOUSE_BUTTON_WHEEL_LEFT: WHEEL_LEFT,
+}
 
 ## One line per binding, in the order the F1 controls and each Station's panel
 ## show them:
@@ -68,7 +81,10 @@ const BINDINGS: Array[Dictionary] = [
 	# COURSE TO TARGET and its own EXEC (the prototype's Enter is the start
 	# menu's, so Backspace beside it); PROSPECT's Sweep and Targets.
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_U], does = "the left panel's other tab: PLOT / PROSPECT", action = &"navigation_tab"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_1, KEY_2, KEY_3], does = "Course dive / level / climb", action = &"plot_pitch"},
+	# The dials turn by the wheel too, as a flight simulator's knobs (#226):
+	# over a dial a notch is the fine step, with Shift (or sideways) the coarse.
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [WHEEL_DOWN, WHEEL_UP, WHEEL_RIGHT, WHEEL_LEFT],
+			does = "over a dial: turn it a fine step (Shift: a coarse step)", action = &"dial_wheel"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_Z, KEY_X], does = "Course pitch -/+15 deg", action = &"plot_pitch_step"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_J, KEY_L], does = "Course heading -/+15 deg", action = &"plot_heading_step"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_UP, KEY_DOWN], does = "Course pitch -/+1 deg (up climbs)", action = &"plot_pitch_fine"},
@@ -147,6 +163,10 @@ const _NAMES := {
 	KEY_ESCAPE: "Esc",
 	KEY_KP_ENTER: "Enter",
 	MOUSE: "Click",
+	WHEEL_DOWN: "Wheel down",
+	WHEEL_UP: "Wheel up",
+	WHEEL_RIGHT: "Wheel right",
+	WHEEL_LEFT: "Wheel left",
 	KEY_KP_ADD: "Num +",
 	KEY_KP_SUBTRACT: "Num -",
 	KEY_KP_MULTIPLY: "Num *",
@@ -198,7 +218,8 @@ static func places() -> Array[StringName]:
 
 
 ## What a press of `code` runs where the crew stands (`wheres`: ANYWHERE and
-## the Stations they are at): `{action, index}`, or {} when nothing.
+## the Stations they are at): `{action, index}`, or {} when nothing. A
+## wheel's notch nothing binds there presses as MOUSE.
 static func find(code: int, wheres: Array) -> Dictionary:
 	for b in bindings():
 		if b.held or not wheres.has(b.where):
@@ -206,14 +227,17 @@ static func find(code: int, wheres: Array) -> Dictionary:
 		var index: int = b.keys.find(code)
 		if index >= 0:
 			return {action = b.action, index = index}
+	if code in _WHEELS.values():
+		return find(MOUSE, wheres)
 	return {}
 
 
-## The key code a fresh press in this event is, MOUSE for a mouse button, or
-## KEY_NONE for anything else (a release, an echo, motion).
+## The key code a fresh press in this event is, MOUSE for a mouse button, a
+## WHEEL_ code for a wheel's notch, or KEY_NONE for anything else (a release,
+## an echo, motion).
 static func code_of(event: InputEvent) -> int:
 	if event is InputEventMouseButton and event.pressed:
-		return MOUSE
+		return _WHEELS.get((event as InputEventMouseButton).button_index, MOUSE)
 	if event is InputEventKey and event.pressed and not event.echo:
 		return (event as InputEventKey).physical_keycode
 	return KEY_NONE

@@ -427,8 +427,8 @@ static func first_dive() -> Scenario:
 				&"autopilot_reactor", _autopilot_on(DiveSimulation.STATION_REACTOR)),
 		Step.new(&"thermal_autopilot", "Engage Thermal's autopilot", DiveSimulation.STATION_THERMAL,
 				&"autopilot_thermal", _autopilot_on(DiveSimulation.STATION_THERMAL)),
-		Step.new(&"plot_course", "Plot the Course: dive", DiveSimulation.STATION_NAVIGATION,
-				&"plot_pitch", course_plotted(true)),
+		Step.new(&"plot_course", "Plot the Course: dive, the PITCH dial down to straight down",
+				DiveSimulation.STATION_NAVIGATION, &"plot_pitch_step", course_plotted(true)),
 		Step.new(&"drive_autopilot", "Engage the Drive's autopilot: it follows the Course, slow and safe",
 				DiveSimulation.STATION_DRIVE, &"autopilot_drive", _autopilot_on(DiveSimulation.STATION_DRIVE)),
 	]
@@ -510,9 +510,10 @@ static func first_dive() -> Scenario:
 	# Checklist always has the climb's next step to show.
 	var turn := Phase.new("Turn and climb", climbing())
 	turn.steps = [
-		Step.new(&"plot_climb", ("Plot the Course: climb, and EXEC it at the Drive if its autopilot holds (it keeps the old Course until then). "
+		Step.new(&"plot_climb", ("Plot the Course: climb, the PITCH dial up to straight up, "
+				+ "and EXEC it at the Drive if its autopilot holds (it keeps the old Course until then). "
 				+ "The Lithocraft goes forward only, so the way home is a turn"),
-				DiveSimulation.STATION_NAVIGATION, &"plot_pitch", course_is_a_climb()).and_also(&"exec_drive"),
+				DiveSimulation.STATION_NAVIGATION, &"plot_pitch_step", course_is_a_climb()).and_also(&"exec_drive"),
 		Step.new(&"climbing", ("Turn for home: the Drive follows the Course round, and deepens through the turn; "
 				+ "it ticks as the Lithocraft rises"),
 				DiveSimulation.STATION_DRIVE, &"", climbing()),
@@ -830,8 +831,8 @@ static func stranded_in_the_granite() -> Scenario:
 	relit.steps = [
 		Step.new(&"thermal_autopilot", "Engage Thermal's autopilot", DiveSimulation.STATION_THERMAL,
 				&"autopilot_thermal", _autopilot_on(DiveSimulation.STATION_THERMAL)),
-		Step.new(&"plot_climb", "Plot the Course: climb, and EXEC it if the Drive's autopilot holds",
-				DiveSimulation.STATION_NAVIGATION, &"plot_pitch", course_plotted(false)).and_also(&"exec_drive"),
+		Step.new(&"plot_climb", "Plot the Course: climb, the PITCH dial up to straight up, and EXEC it if the Drive's autopilot holds",
+				DiveSimulation.STATION_NAVIGATION, &"plot_pitch_step", course_plotted(false)).and_also(&"exec_drive"),
 		Step.new(&"drive_autopilot", "Engage the Drive's autopilot: it follows the Course up",
 				DiveSimulation.STATION_DRIVE, &"autopilot_drive", _autopilot_on(DiveSimulation.STATION_DRIVE)),
 	]

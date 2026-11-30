@@ -16,8 +16,12 @@ const FINE_STEP := 1.0
 ## One press swings the Beam's aim this far off the vessel's axis, degrees, as
 ## a Course step swings the Course.
 const AIM_STEP := 15.0
-## The Course's pitch for dive, level and climb (the keys 1, 2, 3).
-const PITCHES: Array[float] = [90.0, 0.0, -90.0]
+## A dial dragged with the centre dot (#226) turns a step each time the dot
+## has moved this far over it, the panel's pixels: a fine step, or with
+## Shift a coarse one. Up and right turn the heading clockwise; the pitch's
+## bug follows the dot up (toward climbing) and down (toward diving).
+const DRAG_PX_PER_STEP := 5.0
+const DRAG_PX_PER_COARSE_STEP := 20.0
 ## Metres a press of the Glide keys lengthens or shortens the plot.
 const GLIDE_STEP_M := 50.0
 
@@ -49,6 +53,9 @@ var three_d := false
 ## Whether the click that began a drag of the 3D view is still held down. The
 ## mouse's button by default; a test hands in its own.
 var pressing: Callable = func() -> bool: return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+## Whether a dial's wheel or drag takes the coarse step: Shift held. A test
+## hands in its own.
+var coarse: Callable = func() -> bool: return Input.is_key_pressed(KEY_SHIFT)
 
 ## The point cloud: the plan over the section, or the 3D view, drawn in its
 ## own viewport and shown on both panels.
@@ -62,6 +69,10 @@ var _dot := {}
 ## The 3D view's drag while the click that began it is held: {from (where
 ## the dot was, as _dot.share), orbit (the eye's turn then)}; {} otherwise.
 var _drag := {}
+## A dial's drag while the click that began it is held (#226): {dial
+## (&"dial_heading" or &"dial_pitch"), from (where the dot was, as
+## _dot.share), steps (taken so far)}; {} otherwise.
+var _dial_drag := {}
 ## The debug key's scan view (DiveSimulation.scan_view()) as last seen: its
 ## world-up candidate turns the 3D view on, the others off (F4, and the
 ## screenshot recipes' debug_next_scan_view).
@@ -178,7 +189,7 @@ func hover(under: Dictionary, view: Transform3D) -> void:
 	_dot = {}
 	if not under.is_empty() and under.station == station and under.reading >= 0:
 		var name := station.instrument(under.reading)
-		if name in NavigationDetail.PICTURES:
+		if name in NavigationDetail.PICTURES or name in NavigationDetail.DIALS:
 			var face := station.face()
 			var hit := Pointing.on_face(view.origin, -view.basis.z, face)
 			var rect: Rect2 = face.readings[under.reading]
@@ -198,6 +209,7 @@ func dot_on(reading: StringName, share: Vector2) -> void:
 
 
 func _follow_drag() -> void:
+	_follow_dial_drag()
 	if _drag.is_empty() or scan_view == null:
 		return
 	if not pressing.call():
@@ -207,6 +219,43 @@ func _follow_drag() -> void:
 	scan_view.holding = true
 	if _dot.get(&"reading", &"") == &"scope_3d":
 		scan_view.orbit = _drag.orbit + (_dot.share - _drag.from) * ORBIT_PER_DRAG
+
+
+## A dial's drag (#226): while the click that began it is held and the dot
+## stays on that dial, the dial turns a step for each DRAG_PX_PER_STEP the
+## dot has moved from where it began (DRAG_PX_PER_COARSE_STEP a coarse step
+## with Shift), as the prototype's dial turns under a dragged pointer.
+func _follow_dial_drag() -> void:
+	if _dial_drag.is_empty():
+		return
+	if not pressing.call():
+		_dial_drag = {}
+		return
+	if _dot.get(&"reading", &"") != _dial_drag.dial or _detail == null:
+		return
+	var moved: Vector2 = (_dot.share - _dial_drag.from) * _detail.dial_px(_dial_drag.dial)
+	# The dot's share runs down the dial; up is toward its top.
+	var amount := -moved.y if _dial_drag.dial == &"dial_pitch" else moved.x - moved.y
+	var big: bool = coarse.call()
+	var steps := int(amount / (DRAG_PX_PER_COARSE_STEP if big else DRAG_PX_PER_STEP))
+	if steps != _dial_drag.steps:
+		_turn_dial(_dial_drag.dial, steps - _dial_drag.steps, big)
+		_dial_drag.steps = steps
+
+
+## Turns a dial (&"dial_heading" or &"dial_pitch") `steps` steps, fine or
+## coarse: the heading clockwise, the pitch's bug up toward climbing. From
+## the Course as dialled, as the dials' keys step (pending under the Drive's
+## autopilot).
+func _turn_dial(dial: StringName, steps: int, big: bool) -> void:
+	if steps == 0:
+		return
+	if dial == &"dial_heading":
+		var by := steps * (HEADING_STEP if big else FINE_STEP)
+		sim.set_course(sim.dialled_heading() + by, sim.dialled_pitch())
+	else:
+		var by := steps * (PITCH_STEP if big else FINE_STEP)
+		sim.set_course(sim.dialled_heading(), sim.dialled_pitch() - by)
 
 
 ## Navigation's line for the Glide: the one plotted against the reach the
@@ -263,14 +312,10 @@ static func glide_plot_all(sim: DiveSimulation) -> float:
 	return minf(shows, sim.glide_reach()) if shows > 0.0 else sim.glide_reach()
 
 
-## Plot the Course's pitch, dive / level / climb; and the dials' coarse steps.
-## Each key steps from the Course as dialled (DiveSimulation.dialled_heading()):
-## under the Drive's autopilot a pending one, so steps add up until EXEC
-## (#195).
-func _key_plot_pitch(index: int) -> void:
-	sim.set_course(sim.dialled_heading(), PITCHES[index])
-
-
+## The dials' coarse steps. Each key steps from the Course as dialled
+## (DiveSimulation.dialled_heading()): under the Drive's autopilot a pending
+## one, so steps add up until EXEC (#195). The dials replaced the dive /
+## level / climb presets (#226, design 32).
 func _key_plot_pitch_step(index: int) -> void:
 	sim.set_course(sim.dialled_heading(), sim.dialled_pitch() + minus_plus(index) * PITCH_STEP)
 
@@ -299,6 +344,26 @@ func _key_plot_click(index: int) -> void:
 		sim.set_course(course.x, sim.dialled_pitch())
 	elif index == 1 and is_finite(course.y):
 		sim.set_course(sim.dialled_heading(), course.y)
+
+
+## The wheel over a dial (#226): a notch down / up turns it a fine step (a
+## coarse one with Shift) counter-clockwise / clockwise, the pitch's bug
+## down / up; a sideways notch (Shift's on a Mac) a coarse step. Off the
+## dials, nothing.
+func _key_dial_wheel(index: int) -> void:
+	var dial: StringName = _dot.get(&"reading", &"")
+	if not dial in NavigationDetail.DIALS:
+		return
+	_turn_dial(dial, 1 if index % 2 == 1 else -1, index >= 2 or coarse.call())
+
+
+## A click on a dial begins its drag (#226): while held, it turns as the dot
+## moves over it (_follow_dial_drag()). Keyless: the dial's own.
+func _key_dial_drag(index: int) -> void:
+	var dial: StringName = NavigationDetail.DIALS[index]
+	if _dot.get(&"reading", &"") != dial:
+		return
+	_dial_drag = {dial = dial, from = _dot.share, steps = 0}
 
 
 ## COURSE TO TARGET (#197): the Course aimed straight at the Target picked,
