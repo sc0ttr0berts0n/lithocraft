@@ -34,6 +34,10 @@ const READINGS: Array[StringName] = [&"pick_scope", &"pick_beam", &"pick_glide_p
 const TAB_NAMES: Array[String] = ["PLOT", "PROSPECT"]
 ## Targets listed on the TARGETS strip at most.
 const LISTED_MOST := 4
+## The Glide bar's scale: this much room past the longer of the plot and the
+## scan, and never shorter than this many metres.
+const GLIDE_ROOM := 1.25
+const GLIDE_LEAST_M := 100.0
 
 ## The layout, in the panel's pixels: the tabs' row, a strip's height at its
 ## most and least, its padding, its names' column, the gap between strips.
@@ -107,10 +111,11 @@ func transducer_meaning() -> StringName:
 	return StationTheme.CAUTION if sim.transducer_heat() > sim.transducer_mark() else StationTheme.NOW
 
 
-## The longest Glide the bar shows, metres: the reach or the plot, whichever
-## is longer, so both fit.
+## The longest Glide the bar shows, metres: a quarter more than the plot or
+## what the scan shows, whichever is longer, so both fit with room past them;
+## a reach beyond it is marked at the bar's end.
 func glide_scale_m() -> float:
-	return maxf(maxf(sim.glide_reach(), sim.dialled_glide()), maxf(sim.glide_scan_shows(), 1.0))
+	return maxf(sim.dialled_glide(), maxf(sim.glide_scan_shows(), GLIDE_LEAST_M)) * GLIDE_ROOM
 
 
 ## A Target's distance from the Head, metres, as the scan has it.

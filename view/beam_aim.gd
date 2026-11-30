@@ -32,7 +32,7 @@ func _draw() -> void:
 	draw_arc(at, cone, 0.0, TAU, 48, StationTheme.SELECTED_COLOUR, 1.5, true)
 	draw_circle(middle, 2.0, StationTheme.NOW_COLOUR)
 	var font := StationTheme.font()
-	draw_string(font, Vector2(6.0, 12.0), "AIM FROM DEAD AHEAD", HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+	draw_string(font, Vector2(6.0, size.y - 4.0), "AIM FROM DEAD AHEAD", HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 			StationTheme.PANEL_FONT_TAG, StationTheme.LEGEND_COLOUR)
 	draw_string(font, Vector2(middle.x + 4.0, middle.y - r + 10.0), "TOP", HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 			StationTheme.PANEL_FONT_TAG, StationTheme.LEGEND_COLOUR)

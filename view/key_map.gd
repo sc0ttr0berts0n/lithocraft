@@ -75,7 +75,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_LEFT, KEY_RIGHT], does = "Course heading -/+1 deg", action = &"plot_heading_fine"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_T], does = "COURSE TO TARGET: aim the Course at the picked Target", action = &"course_to_target"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_Y], does = "the next Target", action = &"next_target"},
-	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_BACKSPACE], does = "EXEC: make the autopilot's pending Course and Glide plot live", action = &"exec_navigation"},
+	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_BACKSPACE], does = "EXEC: the pending Course and Glide plot made live", action = &"exec_navigation"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_C], does = "the scope's next zoom step", action = &"scope_zoom"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_G], does = "the scope's 3D view / plan and section", action = &"scope_3d"},
 	{where = DiveSimulation.STATION_NAVIGATION, keys = [KEY_P], does = "pulse", action = &"pulse"},

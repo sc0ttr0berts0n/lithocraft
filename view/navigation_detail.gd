@@ -425,11 +425,9 @@ func _write_beam() -> void:
 			ScanDisplay.aim_words(sim.beam_aim()),
 			"pulses by hand only" if is_inf(next) else "pulses by itself · next in %d m" % ceili(next)]
 	_mean(_note, StationTheme.SELECTED)
-	_rows[0].text = strips.transducer_words() if strips else ""
+	_rows[0].text = "%s · %d%% · its mark %d%%" % [strips.transducer_words() if strips else "",
+			roundi(sim.transducer_heat() * 100.0), roundi(sim.transducer_mark() * 100.0)]
 	_mean(_rows[0], strips.transducer_meaning() if strips else StationTheme.NOW)
-	_rows[1].text = "%d%% · its mark %d%%" % [roundi(sim.transducer_heat() * 100.0),
-			roundi(sim.transducer_mark() * 100.0)]
-	_mean(_rows[1], StationTheme.LEGEND)
 	_bar = {share = sim.transducer_heat(), colour = StationTheme.colour(strips.transducer_meaning() if strips
 			else StationTheme.NOW), marks = [[sim.transducer_mark(), StationTheme.CAUTION_COLOUR]]}
 
@@ -580,15 +578,13 @@ func _place_dials(y: float) -> float:
 	return y + _DIAL_PX + 2.0 + PanelButton.HEIGHT_PX + _GAP_PX
 
 
-## The bar with its words over it (_rows 0 and 1, left and right); returns
+## The bar with its words over it (_rows[0]); returns
 ## where the next part goes.
 func _place_bar(y: float) -> float:
 	if _bar.is_empty():
 		return y
 	_rows[0].position = Vector2(0.0, y)
-	_rows[0].size = Vector2(size.x * 0.7, 0.0)
-	_rows[1].size = Vector2(0.0, 0.0)
-	_rows[1].position = Vector2(size.x - _rows[1].get_minimum_size().x, y)
+	_rows[0].size = Vector2(size.x, 0.0)
 	y += _rows[0].get_minimum_size().y + 2.0
 	_bar.rect = Rect2(0.0, y, size.x, 10.0)
 	return y + 10.0 + _GAP_PX

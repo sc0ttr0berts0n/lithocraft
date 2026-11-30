@@ -113,7 +113,7 @@ func _draw() -> void:
 	# The bullseye: dead ahead down the path.
 	draw_arc(middle, 5.0 if big else 3.0, 0.0, TAU, 16, StationTheme.NOW_COLOUR, 1.5, true)
 	if big:
-		draw_string(font, Vector2(middle.x + 4.0, 12.0), "UP", HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+		draw_string(font, Vector2(middle.x - 22.0, 12.0), "UP", HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 				StationTheme.PANEL_FONT_TAG, StationTheme.LEGEND_COLOUR)
 		draw_string(font, Vector2(size.x - 12.0, middle.y - 4.0), "R", HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 				StationTheme.PANEL_FONT_TAG, StationTheme.LEGEND_COLOUR)
