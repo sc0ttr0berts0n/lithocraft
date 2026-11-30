@@ -1,6 +1,6 @@
 # Lithocraft
 
-A hard-science-fiction 3D Godot game about operating the Lithocraft, a ring-shaped vessel that bores through rock. The first playable slice is one Earth desert dive. Specs: GitHub issue #1 (First dive), then #71 (After the second checkpoint), #113, #168 and #187 (the Stations' panels). Every ticket is a sub-issue of #1, or, since #1 holds GitHub's limit of 100 sub-issues, of the spec it was cut from (#168 onward). A spec lists the tickets that must land first, its own or not.
+A hard-science-fiction 3D Godot game about operating the Lithocraft, a ring-shaped vessel that bores through rock. The first playable slice is one Earth desert dive. Specs: GitHub issue #1 (First dive), then #71 (After the second checkpoint), #113, #168, #187 (the Stations' panels) and #238 (Navigation rethought). Every ticket is a sub-issue of #1, or, since #1 holds GitHub's limit of 100 sub-issues, of the spec it was cut from (#168 onward). A spec lists the tickets that must land first, its own or not.
 
 ## Before any work
 
