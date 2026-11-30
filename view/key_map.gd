@@ -89,6 +89,7 @@ const BINDINGS: Array[Dictionary] = [
 	{where = DiveSimulation.STATION_DRIVE, keys = [KEY_V], does = "Glide: start the plotted one / drop out", action = &"glide"},
 	{where = DiveSimulation.STATION_BORE, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_bore"},
 	{where = DiveSimulation.STATION_BORE, keys = [KEY_H], does = "Drive halt: stop to look", action = &"drive_halt"},
+	{where = DiveSimulation.STATION_BORE, keys = [KEY_Q, KEY_R], does = "click mode on the zoomed Column: MARK A / MARK B", action = &"mark"},
 	{where = DiveSimulation.STATION_COMMS, keys = [KEY_E], does = "autopilot on / off", action = &"autopilot_comms"},
 	{where = DiveSimulation.STATION_COMMS, keys = [KEY_U], does = "which survey goes up first", action = &"upload_priority"},
 	{where = DiveSimulation.STATION_COMMS, keys = [KEY_B], does = "stop / start the link", action = &"link"},
