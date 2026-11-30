@@ -236,22 +236,18 @@ static func sure_text(frequency: float, sure: bool) -> String:
 
 
 ## A lane's verdict as [words, meaning]: whether its Residual at its fullest
-## is inside the Band. A `predicted` one (STANDBY's) is only as true as the
-## scan: with no scan (NAN) there is none, and until the guess is `sure` it
-## names no Band and asks for pulses, the odds standing alone.
+## is inside the Band (the panel's title says whether it is predicted). A
+## `predicted` one (STANDBY's) is only as true as the scan: with no scan (NAN)
+## there is none, and until the guess is `sure` it names no Band, only that
+## the guess is unsure, the odds standing alone.
 static func verdict(residual: float, band: float, sure: bool, predicted: bool) -> Array:
 	if not predicted and is_nan(residual):
-		return ["NO WOBBLE ON THE PLASMA", StationTheme.LEGEND]
-	if not predicted:
-		return ["RESIDUAL OUT OF THE BAND", StationTheme.CAUTION] if residual > band \
-				else ["RESIDUAL INSIDE THE BAND", StationTheme.NOW]
-	if is_nan(residual):
-		return ["NO SCAN: NO PREDICTION", StationTheme.LEGEND]
-	if not sure:
-		return ["PULSE TO FIRM THE GUESS", StationTheme.LEGEND]
-	if residual > band:
-		return ["PREDICTED OUT OF THE BAND", StationTheme.CAUTION]
-	return ["PREDICTED INSIDE THE BAND", StationTheme.NOW]
+		return ["NO WOBBLE", StationTheme.LEGEND]
+	if predicted and is_nan(residual):
+		return ["NO SCAN", StationTheme.LEGEND]
+	if predicted and not sure:
+		return ["GUESS UNSURE", StationTheme.LEGEND]
+	return ["OUT OF BAND", StationTheme.CAUTION] if residual > band else ["IN BAND", StationTheme.NOW]
 
 
 ## The Boundary countdown: the best figure and its plus-or-minus in seconds,
@@ -277,11 +273,10 @@ static func transducer_text(heat: float, mark: float, locked: bool) -> String:
 
 
 ## How long the emergency store lasts at what is drawn from it a second
-## (`draw`, in its own units a second): "empty in m:ss", or that nothing
-## draws on it.
+## (`draw`, in its own units a second): "empty in m:ss", or "no draw".
 static func store_lasts_text(store: float, draw: float) -> String:
 	if draw <= 0.0:
-		return "nothing draws on it"
+		return "no draw"
 	var seconds := roundi(store / draw)
 	return "empty in %d:%02d" % [seconds / 60, seconds % 60]
 
@@ -612,7 +607,7 @@ static func draw_band(canvas: CanvasItem, plot: Rect2, band: float, widest: floa
 		draw_caption(canvas, Vector2(plot.position.x + 6.0, top - 4.0), label, StationTheme.ENGAGED_COLOUR)
 
 
-## A plot's caption on `canvas` (the Band's name, what the Head bears): the
+## A plot's caption on `canvas` (the Band's name, a mark's): the
 ## prototypes' 10 px, its baseline at `at`, ending there instead if
 ## `right_aligned`.
 static func draw_caption(canvas: CanvasItem, at: Vector2, text: String, colour: Color, right_aligned := false) -> void:
@@ -869,7 +864,7 @@ func _write_store() -> void:
 	if not shown:
 		return
 	var full := sim.reactor_full_output()
-	_store.store.text = "%d%% of the store" % roundi(sim.emergency_store() / sim.emergency_store_capacity() * 100.0)
+	_store.store.text = "%d%% left" % roundi(sim.emergency_store() / sim.emergency_store_capacity() * 100.0)
 	_store.draws.text = "R %d%% · T %d%% · C %d%%" % [
 			PowerLine.percent(sim.store_draw(DiveSimulation.STATION_REACTOR), full),
 			PowerLine.percent(sim.store_draw(DiveSimulation.STATION_THERMAL), full),

@@ -30,10 +30,9 @@ const SPLIT := 1
 const GLIDE_HEAT := 2
 const STRANDING := 3
 const EMERGENCY_STORE := 4
-## Each strip's name, what it shows, and its name as a reading, by strip.
+## Each strip's name, and its name as a reading, by strip. Under a name,
+## only STRANDING says anything: that it is sealed in, not yet stranded.
 const NAMES: Array[String] = ["HULL", "SPLIT", "GLIDE HEAT", "STRANDING", "EMERGENCY STORE"]
-const WHAT: Array[String] = ["temp · trend · wear", "where the heat goes", "toward its limit",
-		"the clock", "stranded"]
 const READINGS: Array[StringName] = [&"hull_temperature", &"heat_split", &"head_heat", &"stranding",
 		&"emergency_store"]
 ## The Head's heat from Glides, as a share of its limit, past which it reads
@@ -240,7 +239,6 @@ func _init() -> void:
 			StationTheme.dress(writing[part], StationTheme.LEGEND, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING)
 		writing.title.text = NAMES[strip]
 		writing.tag.text = "SEL"
-		writing.what.text = WHAT[strip]
 		_writing.append(writing)
 	# The places to click lie over the strips' writing, so come after it.
 	for strip in NAMES.size():
@@ -304,7 +302,7 @@ func _write() -> void:
 	glide.right.text = words[1]
 	var stranding: Dictionary = _writing[STRANDING]
 	var clock := clock_words()
-	stranding.what.text = "the clock" if sim.stranded() else "sealed in"
+	stranding.what.text = "" if sim.stranded() else "sealed in"
 	stranding.figure.text = clock[0] if sim.stranded() else ""
 	_mean(stranding.figure, clock[1])
 	stranding.unit.text = "" if sim.stranded() else clock[0]

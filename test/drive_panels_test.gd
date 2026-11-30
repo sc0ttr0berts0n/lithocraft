@@ -191,12 +191,12 @@ func test_switching_the_autopilot_off_with_a_set_pending_says_it_was_dropped() -
 	assert_str("\n".join(_glance(habitat).texts())).contains("DROPPED")
 
 
-func test_hand_flying_the_glance_says_course_changes_act_at_once() -> void:
+func test_hand_flying_with_nothing_just_done_the_glance_says_nothing_of_exec() -> void:
 	var sim := DiveSimulation.new(MediumLayout.uniform(DiveTestKit.rock(1.0)))
 
 	var line := DriveStation.pending_line(sim, INF, INF)
 
-	assert_str(line[0]).contains("act at once")
+	assert_str(line[0]).is_empty()
 
 
 # --- The speed and depth histories (#223) ------------------------------------------

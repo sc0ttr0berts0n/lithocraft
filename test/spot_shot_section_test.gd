@@ -114,7 +114,7 @@ func test_the_spot_shot_sits_between_the_readout_and_the_bars_with_no_words_over
 	var shown: Array[Label] = detail.labels().filter(func(l: Label) -> bool: return l.is_visible_in_tree() \
 			and not l.text.is_empty() and l.get_parent() == detail)
 	var sim := detail.sim
-	var mine := ["SPOT SHOT", "AIMS ITSELF AT THE CROSSING",
+	var mine := ["SPOT SHOT",
 			PlasmaDisplay.transducer_text(sim.transducer_heat(), sim.transducer_mark(), sim.transducer_locked()),
 			ReactorDetail.heat_figure_text(sim.transducer_heat(), sim.spot_shot_firming())]
 	for i in shown.size():

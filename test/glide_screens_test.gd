@@ -40,7 +40,7 @@ func test_a_plotted_glide_shows_on_navigation_and_the_drive() -> void:
 	assert_float(sim.glide_plotted()).is_equal(300.0)
 
 	assert_str(_written(habitat, "Navigation")).contains("Glide 300 m plotted")
-	assert_str(_written(habitat, "Drive")).contains("Glide 300 m plotted")
+	assert_str(_written(habitat, "Drive").to_lower()).contains("glide 300 m plotted")
 
 
 func test_a_glide_plotted_under_the_drives_autopilot_shows_plotted_with_nothing_pending() -> void:
@@ -49,7 +49,7 @@ func test_a_glide_plotted_under_the_drives_autopilot_shows_plotted_with_nothing_
 	assert_bool(sim.autopilot(DiveSimulation.STATION_DRIVE)).is_true()
 
 	var drive := _written(habitat, "Drive")
-	assert_str(drive).contains("Glide 300 m plotted")
+	assert_str(drive.to_lower()).contains("glide 300 m plotted")
 	assert_str(drive.to_upper()).contains("NOTHING PENDING")
 	assert_str(drive.to_upper()).not_contains("PENDING ·")
 	assert_str(_written(habitat, "Navigation").to_upper()).not_contains("PENDING ·")
@@ -65,7 +65,7 @@ func test_a_running_glide_shows_its_range_left_and_state() -> void:
 	assert_str(_written(habitat, "Drive")).contains("GLIDE  " + left)
 	assert_str("\n".join(_power_tab(habitat))).contains("GLIDE: no Wobble")
 	assert_str(_written(habitat, "Reactor").to_lower()).not_contains("nan")
-	assert_str(_written(habitat, "Bore Station")).contains("No Column in the Bore")
+	assert_str(_written(habitat, "Bore Station")).contains("NO COLUMN")
 
 
 func test_after_a_glide_the_screens_say_the_head_is_at_idle() -> void:

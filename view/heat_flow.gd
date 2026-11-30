@@ -160,33 +160,24 @@ func _draw_drips(g: Dictionary, under: float) -> void:
 				StationTheme.faded(StationTheme.CAUTION_COLOUR, 0.85 * (1.0 - phase * 0.6)))
 
 
-## The close-up's words: the Head's name on it, each hull branch's share and
-## where it goes, the Column's share under its branch (and the crew's
-## setting beside it when the pumps fall short of it), and what drips.
+## The close-up's words: the Head's name on it, each hull branch's share,
+## the Column's share under its branch (and the crew's setting beside it
+## when the pumps fall short of it). The drips are named by the figure under
+## the flow (survey value lost).
 func _draw_words(g: Dictionary) -> void:
 	var font := StationTheme.font()
 	var small := StationTheme.PANEL_FONT_SMALL
-	var tiny := StationTheme.PANEL_FONT_TINY
-	draw_string(font, Vector2(g.from, g.top + g.head_px / 2.0 + 4.0), "HEAD · all the heat",
+	draw_string(font, Vector2(g.from, g.top + g.head_px / 2.0 + 4.0), "HEAD",
 			HORIZONTAL_ALIGNMENT_CENTER, g.wide, small, StationTheme.SCREEN_COLOUR)
 	var side := "HULL %d%%" % roundi(hull_share(sim) * 50.0)
 	var left: float = g.margin + 6.0
-	var right: float = size.x - g.margin - 6.0
 	var width := size.x - 2.0 * left
 	draw_string(font, Vector2(left, g.bend - 8.0), side, HORIZONTAL_ALIGNMENT_LEFT, -1, small, StationTheme.NOW_COLOUR)
 	draw_string(font, Vector2(left, g.bend - 8.0), side, HORIZONTAL_ALIGNMENT_RIGHT, width, small,
 			StationTheme.NOW_COLOUR)
-	draw_string(font, Vector2(left, g.bend - 22.0), "to the rock", HORIZONTAL_ALIGNMENT_LEFT, -1, tiny,
-			StationTheme.LEGEND_COLOUR)
-	draw_string(font, Vector2(left, g.bend - 22.0), "to the rock", HORIZONTAL_ALIGNMENT_RIGHT, width, tiny,
-			StationTheme.LEGEND_COLOUR)
 	var share := roundi(column_share(sim) * 100.0)
 	var column := "COLUMN %d%%" % share
 	if roundi(sim.heat_split() * 100.0) != share:
 		column += " · SET %d%%" % roundi(sim.heat_split() * 100.0)
 	draw_string(font, Vector2(0.0, g.bottom + 14.0), column, HORIZONTAL_ALIGNMENT_CENTER, size.x, small,
 			StationTheme.SELECTED_COLOUR)
-	if drips() > 0:
-		draw_string(font, Vector2(g.middle + maxf(g.column / 2.0, 4.0) + 14.0, g.bottom - 6.0),
-				"survey value lost drips off", HORIZONTAL_ALIGNMENT_LEFT, right - g.middle, tiny,
-				StationTheme.CAUTION_COLOUR)

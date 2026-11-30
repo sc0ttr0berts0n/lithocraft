@@ -4,7 +4,7 @@
 ## pace it keeps (CommsStrips.refresh()).
 ##
 ##   TRANSMISSION  the record going up as a ribbon of pieces, lit as each
-##                 goes, the last (outlined green) the one that pays; how
+##                 goes, the last (outlined green, unnamed) the one that pays; how
 ##                 much has gone as a share, the rate and the time to go,
 ##                 speed-test style; for a few seconds after a record is
 ##                 paid, "PAID · its name" in green. LINK STOP / START
@@ -23,8 +23,8 @@
 ##                 newest first, to click; READ marks the oldest unread read.
 ##   RESCUE        while stranded: the rescue's time against the stranding
 ##                 clock, red when the clock runs out first.
-##   STORE         while stranded: the emergency store, and that stopping the
-##                 link keeps it.
+##   STORE         while stranded: the emergency store, and the link's draw
+##                 on it (LINK STOP / START keeps it).
 ##
 ## It reads the simulation and what Comms' crew has picked, and keeps no
 ## state. Its writing is Labels under the pair's Theme; its colours are
@@ -55,13 +55,11 @@ var sim: DiveSimulation
 var comms: CommsStation
 
 var _title := Label.new()
-var _subtitle := Label.new()
 var _tunnel := TunnelPanel.new()
 ## The figures under a picture, each {figure, unit, caption}.
 var _figures: Array[Dictionary] = []
 var _note := Label.new()
 var _caption := Label.new()
-var _ribbon_words := Label.new()
 ## QUEUE's rows, each {pick, name, amount}.
 var _rows: Array[Dictionary] = []
 ## MESSAGES': the one shown whole, its heading, and the others' rows, each
@@ -81,20 +79,20 @@ var _group := Rect2()
 
 # --- What it shows ------------------------------------------------------------
 
-## The close-up's title and what it says under it, for the selected strip.
-func heading() -> Array[String]:
+## The close-up's title, for the selected strip.
+func heading() -> String:
 	match comms.selected_strip:
 		CommsStation.QUEUE:
-			return ["Queue", "drag to reorder · the top goes first"]
+			return "Queue"
 		CommsStation.LINK:
-			return ["The link", "its mode follows the tunnel · never chosen"]
+			return "The link"
 		CommsStation.MESSAGES:
-			return ["Surface control", "the Checklist stays on Tab"]
+			return "Surface control"
 		CommsStation.RESCUE:
-			return ["Rescue", "down the open tunnel, through the sealed length"]
+			return "Rescue"
 		CommsStation.STORE:
-			return ["Emergency store", "what the link runs on while stranded"]
-	return ["Transmission", "a record pays only once all of it has gone"]
+			return "Emergency store"
+	return "Transmission"
 
 
 ## The figures under the picture for the selected strip, each [figure, unit,
@@ -109,28 +107,28 @@ func figures() -> Array:
 			var rate := sim.link_rate()
 			var to_go := TunnelPanel.time_to_go((record.length - sent) / rate) + " to go" if rate > 0.0 else "no rate"
 			return [["%d%%" % floori(sent / record.length * 100.0), "",
-					"%.1f of %.1f m · pays at 100%%" % [sent, record.length], StationTheme.NOW],
+					"%.1f of %.1f m" % [sent, record.length], StationTheme.NOW],
 				["%.2f" % rate, "m/s", "%s · %s" % [_how_it_goes(), to_go],
 					StationTheme.NOW if rate > 0.0 else StationTheme.CAUTION]]
 		CommsStation.LINK:
 			var light := sim.link_mode() == DiveSimulation.LINK_LIGHT
 			var seal := sim.metres_to_seal()
-			return [["LIGHT" if light else "SOUND", "", "up the open tunnel" if light else "through the sealed rock",
+			return [["LIGHT" if light else "SOUND", "", "open tunnel" if light else "sealed",
 					StationTheme.NOW if light else StationTheme.CAUTION],
 				["%.2f" % sim.link_rate(), "m/s", _rate_why(), StationTheme.NOW],
 				["—" if is_nan(seal) else "%d" % roundi(seal), "" if is_nan(seal) else "m",
-					("sealed" if sim.tunnel_sealed() else "no dense rock in the Column") if is_nan(seal)
-					else "until the Tail seals it", StationTheme.LEGEND if is_nan(seal) else StationTheme.CAUTION]]
+					("sealed" if sim.tunnel_sealed() else "no seal ahead") if is_nan(seal)
+					else "to the seal", StationTheme.LEGEND if is_nan(seal) else StationTheme.CAUTION]]
 		CommsStation.RESCUE:
 			var rescue := sim.rescue_time()
 			var clock := sim.stranding_clock()
-			return [[DiveNotices.duration(rescue), "", "until the rescuers break through", StationTheme.NOW],
-				[DiveNotices.duration(clock), "", "the stranding clock (Thermal's)",
+			return [[DiveNotices.duration(rescue), "", "to rescue", StationTheme.NOW],
+				[DiveNotices.duration(clock), "", "to hull failure",
 					StationTheme.WARNING if clock < rescue else StationTheme.NOW]]
 		CommsStation.STORE:
 			var share := sim.emergency_store() / sim.emergency_store_capacity()
-			return [["%d%%" % roundi(share * 100.0), "", "of the emergency store left", StationTheme.CAUTION],
-				[CommsStrips.rate_words(sim), "", "the link draws on it while it sends", StationTheme.NOW]]
+			return [["%d%%" % roundi(share * 100.0), "", "left", StationTheme.CAUTION],
+				[CommsStrips.rate_words(sim), "", "link", StationTheme.NOW]]
 	return []
 
 
@@ -140,15 +138,11 @@ func note() -> Array:
 	match comms.selected_strip:
 		CommsStation.TRANSMISSION, CommsStation.LINK:
 			if not TunnelPanel.seal_warning(sim).is_empty():
-				return ["THE TUNNEL SEALS SOON · THE LINK DROPS TO SOUND · SEND WHAT MATTERS FIRST",
-						StationTheme.CAUTION]
+				return ["TUNNEL SEALS SOON", StationTheme.CAUTION]
 		CommsStation.RESCUE:
 			if sim.stranding_clock() < sim.rescue_time():
-				return ["THE CLOCK RUNS OUT FIRST", StationTheme.WARNING]
-			return ["the rescue wins at this cooling · the last transmission still goes up on the store",
-					StationTheme.ENGAGED]
-		CommsStation.STORE:
-			return ["stop the link to keep the store for a relight", StationTheme.LEGEND]
+				return ["HULL FAILS FIRST", StationTheme.WARNING]
+			return ["RESCUE FIRST", StationTheme.ENGAGED]
 	return ["", StationTheme.NOW]
 
 
@@ -159,9 +153,9 @@ func paid_words() -> String:
 	return "PAID · %s" % CommsStation.record_name(record) if record else ""
 
 
-## QUEUE's caption: whose order it is and what has been paid.
+## QUEUE's caption: what has been paid.
 func queue_caption() -> String:
-	return "the crew's order · click a record to select it · paid %.0f" % sim.paid()
+	return "PAID %.0f" % sim.paid()
 
 
 ## The whole message shown, as its words; "" with none arrived.
@@ -186,7 +180,7 @@ func texts() -> PackedStringArray:
 
 ## Every Label of the panel, showing or not, its controls' among them.
 func labels() -> Array[Label]:
-	var all: Array[Label] = [_title, _subtitle, _note, _caption, _ribbon_words, _message_head, _message, _move_name]
+	var all: Array[Label] = [_title, _note, _caption, _message_head, _message, _move_name]
 	for figure in _figures:
 		all.append_array([figure.figure, figure.unit, figure.caption])
 	for row in _rows:
@@ -247,13 +241,10 @@ func refresh() -> void:
 func _init() -> void:
 	clip_contents = true
 	_own(_title, StationTheme.PANEL_FONT_SMALL, true, StationTheme.TRACKING_WIDE)
-	_own(_subtitle, StationTheme.PANEL_FONT_TINY, false, StationTheme.TRACKING_WIDE)
 	_own(_note, StationTheme.PANEL_FONT_SMALL)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_own(_caption, StationTheme.PANEL_FONT_SMALL)
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_own(_ribbon_words, StationTheme.PANEL_FONT_TINY)
-	_ribbon_words.text = "the last piece (green) is the one that pays"
 	_tunnel.header = false
 	_tunnel.visible = false
 	_tunnel.watched_at = DiveSimulation.STATION_COMMS
@@ -315,9 +306,8 @@ func _how_it_goes() -> String:
 	if not sim.uploading():
 		return "LINK STOPPED"
 	if sim.transmission_paused():
-		return "HELD by Quiet Ship, loses nothing"
-	return "by light up the open tunnel" if sim.link_mode() == DiveSimulation.LINK_LIGHT \
-			else "by sound through the rock"
+		return "HELD · QUIET SHIP"
+	return "LIGHT" if sim.link_mode() == DiveSimulation.LINK_LIGHT else "SOUND"
 
 
 ## Why the link's rate is what it is (TunnelPanel.link_line()'s reasons).
@@ -325,22 +315,19 @@ func _rate_why() -> String:
 	if not sim.uploading():
 		return "STOPPED"
 	if sim.transmission_paused():
-		return "held by Quiet Ship"
+		return "held · Quiet Ship"
 	if sim.tunnel_sealed():
-		return "slow, through rock"
+		return "through rock"
 	if sim.rough_tunnel_runs() > 0:
 		var runs := sim.rough_tunnel_runs()
-		return "%d%% of the light, %d rough stretch%s" % [roundi(100.0 * sim.link_light_share()), runs,
+		return "%d%% light · %d rough stretch%s" % [roundi(100.0 * sim.link_light_share()), runs,
 				"" if runs == 1 else "es"]
-	return "fast, glass tunnel"
+	return "glass tunnel"
 
 
 func _write() -> void:
 	var strip := comms.selected_strip
-	var said := heading()
-	_title.text = said[0].to_upper()
-	_subtitle.text = said[1].to_upper()
-	_mean(_subtitle, StationTheme.LEGEND)
+	_title.text = heading().to_upper()
 	var shown_figures := figures()
 	for i in _figures.size():
 		var figure: Dictionary = _figures[i]
@@ -360,13 +347,11 @@ func _write() -> void:
 	_mean(_note, noted[1])
 	_tunnel.sim = sim
 	_tunnel.visible = strip == CommsStation.LINK
-	_ribbon_words.visible = strip == CommsStation.TRANSMISSION and sim.transmission() != null
-	_mean(_ribbon_words, StationTheme.LEGEND)
 	_caption.text = ""
 	if strip == CommsStation.QUEUE:
 		_caption.text = queue_caption()
 	elif strip == CommsStation.TRANSMISSION and sim.transmission() == null:
-		_caption.text = "nothing going up: %s" % ("link stopped" if not sim.uploading() else "nothing aboard")
+		_caption.text = "LINK STOPPED" if not sim.uploading() else "NOTHING ABOARD"
 	_mean(_caption, StationTheme.LEGEND)
 	if strip == CommsStation.TRANSMISSION and comms.just_paid() != null:
 		_caption.text = paid_words()
@@ -423,9 +408,9 @@ func _write_messages(on: bool) -> void:
 					"" if comms.is_read(shown) else " · NEW"]
 			_message.text = messages[shown]
 		elif sim.messages_on_the_way() > 0:
-			_message.text = "A message is coming down the link."
+			_message.text = "INCOMING"
 		else:
-			_message.text = "Nothing from surface control yet."
+			_message.text = "NO MESSAGES"
 		_mean(_message_head, StationTheme.LEGEND if shown < 0 or comms.is_read(shown) else StationTheme.SELECTED)
 		_mean(_message, StationTheme.NOW)
 	# The others, newest first, the shown one left out.
@@ -448,13 +433,11 @@ func _write_messages(on: bool) -> void:
 
 func _place() -> void:
 	_title.position = Vector2.ZERO
-	_subtitle.position = Vector2(size.x - _subtitle.get_minimum_size().x, 2.0)
 	var strip := comms.selected_strip
 	var y := _TITLE_PX + _GAP_PX
 	if strip in [CommsStation.TRANSMISSION, CommsStation.LINK]:
 		_tunnel.position = picture_rect().position
 		_tunnel.size = picture_rect().size
-		_ribbon_words.position = picture_rect().end - _ribbon_words.get_minimum_size() - Vector2(6.0, 4.0)
 		y = picture_rect().end.y + _GAP_PX
 	y = _place_figures(y)
 	if not _note.text.is_empty():

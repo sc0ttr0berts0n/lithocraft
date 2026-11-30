@@ -135,8 +135,8 @@ static func draw_column(canvas: CanvasItem, plot: Rect2, from_m: float, to_m: fl
 	if sim.gliding():
 		canvas.draw_rect(Rect2(head_x, top, tail_x - head_x, bottom - top), StationTheme.faded(StationTheme.CAUTION_COLOUR, 0.45))
 		if not mini:
-			PlasmaDisplay.draw_caption(canvas, Vector2(plot.get_center().x - 90.0, (top + bottom) / 2.0 + 4.0),
-					"MELT · NO COLUMN IN A GLIDE", StationTheme.NOW_COLOUR)
+			PlasmaDisplay.draw_caption(canvas, Vector2(plot.get_center().x - 14.0, (top + bottom) / 2.0 + 4.0),
+					"MELT", StationTheme.NOW_COLOUR)
 	else:
 		_draw_rock(canvas, x, top, bottom, maxf(0.0, from_m), minf(length, to_m), sim)
 		for feature in sim.features_in_column():
@@ -487,7 +487,7 @@ func _write() -> void:
 	var feature := locked_feature(sim)
 	if assay == null or feature == null:
 		assay_writing.first.text = "no spot"
-		_assay_left.text = "Arm not locked on"
+		_assay_left.text = ""
 		_assay_right.text = ""
 	else:
 		assay_writing.first.text = feature_name(feature) if assay.sureness >= 1.0 else "reading…"
