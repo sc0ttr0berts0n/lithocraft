@@ -6,11 +6,11 @@
 # Debug commands: debug_strand.
 
 # 585 m down at full power for four minutes: a record going up, the ribbon of pieces filling, others waiting in QUEUE,
-# LINK on SOUND with the rate (the tunnel sealed behind in the granite: on LIGHT a queue drains too fast to show); the close-up's time to go, LINK [B] and AUTOPILOT [E].
+# LINK on LIGHT with the rate; the close-up's time to go, LINK [B] and AUTOPILOT [E].
 transmission with a queue: --look Comms --time 240 --do "0 start_below 585" --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_autopilot reactor true"
 
 # A minute into the First dive: nothing aboard yet to send, the link open.
 early, nothing to send: --look Comms --time 60 --do "0 set_power 0.5"
 
-# Stranded at 1 s, 300 m down (the Tail must be below the surface): RESCUE and STORE strips added under the others.
-stranded, rescue and store: --look Comms --time 5 --do "0 start_below 300" --do "0 set_power 0.5" --do "1 debug_strand"
+# Stranded at 1 s: RESCUE and STORE strips added under the others.
+stranded, rescue and store: --look Comms --time 5 --do "1 debug_strand"

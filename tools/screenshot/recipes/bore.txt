@@ -7,12 +7,10 @@
 
 # Halted past the concretions, locked on to them (feature 1) at 1 s: the lock on COLUMN's strip and in words, the zoom
 # following the spot, ASSAY's trace building; ARM LOCKED lit.
-# Locked on, the crew ride the Arm facing the Column, so these tiles look from there, turned to the pair beside them.
-locked on: --look column --time 3 --turn 85 --do "0 start_below 131.5" --do "0 set_power 0" --do "1 set_observed_feature 1"
+locked on: --look "Bore Station" --time 3 --do "0 start_below 131.5" --do "0 set_power 0" --do "1 set_observed_feature 1"
 
-# Locked on and under way slowly: from 10 s the feature nears the Tail, NEAR THE TAIL lit, the time to the Tail short
-# (about 3.5 s at 14 s; it passes the Tail and the lock ends near 17.5 s).
-near the Tail: --look column --time 14 --turn 85 --do "0 start_below 131.5" --do "0 set_power 0.3" --do "1 set_observed_feature 1"
+# Locked on and under way slowly: by 40 s the feature nears the Tail, NEAR THE TAIL lit, the time to the Tail short.
+near the Tail: --look "Bore Station" --time 40 --do "0 start_below 131.5" --do "0 set_power 0.3" --do "1 set_observed_feature 1"
 
 # Riding the Arm (#199): turned 70 deg to the right from facing the Column, the pair held beside the crew, to their right.
 riding, the pair beside the crew: --look column --time 4 --turn 70 --do "0 start_below 131.5" --do "0 set_power 0" --do "1 set_observed_feature 1"

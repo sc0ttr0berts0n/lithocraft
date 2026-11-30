@@ -18,5 +18,5 @@ hot hull: --look Thermal --time 90 --do "0 set_power 1"
 # A 2000 m Glide from 1 s: the GLIDE HEAT strip shows, the Head's heat CLIMBING.
 Glide heat climbing: --look Thermal --time 20 --do "1 set_autopilot reactor true" --do "1 plot_glide 2000" --do "1 start_glide"
 
-# Stranded at 1 s, 300 m down (the Tail must be below the surface): STRANDING's clock against the rescue, EMERGENCY STORE's strip with what is left and how long it lasts.
-stranded, store drawing: --look Thermal --time 5 --do "0 start_below 300" --do "0 set_power 0.5" --do "1 debug_strand"
+# Stranded at 1 s: STRANDING's clock against the rescue, EMERGENCY STORE's strip with what is left and how long it lasts.
+stranded, store drawing: --look Thermal --time 5 --do "1 debug_strand"
