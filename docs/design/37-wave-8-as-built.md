@@ -40,6 +40,9 @@ Vocabulary follows `GLOSSARY.md`; the conventions are in `docs/conventions/scree
 ## The integrator's seams
 
 - The merges were clean but for `reactor.txt`, where dev's looker had moved "PULSE and the transducer's heat" to 9 s; kept, with #222's POWER tiles.
+- **The cost budget** was over on the merge: the spot shot's section, fetched every frame at the Reactor (about 3.5 ms a call), put "seated at the Reactor" at 16.7 baselines against 13. The section is now fetched only when stale; the run after: COST OK, seated at the Reactor 7.6 ms mean (11.8 baselines), the worst frame 20.0 ms (31 against 60).
+- NavigationDetail scaled its click places by the point cloud's size before it was laid out (a non-finite size error in the cost run); guarded.
+- `scenario_test` sends COURSE TO TARGET among the crew's intentions, at a label no Orders name.
 - Keys: Navigation's new keys bind nowhere else at Navigation; the Sweep's range moved from G / T to [ / ], since G is the scope's 3D view and T COURSE TO TARGET.
 - Recipes: Comms' "transmission with a queue" reads LINK on SOUND (the tunnel has sealed by then); thermal's comments in °C; new tiles for #223's histories, PAID and rock names, #221's section and #197's tabs, strips, zoom and 3D view.
 

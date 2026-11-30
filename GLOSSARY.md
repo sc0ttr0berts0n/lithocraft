@@ -298,8 +298,8 @@ The Station that senses the Medium ahead and plots the Course.
 _Avoid_: Sonar, radar, helm
 
 **Scope**:
-Navigation's picture of its scan on the PLOT tab: the plan, north up, over the section along the Course, zoomed from 100 m to 10 km; zoomed out it is the dive's map, and the Course is dialled and sent with EXEC on it.
-_Avoid_: Moving map (dropped in #197), radar screen
+Navigation's picture of its scan on the PLOT tab: the plan, north up, over the section along the Course, zoomed from 100 m to 10 km; zoomed out it is the dive's map (the moving map it replaced was dropped in #197), and the Course is dialled and sent with EXEC on it.
+_Avoid_: Radar screen
 
 **Assay**:
 The Bore Station's reading of a spot on the Column through the glass: a laser's flash read as element lines, begun by locking on from the Arm and surer the longer it reads; it ends read in full, out through the Tail, or sold at the surface, and pays as sure as it got; the least of what the Bore Station can do.

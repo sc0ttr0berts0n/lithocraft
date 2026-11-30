@@ -547,7 +547,9 @@ func _place_picture(y: float) -> float:
 	if scan:
 		scan.set_pixels(Vector2i(_picture.size))
 		var panes := scan.pane_rects()
-		var scale := _picture.size / StationPanel.layout_size(scan)
+		var laid_out := StationPanel.layout_size(scan)
+		# Before the point cloud's viewport is laid out it has no size to scale by.
+		var scale := _picture.size / laid_out if laid_out.x > 0.0 and laid_out.y > 0.0 else Vector2.ZERO
 		for i in 2:
 			var button: PanelButton = [_on_plan, _on_section][i]
 			var pane: Rect2 = panes[i] if i < panes.size() else Rect2()

@@ -10,8 +10,8 @@
 ## the stretch of path where the crossing may lie, at one scale both ways, so
 ## angles are drawn true. Every place, the aim and the width are the
 ## simulation's (spot_shot_axis(), spot_shot_half_angle(),
-## spot_shot_crossing(), spot_shot_section()); it keeps only what it fetched
-## at the panel's last refresh.
+## spot_shot_crossing(), spot_shot_section()); it keeps only what it fetched,
+## the Boundary's section fetched afresh only when stale (_stale()).
 class_name SpotShotSection
 extends Control
 
@@ -23,6 +23,14 @@ const _ROOM := 0.18
 const _LEAST_SPAN_M := 40.0
 ## Places the Boundary is drawn through across the section.
 const SECTION_PLACES := 48
+## The section is fetched again (it walks every patch, a few milliseconds)
+## only when it would look otherwise (wave 8's cost budget): the scan changed,
+## the crossing moved this many metres, the stretch shown ran past what was
+## fetched (fetched this share of its span wider each side), or this many
+## dive-seconds passed, so the doubt's band keeps up with the Head.
+const _REFETCH_M := 0.5
+const _REFETCH_ROOM := 0.15
+const _REFETCH_S := 1.0
 ## The shot's cone is drawn this much past the crossing (the prototype's).
 const _CONE_PAST := 1.08
 ## Pixels: the Head's dot, the crossing's ring, dashes and gaps.
@@ -41,6 +49,9 @@ var _onward := Vector3.RIGHT
 var _scale := 1.0
 var _head_px := Vector2.ZERO
 var _section := LookAhead.Section.new()
+## What _section was fetched for: {revision, crossing, behind, beyond, time},
+## behind and beyond metres along _onward from the crossing; empty for none.
+var _fetched := {}
 
 
 func _init() -> void:
@@ -96,12 +107,25 @@ func refresh() -> void:
 	var crossing := sim.spot_shot_crossing()
 	if is_nan(crossing.x):
 		_section = LookAhead.Section.new()
+		_fetched = {}
 	else:
 		var across := (crossing - _origin).dot(_onward)
-		var left := -_head_px.x / _scale
-		var right := (size.x - _head_px.x) / _scale
-		_section = sim.spot_shot_section(across - left, right - across, SECTION_PLACES)
+		var behind := across + _head_px.x / _scale
+		var beyond := (size.x - _head_px.x) / _scale - across
+		if _stale(crossing, behind, beyond):
+			var room := (behind + beyond) * _REFETCH_ROOM
+			_section = sim.spot_shot_section(behind + room, beyond + room, SECTION_PLACES)
+			_fetched = {revision = sim.scan_revision(), crossing = crossing, behind = behind + room,
+					beyond = beyond + room, time = sim.dive_time()}
 	queue_redraw()
+
+
+## Whether the section fetched last no longer serves: see _REFETCH_M.
+func _stale(crossing: Vector3, behind: float, beyond: float) -> bool:
+	return _fetched.is_empty() or _fetched.revision != sim.scan_revision() \
+			or crossing.distance_to(_fetched.crossing) > _REFETCH_M \
+			or behind > _fetched.behind or beyond > _fetched.beyond \
+			or sim.dive_time() - _fetched.time >= _REFETCH_S
 
 
 # --- Inside -------------------------------------------------------------------
