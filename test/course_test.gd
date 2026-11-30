@@ -56,6 +56,7 @@ func test_a_drive_nobody_is_at_still_turns_the_lithocraft_toward_the_course() ->
 ## second on the way.
 func _turn_onto_level_course(sim: DiveSimulation) -> Dictionary:
 	sim.set_course(0.0, 0.0)
+	sim.exec_pending()  # Under the Drive's autopilot the Course waits for EXEC (#195).
 	var seconds := 0.0
 	var hottest := 0.0
 	while absf(sim.pitch()) > 1.0 and seconds < 20000.0:

@@ -124,6 +124,8 @@ func test_the_probe_steps_the_habitat_one_game_step_a_frame_and_its_twin_beside_
 	var habitat := DiveTestKit.staged_habitat(self, Scenario.shift_drill())
 	var probe := CostProbe.new(habitat)
 	var sim: DiveSimulation = habitat.simulation()
+	# Hand-flying: the Drive's autopilot would back full power off as it slips.
+	probe.send(&"set_autopilot", [DiveSimulation.STATION_DRIVE, false])
 	probe.send(&"set_power", [1.0])
 
 	for frame in 5:

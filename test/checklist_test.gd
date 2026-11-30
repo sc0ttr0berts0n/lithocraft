@@ -437,6 +437,7 @@ func test_the_sandstone_and_granite_steps_tick_as_each_is_done() -> void:
 	# the Lithocraft begins it, whatever the Checklist has next.
 	assert_int(_turn_warnings(sim)).is_equal(0)
 	sim.set_course(0.0, -90.0)
+	sim.exec_pending()  # Under the Drive's autopilot the Course waits for EXEC (#195).
 	assert_bool(DiveTestKit.fly_until(sim, func(s: DiveSimulation) -> bool: return _turn_warnings(s) > 0, 3000.0, 0.5)).is_true()
 	assert_int(_turn_warnings(sim)).is_equal(1)
 

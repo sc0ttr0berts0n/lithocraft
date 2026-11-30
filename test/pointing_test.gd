@@ -234,7 +234,7 @@ func test_in_the_habitat_the_centre_dot_names_a_reading_inside_every_stations_in
 	# its instrument: the Reactor's Head wear, the Drive's speed, Thermal's
 	# hull temperature, the Bore Station's overview of the Column and Comms' tunnel are readings by name,
 	# Navigation's point cloud a display.
-	for wanted: Array in [["Reactor", &"head_wear"], ["Reactor", &"standby"], ["Drive", &"speed"],
+	for wanted: Array in [["Reactor", &"head_wear"], ["Reactor", &"standby"], ["Drive", &"pick_speed"],
 			["Thermal", &"hull_temperature"], ["Thermal", &"heat_split"],
 			["Bore Station", &"column_overview"], ["Comms", &"tunnel"], ["Navigation", &""]]:
 		var station := DiveTestKit.station(habitat, wanted[0])

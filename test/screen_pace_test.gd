@@ -57,6 +57,7 @@ const PACED_AT := {
 	"CommsStrips": DiveSimulation.STATION_COMMS,
 	"PlasmaDisplay": DiveSimulation.STATION_REACTOR,
 	"FlightDisplay": DiveSimulation.STATION_DRIVE,
+	"DriveGlance": DiveSimulation.STATION_DRIVE,
 }
 
 

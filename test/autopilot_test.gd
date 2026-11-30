@@ -23,14 +23,13 @@ func _offs(events: Array) -> Array:
 
 
 ## Every crew command that changes a Station's setting, by the Station it
-## belongs to.
+## belongs to. Not the Drive's levers, throttle and steering effort, nor its
+## way back to the Course, which leave its autopilot engaged (#195,
+## pending_set_test.gd).
 func _setting_commands() -> Array:
 	return [
-		[DiveSimulation.STATION_DRIVE, func(s: DiveSimulation) -> void: s.set_power(0.6)],
-		[DiveSimulation.STATION_DRIVE, func(s: DiveSimulation) -> void: s.set_steering_effort(0.5)],
 		[DiveSimulation.STATION_DRIVE, func(s: DiveSimulation) -> void: s.nudge_pitch(-1.0)],
 		[DiveSimulation.STATION_DRIVE, func(s: DiveSimulation) -> void: s.nudge_heading(1.0)],
-		[DiveSimulation.STATION_DRIVE, func(s: DiveSimulation) -> void: s.end_override()],
 		[DiveSimulation.STATION_NAVIGATION, func(s: DiveSimulation) -> void: s.set_course(90.0, 0.0)],
 		[DiveSimulation.STATION_NAVIGATION, func(s: DiveSimulation) -> void: s.set_quiet_ship(true)],
 		[DiveSimulation.STATION_THERMAL, func(s: DiveSimulation) -> void: s.set_heat_split(0.5)],

@@ -135,17 +135,19 @@ static func glide_plot_all(sim: DiveSimulation) -> float:
 	return minf(shows, sim.glide_reach()) if shows > 0.0 else sim.glide_reach()
 
 
-## Plot the Course's pitch, dive / level / climb.
+## Plot the Course's pitch, dive / level / climb. Each key steps from the
+## Course as dialled (DiveSimulation.dialled_heading()): under the Drive's
+## autopilot a pending one, so steps add up until EXEC (#195).
 func _key_plot_pitch(index: int) -> void:
-	sim.set_course(sim.course_heading(), PITCHES[index])
+	sim.set_course(sim.dialled_heading(), PITCHES[index])
 
 
 func _key_plot_pitch_step(index: int) -> void:
-	sim.set_course(sim.course_heading(), sim.course_pitch() + minus_plus(index) * PITCH_STEP)
+	sim.set_course(sim.dialled_heading(), sim.dialled_pitch() + minus_plus(index) * PITCH_STEP)
 
 
 func _key_plot_heading_step(index: int) -> void:
-	sim.set_course(sim.course_heading() + minus_plus(index) * HEADING_STEP, sim.course_pitch())
+	sim.set_course(sim.dialled_heading() + minus_plus(index) * HEADING_STEP, sim.dialled_pitch())
 
 
 func _key_pulse(_index: int) -> void:
@@ -172,13 +174,13 @@ func _key_beam_pulsing(_index: int) -> void:
 ## The Glide's plot shorter (-) / longer (=), the simulation holding it to
 ## what the scan shows.
 func _key_plot_glide_step(index: int) -> void:
-	sim.plot_glide(maxf(sim.glide_plotted() + minus_plus(index) * GLIDE_STEP_M, 0.0))
+	sim.plot_glide(maxf(sim.dialled_glide() + minus_plus(index) * GLIDE_STEP_M, 0.0))
 
 
 ## A Glide of all the scan shows along the Course (or all the heat allows),
 ## or with one plotted, none: a second press undoes the first (finding 13).
 func _key_plot_glide_all(_index: int) -> void:
-	sim.plot_glide(0.0 if sim.glide_plotted() > 0.0 else glide_plot_all(sim))
+	sim.plot_glide(0.0 if sim.dialled_glide() > 0.0 else glide_plot_all(sim))
 
 
 ## Start a Sweep (V), or cut the running one short.
