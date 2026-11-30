@@ -1191,8 +1191,8 @@ func _boundary_marks(place: Callable, area: Vector2, outlines: Array = []) -> Pa
 
 ## What every view shows, through its own `place` (a place from the Head, in
 ## metres, to the pane's pixels), in three layers: under the scan
-## (_draw_under_scan()) the Beam's cone, the Sweep's progress and the
-## targets; the scan itself (_draw_scan()) the rock's density colours
+## (_draw_under_scan()) listening's band (ListeningBand), the Beam's cone,
+## the Sweep's progress and the targets; the scan itself (_draw_scan()) the rock's density colours
 ## (_density_areas()), the Inferred Boundaries and the points; over it
 ## (_draw_over_scan()) the Sweep's leading edge, so the points never bury
 ## it, the Course, the projected path and the vessel, so the vessel and what
@@ -1200,6 +1200,7 @@ func _boundary_marks(place: Callable, area: Vector2, outlines: Array = []) -> Pa
 ## own (_pane_labels()), over everything with the outline of the colour the
 ## centre dot is on.
 func _draw_under_scan(canvas: Control, place: Callable) -> void:
+	ListeningBand.draw(canvas, sim.listening(), sim.head_position(), place)
 	_draw_beam(canvas, place)
 	_draw_sweep(canvas, place)
 	_draw_targets(canvas, place)

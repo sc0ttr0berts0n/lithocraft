@@ -86,6 +86,9 @@ const _HEAD_SPIN_RATE := 0.25
 ## line is announced, so the Reactor Station can prepare for the Shift. Tuned
 ## for play (ADR 0001).
 const _BOUNDARY_APPROACH_M := 30.0
+## How far apart, metres, the places a Boundary's lie is worked out from
+## (_surface_normal()): finer than its waves. Not tuned.
+const _NORMAL_STEP_M := 1.0
 
 ## A Checklist step's state, as checklist() gives it: still to do, done, or
 ## missed (its phase was left behind first).
@@ -315,6 +318,13 @@ var _announced_index := -1
 ## beyond it, which STANDBY previews. It is handed the patches and the Head's
 ## movement, never the layout.
 var _look := LookAhead.new()
+## Listening (sim/listening.gd): the Head's own cutting heard back off the
+## next Boundary, handed to the look-ahead beside the patches.
+var _listening := Listening.new()
+## How hard the Head cut in the last step, 0 (not at all) to 1: the gripped
+## share of the Drive's power, while the Head spins (_crawl()); 0 in a Glide
+## and stranded. Listening's source.
+var _cutting := 0.0
 ## Where the projected path crosses the Inferred Boundary ahead
 ## (LookAhead.crossing_on()), [] for none, and what it was found for
 ## (_look_ahead()): the guess is as sure as the scan is of the Boundary there.
@@ -1571,6 +1581,7 @@ func _crawl(dt: float) -> void:
 	# The grip waves can only push as hard as the wall holds; the rest slips.
 	var gripped_power := _gripped(power, medium)
 	_slip = 0.0 if power <= 0.0 else (power - gripped_power) / power
+	_cutting = clampf(gripped_power * _head_activity, 0.0, 1.0)
 	_speed = _speed_on(gripped_power, medium)
 	# Every system that draws power makes heat: the Drive (power lost to slip
 	# included; less while the Head idles; more while it steers), Thermal and
@@ -1599,6 +1610,7 @@ func _crawl(dt: float) -> void:
 ## hull. Nothing grips, so nothing slips and nothing steers in the Crawl's
 ## way; the jet carries most of the heat away aft and roars.
 func _glide_on(dt: float) -> void:
+	_cutting = 0.0  # The jet melts the face; nothing cuts it.
 	var power := _budget.drive_draw()
 	_speed = Glide.speed(power, _medium_here().hardness)
 	_glide.spin(dt, _glide.left(_position), _speed)
@@ -3645,7 +3657,24 @@ func standby_odds() -> float:
 	return _look.guess().odds_in_band(_plasma.counter_wave(CHANNEL_STANDBY), band())
 
 
-## Seconds until the Head reaches the Boundary ahead, the scan's best figure:
+## What listening hears of the next Boundary ahead (Listening.Heard): where
+## along the Head's line it lies and how far either way, how sure, its shape
+## just ahead and whether the rock beyond is harder or softer. Nothing
+## (hears() false) while the Head does not cut: at idle, in Quiet Ship, in a
+## Glide and stranded. Worked out as the Head moves, so a view may ask each
+## frame.
+func listening() -> Listening.Heard:
+	return _listening.heard()
+
+
+## How far, metres, listening hears a Boundary now: the Head cutting as hard
+## as it does through the rock it is in. 0 while it does not cut.
+func listening_reach() -> float:
+	return Listening.reach(_cutting, _medium_here().sound_carrying)
+
+
+## Seconds until the Head reaches the Boundary ahead, the scan's best figure,
+## with what listening hears (listening()):
 ## the distance along the Head's direction to the Inferred Boundary ahead at
 ## the speed now. It knows only what the scan returned, never the layout: a
 ## scan that puts a Boundary where none is is counted down to all the same.
@@ -4074,11 +4103,12 @@ func _watch_boundaries(place_before: Vector3) -> void:
 ## rock it was prepared for when it is swapped in.
 func _look_ahead() -> void:
 	var inferred := _scan.inferred()
+	var boundary := _boundary_ahead()
+	_listen(boundary)
 	if _look.holding():
 		if out_of_band() or _glide.idle():
 			return  # At a Glide's idle the guess of the rock round it holds.
 		_look.settle()
-	var boundary := _boundary_ahead()
 	# The guess's errors are fixed by which Boundary it is (its mean depth),
 	# never by where the line meets it, so a guess never jitters as it moves.
 	var seed: int = hash(NAN) if boundary.is_empty() else _layout.boundary_seed(boundary[1])
@@ -4090,7 +4120,31 @@ func _look_ahead() -> void:
 		_crossing_for = looking_for
 		_crossing = LookAhead.crossing_on(inferred, _path_ahead(), _look.spent_ahead(_distance))
 	var crossing: Vector3 = Vector3(NAN, NAN, NAN) if _crossing.is_empty() else _crossing[0]
-	_look.look(inferred, _position, _direction, _distance, _wobble_beyond(boundary), seed, crossing)
+	_look.look(inferred, _position, _direction, _distance, _wobble_beyond(boundary), seed, crossing,
+			_listening.heard())
+
+
+## Listening hears the next Boundary the Head's line meets (`boundary`, as
+## _boundary_ahead() gives it) by the Head's own cutting (Listening.hear()):
+## the layout tells it the truth, which it degrades.
+func _listen(boundary: Array) -> void:
+	if boundary.is_empty() or stranded():
+		_listening.hear(0.0, 0.0, _position, _direction, INF, Vector3.UP, 0.0, 0)
+		return
+	var index: int = boundary[1]
+	var at: Vector3 = _position + _direction * float(boundary[0])
+	_listening.hear(_cutting, _medium_here().sound_carrying, _position, _direction, boundary[0],
+			_surface_normal(index, at), MediumLayout.contrast_between(boundary[2], boundary[3]),
+			_layout.boundary_seed(index))
+
+
+## The normal of Boundary `index`'s surface under `place`, unit length, up.
+func _surface_normal(index: int, place: Vector3) -> Vector3:
+	var depth := _layout.boundary_depth_at(index, place.x, place.z)
+	var east := _layout.boundary_depth_at(index, place.x + _NORMAL_STEP_M, place.z) - depth
+	var south := _layout.boundary_depth_at(index, place.x, place.z + _NORMAL_STEP_M) - depth
+	# Depth is down, so the surface's height falls as depth rises.
+	return Vector3(east, _NORMAL_STEP_M, south).normalized()
 
 
 ## The projected path, or, with the vessel not moving, the line the Head
