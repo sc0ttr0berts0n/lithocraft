@@ -49,3 +49,20 @@ Vocabulary follows `GLOSSARY.md`; the conventions are in `view.md`, `key-map.md`
 - No recipe stages the out-of-reach amber ring (tested in `lock_on_test.gd`); the feet and head pictures #231 named start at 126.4 m and 135.2 m below, chosen for 1.35 m feet, and may need the looker's shift.
 - The Habitat's smoke check prints about two dozen "Unicode parsing error ... (7ffffb)" lines; they print on wave 9's `7cbb0c2` too, so they are older than this wave, and the smoke check passes over them.
 - No recipe shows the settings menu: a shot with `--key "5 settings_menu"` stages it but draws no overlay, so the menu is not in the picture.
+
+## Wave 11: the dunes and the camp on Navigation's plan (#233)
+
+Wave 11 (30 November 2026) built #233, the last gap between Navigation's plan and the signed-off prototype, and with it the last open ticket of spec #168.
+
+- **Zoomed out, the plan shows the ground above**: from 2 km across, the dune crests as faint contours, the surface camp as a square labelled CAMP, and "SURFACE  DUNES ABOVE" at the plan's foot; at 10 km, ENTRY beside the track's ringed start. At 500 m and 100 m none of it is drawn.
+- **Scenery in the view, not the simulation** (decided by the implementer): no rule reads the surface, so `PlanSurface` lives in `view/`; it may move to the Scenario when a rule needs it.
+- **The prototype's shape**: crests running east to west about 900 m apart, wandering about 160 m; the camp 470 m west and 610 m south of the entry. Real basis: transverse dunes form across a steady wind, here from the north.
+- **Grey, not the prototype's amber** (decided by the implementer): amber means caution in the colour language, and the ground above is no caution.
+- The words are uppercase, move aside or drop when crowded, and show on any plan pane.
+- The merge onto wave 10 was clean; the flat side-by-side against the prototype left only the grey and where the foot's words sit.
+- The whole suite, the lint, the docs check and the smoke check passed after the merge; the cost budget: COST OK. A recipe, "SCOPE, plan at 10 km, dunes and the camp", is in `navigation.txt` for the looker.
+- #168 closed with this wave: its user stories were checked against design 27 to 40, and the two items its "Out of Scope" left without a home (travel at core depths, pacing while waiting for a feature) went to `not-yet-designed.md`.
+
+### For the developer
+
+- Decided for you, small and easy to change: the plan's dunes and camp words are grey where the prototype has them amber.

@@ -194,6 +194,10 @@ SCOPE, dials turned hand-flying: --scenario "Prospecting drill" --look Navigatio
 # crosses, one to each spot where the survey looked.
 SCOPE, plan calm at 500 m: --look Navigation --time 6 --do "0 set_power 0.5" --do "3 pulse"
 SCOPE, plan at 2 km, survey crosses thinned: --look Navigation --time 6 --do "0 set_power 0.5" --do "3 pulse" --key "4 scope_zoom"
+# The ground above (#233): zoomed out to 10 km across, the dune crests as faint grey contours running east to west, the
+# surface camp a square labelled CAMP to the south-west, ENTRY beside the track's ringed start, "SURFACE  DUNES ABOVE"
+# at the plan's foot. At 2 km the same without ENTRY; at 500 m and 100 m none of it.
+SCOPE, plan at 10 km, dunes and the camp: --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60" --key "20 scope_zoom" --key "21 scope_zoom"
 # The Orders' depth on the section: the First dive 300 m down, zoomed to 2 km: a dashed cyan line across the section
 # with "ORDERS' DEPTH n m" at its right (or at the pane's foot, "below", when off it).
 SCOPE, the Orders' depth on the section: --look Navigation --time 6 --do "0 start_below 300" --key "1 scope_zoom"

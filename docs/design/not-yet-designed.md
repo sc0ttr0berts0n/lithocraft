@@ -21,3 +21,5 @@
 - Ejected core samples left in the tunnel as a depot a later dive collects (agent's idea, 29 November 2026; real basis: Perseverance's Three Forks depot).
 - A hot core sample's heat inside the vessel, and whether core samples come aboard slowly or at a cost (developer's idea, 29 November 2026).
 - The core analysis Station: working with core samples once aboard, their science and the revolver's contents (developer's idea, 29 November 2026).
+- Travel at the depths of the Earth's core, and Glide speeds for it: about 64 hours to the core's top at today's Glide speed (developer's idea, 28 November play test; out of scope in spec #168, design 24).
+- Pacing while the First dive waits for a feature (play test finding 9), beyond what the Glide's longer reach gives (out of scope in spec #168).

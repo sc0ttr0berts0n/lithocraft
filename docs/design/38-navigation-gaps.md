@@ -28,4 +28,4 @@ Vocabulary follows `GLOSSARY.md`; the conventions are in `docs/conventions/scree
 ## For the developer
 
 - A trackpad sends many small wheel events: each is a step, so a dial spins fast on a trackpad; a mouse's notch is one step.
-- No dune contours or camp on the plan zoomed out yet.
+- No dune contours or camp on the plan zoomed out yet: built in wave 11 (#233, design 40).
