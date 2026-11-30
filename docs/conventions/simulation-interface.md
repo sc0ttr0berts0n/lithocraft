@@ -20,6 +20,7 @@ The shape is in the class's header comment; copy it.
   Stranded, the time rate may be raised even though the Reactor's warning sounds.
 - **Tuned constants** are private `const _NAME` with a comment citing ADR 0001.
   Tests never reference them; a test that needs a size reads it through a query (`stretch.length`, `minimum_turn_radius()`, `vessel_length()`).
+  The vessel's length is the one public exception, `DiveSimulation.VESSEL_LENGTH_M` (#212), since the view's room is built from it: view constants derive from it (`Habitat.LENGTH` is derived, not a tuning) and never repeat its number.
 - **Per-step cost**: per-step code must not scan the whole survey; a long dive has thousands of stretches.
 - **No extraction**: a test fails any `DiveSimulation` method whose name contains extract, sample, cut, collect or remove (substrings, so `execute` fails too).
   The Bore Station observes and records; nothing leaves the Column.
@@ -37,6 +38,7 @@ The shape is in the class's header comment; copy it.
   `meets(from, to)` for where a straight piece passes through the surfaces (metres along it, which Boundary, the Medium before and after), and `next_meet(origin, direction)` for the first one a line meets, however far.
   `boundary_depths()` and `medium_at(depth)` are the mean depths, which name the layers (a Scenario's Media, a test's expectations); `boundary_depth_at(index, x, z)` is where one lies under a place.
   Anything new that asks where the rock changes (the Beam, the Sweep, the Glide's line, a target's body) asks `meets()` with its ray or path.
+  `meets()` casts against a wavy Boundary of three waves by `_meet_wavy()` (#211), its samples as `boundary_depth_at()`'s; any other count falls back to plain sampling, and `test/wavy_boundary_test.gd` keeps a plain reference copy (`_plain_meets`, `_plain_echoes`): a change to how rays meet Boundaries changes both.
 - Power is one budget in the units of `set_power()`, shared by power priority with the Drive served last (`PowerBudget`, `power-and-heat.md`).
 
 ## Subsystems

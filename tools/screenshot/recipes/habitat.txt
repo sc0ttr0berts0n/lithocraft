@@ -23,3 +23,9 @@ hull sparks, the hull at its worst: --look crew --turn 180 --time 92 --do "0 set
 
 # Quiet Ship's shed (#177): the lights shed with the rest, the Habitat's lamps and ambient faded to a dim blue.
 Habitat dimmed by Quiet Ship: --look crew --time 30 --do "0 set_power 1" --do "20 set_quiet_ship true"
+
+# Rolled 30 degrees right level (#204, debug_skip), from the crew's place: the room turned with the vessel.
+rolled 30 deg right, level: --look crew --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630
+# Quiet Ship once the funnel's melt has cooled (#214): the room clearly dim blue, the plasma's idle light through
+# the window below the blue lamps (until about 40 s after the shed the cooling melt's orange mixes in, kept).
+Quiet Ship, melt cooled: --look crew --time 60 --do "0 set_power 1" --do "20 set_quiet_ship true"

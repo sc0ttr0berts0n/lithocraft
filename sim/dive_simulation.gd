@@ -161,7 +161,8 @@ const _GLIDE_PUSH_SEED := 53
 ## at one idle. Not tuned for play.
 const _IDLE_GUESS_SEED := 71
 ## How many times coarser waves() draws the guess's spread than its own waves:
-## faint lines, ten of them a frame on the Reactor's screen (the cost budget).
+## faint lines, a 5x5 grid of them (WobbleGuess.drawn(), #218) a frame on the
+## Reactor's screen (the cost budget).
 ## Not tuned for play.
 const _SPREAD_COARSER := 3
 ## A Glide's line this far off straight up or down (the horizontal part of

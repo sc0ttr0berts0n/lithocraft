@@ -55,5 +55,11 @@ A pair has no key list (`show_keys()` does nothing): every key is printed on its
 A click (`&"click"`, once captured) runs `CentreDot.press()` (`Habitat.press_under_dot()`) before locking on, pressing the `PanelButton` under the centre dot at the crew's Station; a button's command is `{action, index}` (runs `Habitat.run_key()`, the same as its key) or `{select_channel}`.
 A `PanelButton` names itself as a reading (`<action>`, `<action>_<index>`, `pick_<channel>`); clickables come later in tree order than the readings they lie over; a control that would do nothing is dimmed; one click is one step, with no repeat while held (#194 adds it).
 
+**The pair's look (#218)** is in shared classes: `StationTheme.pair_theme()` (its `font()`, JetBrains Mono in `assets/fonts/` with its licence, Medium for weight 600), `dress()`, `panel_box()` and the pair's neutrals beside the screen's (panel, glass, grid and button greys); `StationScreen.set_pair()` (the small header strip, the autopilot word boxed, small lamps).
+`PanelButton` draws the prototype's buttons, key boxes and FREQ / AMP groups.
+A pair's labels go through `StationTheme.dress()`; single screens keep their Theme, with the dimmer LEGEND grey.
+A pair's panels are sharpened (`StationPanel.sharpen()`): laid out in their own pixels and drawn at `RENDER_SCALE` (2x) through `size_2d_override`, so a pair's Controls use pair-pixel coordinates and the viewport's `size` is twice them: read `StationPanel.layout_size()`, never `size`.
+Every panel face (`GimballedStation.FACE_SHADER`, wave 6) averages a grid of taps over each screen pixel's footprint, since a viewport texture has no mipmaps: a pair's 9 px type and hairlines would shimmer below 1080p with one bilinear tap.
+
 **Every panel ticket hands back a flat side-by-side (#218).** A ticket that builds or changes a Station's panels renders them flat under their prototype's picture and hands back that image, saying where they still differ.
 The tool: `tools/screenshot/flat.sh --look <Station> --time <s> [--do ...]`, the prototype's picture from `tools/screenshot/prototypes/<station>.png` or `--prototype <png>`.

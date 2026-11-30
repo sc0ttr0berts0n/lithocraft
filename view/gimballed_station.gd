@@ -89,6 +89,34 @@ const DISENGAGE_NOTES: Array[float] = [523.0, 415.0, 330.0]
 const _DISENGAGE_NOTE_S := 0.16
 const DISENGAGE_LEVEL := 0.25
 const CALL_LEVEL := 0.6
+## A panel's face: its viewport's picture, unlit, times a tint (dimmed with
+## the power). A viewport's texture has no mipmaps, so seen small (a pair's
+## panels are drawn at twice their pixels, and the room may be under 1080p)
+## one bilinear tap per pixel would skip the hairlines and 9 px type and
+## shimmer; the face averages a grid of taps over each pixel's footprint
+## instead, as mipmaps would, and takes one tap where a pixel covers a texel
+## or less.
+const FACE_SHADER := """
+shader_type spatial;
+render_mode unshaded;
+uniform sampler2D panel : source_color, filter_linear, repeat_disable;
+uniform vec4 tint : source_color = vec4(1.0);
+void fragment() {
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	vec2 texels = vec2(textureSize(panel, 0));
+	float across = max(length(dx * texels), length(dy * texels));
+	int taps = clamp(int(ceil(across / 1.5)), 1, 4);
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < taps; i++) {
+		for (int j = 0; j < taps; j++) {
+			vec2 at = (vec2(float(i), float(j)) + 0.5) / float(taps) - 0.5;
+			sum += texture(panel, UV + dx * at.x + dy * at.y).rgb;
+		}
+	}
+	ALBEDO = sum / float(taps * taps) * tint.rgb;
+}
+"""
 const DISENGAGE_FLASH_S := 3.0
 const DISENGAGE_BLINK_S := 0.25
 
@@ -99,6 +127,9 @@ var call_pips := 1
 ## Text shown under the reading, e.g. the time rate. Every Station shows it.
 var footer := ""
 
+## FACE_SHADER, compiled once for every panel.
+static var _face_shader: Shader
+
 var _cradle := Node3D.new()
 ## False until the first follow_up(), which settles the cradle at once
 ## rather than swinging it in from where it was built.
@@ -107,14 +138,14 @@ var _settled := false
 ## status lines) and the key list beside it, each drawn in its own viewport
 ## and shown on a panel; null on an empty mount.
 var _screen: StationScreen
-var _screen_material: StandardMaterial3D
+var _screen_material: ShaderMaterial
 var _keys: KeyList
-var _keys_material: StandardMaterial3D
+var _keys_material: ShaderMaterial
 ## A pair's right panel and its material, and the two hinges the panels fold
 ## on (the right one following the left), with how far each is folded back
 ## now, in radians (0 open), and whether they are to be open.
 var _right: StationPanel
-var _right_material: StandardMaterial3D
+var _right_material: ShaderMaterial
 var _fold_left: Node3D
 var _fold_right: Node3D
 var _folded := Vector2(FOLD_REST, FOLD_REST)
@@ -202,11 +233,9 @@ func _process(delta: float) -> void:
 	var dim := 1.0
 	if _supplied < 1.0:
 		dim = lerpf(0.25, 0.8, _supplied) * _flicker.randf_range(0.6, 1.0)
-	_screen_material.albedo_color = Color(dim, dim, dim)
-	if _keys_material:
-		_keys_material.albedo_color = Color(dim, dim, dim)
-	if _right_material:
-		_right_material.albedo_color = Color(dim, dim, dim)
+	for face_material: ShaderMaterial in [_screen_material, _keys_material, _right_material]:
+		if face_material:
+			face_material.set_shader_parameter(&"tint", Color(dim, dim, dim))
 	_show_header()
 	var held := CALL_LIGHT_HELD_ENERGY if _urgency > 0.0 else 0.0
 	_call_light.light_energy = maxf(held, _call_light.light_energy * exp(-delta / CALL_LIGHT_FADE_S))
@@ -698,7 +727,7 @@ func show_keys(bindings: Array[Dictionary]) -> void:
 ## dark casing: `panel_size` in metres, its middle `x` along the cradle's x
 ## from the screen's. Returns its material, which dims it.
 func _panel(texture: Texture2D, panel_size: Vector2, x: float, on: Node3D = null,
-		centre := SCREEN_CENTRE) -> StandardMaterial3D:
+		centre := SCREEN_CENTRE) -> ShaderMaterial:
 	if on == null:
 		on = _cradle
 	var casing := MeshInstance3D.new()
@@ -712,9 +741,12 @@ func _panel(texture: Texture2D, panel_size: Vector2, x: float, on: Node3D = null
 	var quad := QuadMesh.new()
 	quad.size = panel_size
 	face.mesh = quad
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_texture = texture
+	var material := ShaderMaterial.new()
+	if _face_shader == null:
+		_face_shader = Shader.new()
+		_face_shader.code = FACE_SHADER
+	material.shader = _face_shader
+	material.set_shader_parameter(&"panel", texture)
 	face.material_override = material
 	# Turned to face the crew, on the cradle's -z side.
 	face.position = centre + Vector3(x, 0, -0.012)

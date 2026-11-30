@@ -54,5 +54,10 @@ riding the Arm, locked on mid-Bore: --look column --time 4 --do "0 start_below 1
 Assay, the spot on the concretions: --look column --time 3 --do "0 start_below 127.8" --do "1 set_observed_feature 1"
 # The same read whole: the lamp green.
 Assay, read whole: --look column --time 30 --do "0 start_below 127.8" --do "1 set_observed_feature 1"
+# The spark (#214): the eyes ridden 0.3 m down the Bore from the feature, the red dot and the white-violet spark
+# above-right of the Arm's amber carriage, not hidden by it.
+Assay, the spark on the concretions: --look column --time 3.02 --do "0 start_below 127.8" --do "1 set_observed_feature 1"
+# Locked on mid-Bore: the spot on the feature clear of the carriage.
+Assay, mid-Bore: --look column --time 4 --do "0 start_below 131.5" --do "1 set_observed_feature 1"
 # Nothing locked: the head parked, the spot off.
 Assay, head parked: --look column --time 1 --do "0 start_below 127.8"

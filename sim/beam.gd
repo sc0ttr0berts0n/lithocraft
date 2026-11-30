@@ -90,9 +90,8 @@ func reach(sound_carrying := 1.0) -> float:
 
 
 ## Where the Beam is aimed off the vessel's axis, degrees: x toward the
-## vessel's right, y toward its top (the vessel does not roll, so its top is
-## its right turned square to the way it points: up travelling level, onward
-## along the compass heading diving). Zero is dead ahead.
+## vessel's right, y toward its top, as the vessel is rolled
+## (DiveSimulation.vessel_right() and vessel_top(), #204). Zero is dead ahead.
 func aim() -> Vector2:
 	return _aim
 

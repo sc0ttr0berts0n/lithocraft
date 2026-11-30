@@ -44,3 +44,7 @@ off its line: --look Drive --time 3.5 --do "1 plot_glide 600" --do "1 start_glid
 # The same four nudges, then the Drive's autopilot engaged at 2 s: it lets the Glide ride a little past the sheath's slack
 # and nudges it back, so OFF LINE reads near 1 m, amber at worst, and the diamond lies near the middle.
 held by the autopilot: --look Drive --time 4.5 --do "1 plot_glide 600" --do "1 start_glide" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "1.5 nudge_heading 1" --do "2 set_autopilot drive true"
+
+# Rolled (#204, debug_skip to be under way level): following the Course level, two roll Nudges (N) to the
+# right: the ball turned 30 degrees, the second status line "rolled 30 deg right [B] back upright".
+rolled 30 deg right, level: --look Drive --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630

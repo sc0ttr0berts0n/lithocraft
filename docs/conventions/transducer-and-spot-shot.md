@@ -11,3 +11,11 @@ It has its own axis and width (`Beam.rays_of()`, `Beam.half_angle_of()`) and nev
 `LookAhead.look()` takes a `crossing`: STANDBY's guess is as sure as the patch where the path crosses (this overtakes `look-ahead.md`'s "along the Head's direction" for the guess only), so a shot there firms it more than a pulse dead ahead.
 Where the path turns off the patches, the Boundary ahead is carried as its nearest patch's plane at confidence 0; with no crossing, or stopped, the guess falls back to dead ahead.
 The crossing is worked out again only when the scan, the Drive's setting or a 5 m stretch changes it; the countdown and `rock_ahead()` stay dead ahead.
+
+**The Sweep.**
+`Sweep` (`sim/sweep.gd`, owned as `_sweep`) winds one narrow beam about the heading it began on, from the Beam's half-angle (`sweep_from_angle()`) out to 90 degrees, its angle rising evenly over `_TURNS` turns of equal time: rays per solid angle go as 1 / sine, none behind.
+Each ray listens 2 x range / `_LISTEN_SPEED_M_S` (`sweep_duration()` is its rays times that, so a longer range takes longer), out to the range or `Echoes.reach(Sweep.gain())`, whichever is nearer; a step casts only the rays now due (`Sweep.due()`).
+The smear is a picture drawn as if the scanner stood still: each ray leaves the Head as it is now (`Sweep.direction(index, heading())`) and is placed as if from where and how the Sweep began (`Sweep.where_placed()`).
+Its points wait in `_sweep_heard` and go in a batch every `_HAND_IN_S` (`_hand_in_sweep()`: one `_take_in()`, then the look-ahead), so the fit and the views never change every step.
+`start_sweep()` and `stop_sweep()` are readings; a Sweep cut short (`stop_sweep()`, or stranded) keeps what it heard; `&"sweep_started"` and `&"sweep_ended"` (`finished`) frame it.
+A deaf mode (the Glide, #123) ends it with `_end_sweep(false)` and refuses `start_sweep()`.

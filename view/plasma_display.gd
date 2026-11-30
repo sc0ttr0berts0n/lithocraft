@@ -52,9 +52,10 @@
 class_name PlasmaDisplay
 extends Control
 
-## Seconds of wave across a plot, the newest at the right: long enough for a
-## slow beat to be seen swelling and fading.
-const SPAN_S := 6.0
+## Seconds of wave across a plot, the newest at the right: about three
+## cycles of a Wobble near 1.2 Hz, as the prototype shows, so the guess's fan
+## reads as a few waves and not a busy weave.
+const SPAN_S := 2.5
 ## The value drawn at the edge of a waves plot: a little more than the
 ## biggest Wobble.
 const WAVE_SCALE := 1.25
