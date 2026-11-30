@@ -616,12 +616,7 @@ func face() -> Pointing.Face:
 	if _screen == null:
 		return face
 	if paired:
-		# Upright while open; folded back, as the left panel lies.
-		var hinge := SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, 0.0)
-		var lying := Basis(Vector3.RIGHT, -_folded.x)
-		var front := hinge + lying * Vector3(0.0, -SCREEN_SIZE.y / 2.0, -0.01)
-		face.transform = Transform3D(_cradle.basis * lying * Basis(Vector3.UP, PI),
-				_pivot() + _cradle.basis * front)
+		face.transform = face_transform()
 		face.bounds = pair_bounds()
 	for rect in _screen.text_rects():
 		face.readings.append(_to_face(rect))
@@ -638,6 +633,33 @@ func face() -> Pointing.Face:
 		for inside in _right.instrument_readings():
 			face.readings.append(_to_face(inside.rect, 1))
 	return face
+
+
+## Where face() lies now, without its readings: from face coordinates to the
+## Habitat frame. A pair's is upright while open; folded back, as its left
+## panel lies.
+func face_transform() -> Transform3D:
+	if not paired or _screen == null:
+		return face_for(_pivot(), _cradle.basis).transform
+	var hinge := SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, 0.0)
+	var lying := Basis(Vector3.RIGHT, -_folded.x)
+	var front := hinge + lying * Vector3(0.0, -SCREEN_SIZE.y / 2.0, -0.01)
+	return Transform3D(_cradle.basis * lying * Basis(Vector3.UP, PI), _pivot() + _cradle.basis * front)
+
+
+## The Station's panels in face coordinates, from the crew's left: a pair's
+## two, or a lone screen (#239: what a right click frames, one at a time).
+## None on an empty mount.
+func panels() -> Array[Rect2]:
+	var found: Array[Rect2] = []
+	if _screen == null:
+		return found
+	if not paired:
+		found.append(Rect2(-SCREEN_SIZE / 2.0, SCREEN_SIZE))
+		return found
+	for side in 2:
+		found.append(Rect2(Vector2(_panel_left_edge(side), -SCREEN_SIZE.y / 2.0), pair_panel_size(side)))
+	return found
 
 
 ## A rectangle of a panel's own pixels in face coordinates: the screen's
