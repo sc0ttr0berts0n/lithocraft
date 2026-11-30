@@ -3,6 +3,12 @@
 ## felt acceleration it reports. This node's axes are the simulation's
 ## Habitat frame (DiveSimulation.TOWARD_HEAD is -Z, the Head end cap).
 ## Dimensions are the prototype's starting values, not commitments.
+## The room's root and conductor: it holds the crew's place (the crew member,
+## the Arm, the Cockpit, _at()), runs the step, and hands each body of view
+## logic that stands on its own to a class it owns: each Station's to its
+## StationView (STATIONS), locking on and riding to ArmRiding, the centre dot
+## and clicks to CentreDot, the room, Bore and windows to HabitatRoom, the
+## notice to DiveNotices, the debug keys to DebugPanel (docs/conventions/view.md).
 extends Node3D
 
 const BORE_RADIUS := 0.8
@@ -161,8 +167,6 @@ func _ready() -> void:
 	if scenario == null:
 		scenario = Scenario.first_dive()
 	_sim = scenario.start()
-	# The Scenario set the Stations up (a drill may start under way): the
-	# Habitat's copies of their settings follow the simulation's.
 	_dive_view.attach(_sim)
 	# Nothing is drawn over the crew's view (story 52): the overlay is a
 	# developer's debug view, the controls a menu.
