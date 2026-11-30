@@ -23,11 +23,13 @@ Vocabulary follows `GLOSSARY.md`; how the parts fit is in `docs/conventions/habi
 - **A Station's class is a plain `RefCounted`**, handed the simulation, its gimbal and what else it works with (the Drive: the Arm, the Cockpit, the notice; the Bore Station: the Drive, for its halt) by `Habitat._build_view()`; the classes are found through `STATIONS`' sixth column, a `preload`, since GDScript takes no `class_name` in a constant.
 - **Shared status-line words live on `StationView`** (`course_line()`, `power_line()`, `glide_refusal_words()` and the like), so two screens that say the same thing say it one way.
 - **The Habitat keeps its public calls** (`under_dot()`, `press_under_dot()`, `lock_on_under_dot()`, `column_strip()`, the windows), so the screenshot tool and the cost probe did not change; tests that read moved constants or line builders read them from their new class.
-- **The order of nodes and of the step is kept**, so the pictures repeat byte for byte; a Station's supply dimming now goes with its own status lines, a reorder among independent nodes that no picture shows.
+- **The order of nodes and of the step is kept**; a Station's supply dimming now goes with its own status lines, a reorder among independent nodes that no picture shows.
 
 ## What it came to
 
 - `habitat.gd` went from 2,082 lines to under 800; the Stations' classes run from about 70 (Bore Station, Comms) to about 220 (Navigation) lines.
+- **The sheets are not byte-repeatable on the developer's Mac**: two runs of every recipe on the old code (f75e9f9) differed in up to about 2,000 scattered pixels by up to 66 levels in 255 (column, glide, checklist, the Stations), while `aft`, `cockpit`, `drive` and `habitat` repeated exactly.
+  Against that, the split's sheets matched: `cockpit` and `drive` byte for byte, `aft` and `habitat` byte for byte with one of the two old runs, and every other within the old code's own run-to-run difference; the ticket's byte-identical check was met as far as the tool allows.
 
 ## Process (agreed with the developer for the waves, `docs/agents/waves.md`)
 
