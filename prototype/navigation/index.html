@@ -59,6 +59,12 @@ kbd{font:10px var(--mono);color:var(--dim);border:1px solid var(--faint);border-
 .dock{display:flex;flex-direction:column;gap:6px}
 .dock .lbl,.blk .lbl{font-size:10px;letter-spacing:.18em;color:var(--dim);margin:6px 0 0}
 .dock button{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center}
+#bWidth{flex-direction:column;align-items:stretch;gap:5px;padding:6px 8px}
+#bWidth .segs{display:flex;gap:3px}
+#bWidth .segs span{flex:1;text-align:center;font-size:10px;letter-spacing:.06em;padding:2px 0;border:1px solid var(--faint);border-radius:2px;color:var(--dim)}
+#bWidth .segs span.on{border-color:var(--counter);color:var(--bg);background:var(--counter)}
+#bWidth .keys{display:flex;justify-content:space-between;font-size:10px;color:var(--dim)}
+#bWidth .keys kbd{margin-left:0}
 .heat{height:8px;border:1px solid var(--grid-strong);border-radius:2px;background:var(--glass);position:relative;overflow:hidden}
 .heat i{position:absolute;left:0;top:0;bottom:0;background:var(--counter);opacity:.7}
 .heat.hot i{background:var(--red)}
@@ -100,9 +106,7 @@ kbd{font:10px var(--mono);color:var(--dim);border:1px solid var(--faint);border-
   <!-- left edge: the Beam and the Sweep -->
   <div class="abs dock" style="left:16px;top:66px;width:124px">
    <div class="lbl">BEAM</div>
-   <button data-w="WIDE">WIDE</button>
-   <button data-w="MIDDLE">MIDDLE</button>
-   <button data-w="NARROW">NARROW</button>
+   <button id="bWidth"><span class="segs"><span data-seg="WIDE">WID</span><span data-seg="MIDDLE">MID</span><span data-seg="NARROW">NAR</span></span><span class="keys"><kbd>B</kbd><kbd>N</kbd></span></button>
    <button id="bAhead">AHEAD<kbd>R</kbd></button>
    <button id="bPulse" style="margin-top:6px">PULSE<kbd>P</kbd></button>
    <button id="bAuto">EVERY 15 m</button>
@@ -724,7 +728,7 @@ function refresh(){
   if (S.beam.auto && !S.glide.on && v > 0){ const m = PULSE_EVERY - S.beam.ground; $("roPulse").innerHTML = Math.ceil(m) + "<small>m</small> " + mmss(m / v); $("roPulse").className = "v"; }
   else { $("roPulse").textContent = "—"; $("roPulse").className = "v d"; }
   if (S.glide.on){ $("roGlide").textContent = mmss(S.glide.left / v); $("roGlide").className = "v gl"; } else { $("roGlide").textContent = "—"; $("roGlide").className = "v d"; }
-  document.querySelectorAll("[data-w]").forEach(b => b.classList.toggle("sel", b.dataset.w === S.beam.w));
+  document.querySelectorAll("[data-seg]").forEach(b => b.classList.toggle("on", b.dataset.seg === S.beam.w));
   const hot = S.beam.heat >= 1; $("bPulse").disabled = hot || S.glide.on; $("bPulse").classList.toggle("hot", hot);
   $("bAuto").classList.toggle("on", S.beam.auto);
   $("heat").firstChild.style.width = (S.beam.heat * 100) + "%"; $("heat").classList.toggle("hot", S.beam.heat > .8);
@@ -817,7 +821,8 @@ for (const [cv, get] of [[PL, () => coneHull(planT())], [SE, () => { const T = s
   cv.c.addEventListener("wheel", e => { if (S.view3d && cv === SE) return; const m = local(cv.c, e, cv.w); if (!inPoly(m, get())) return; e.preventDefault(); const i = WORDER.indexOf(S.beam.w); S.beam.w = WORDER[clamp(i + (e.deltaY > 0 ? -1 : 1), 0, 2)]; }, { passive: false });
 }
 
-document.querySelectorAll("[data-w]").forEach(b => b.onclick = () => S.beam.w = b.dataset.w);
+const stepWidth = d => S.beam.w = WORDER[clamp(WORDER.indexOf(S.beam.w) + d, 0, 2)];
+$("bWidth").onclick = () => S.beam.w = WORDER[(WORDER.indexOf(S.beam.w) + 1) % 3];
 $("bPulse").onclick = () => pulse(false);
 $("bAuto").onclick = () => S.beam.auto = !S.beam.auto;
 $("bSweep").onclick = startSweep;
@@ -840,6 +845,8 @@ addEventListener("keydown", e => {
   if (k === "c") zoom(e.shiftKey ? -1 : 1);
   else if (k === "u") S.arc = !S.arc;
   else if (k === "r") aimAhead();
+  else if (k === "b") stepWidth(-1);
+  else if (k === "n") stepWidth(1);
   else if (k === "g"){ S.view3d = !S.view3d; S.orbit = null; }
   else if (k === "p") pulse(false);
   else if (k === "v") startSweep();
