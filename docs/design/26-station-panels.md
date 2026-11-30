@@ -76,3 +76,5 @@ A grill with the developer on the panel pairs of the Stations other than the Rea
 - **Clearing a chamber is two clicks, no hold**: the first arms it and names what will be lost, the second within three seconds ejects it.
   The name says as much as is known: "CORE 1 · SANDSTONE" once its rock is known, "CORE 1 · UNKNOWN ROCK" before.
 - **Until coring is built, CORE PLAN and CHAMBERS sit greyed as NOT FITTED** in the game; the prototype shows them working on made-up data.
+
+Round 6, the developer's picks from the prototype, is in [32-panel-picks.md](32-panel-picks.md).
