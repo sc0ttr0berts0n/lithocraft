@@ -4,8 +4,8 @@
 ## anywhere, such as the one that opens it). A line of the state the keys
 ## change sits under it. Hidden by default and toggled with numpad minus
 ## (habitat.gd); its keys work only while it shows. Not crew controls: each
-## key runs a DiveSimulation.debug_* command, or a view toggle. Reads the
-## simulation only.
+## key's handler here (`_key_<action>`, run by the Habitat's dispatch) sends a
+## DiveSimulation.debug_* command, or toggles the debug overlay.
 class_name DebugPanel
 extends PanelContainer
 
@@ -59,7 +59,13 @@ const REFUSALS := {
 	&"gliding": "not in a Glide",
 }
 
+## The debug menu's steps: wear per press (hull or Head), and time skipped.
+const WEAR_STEP := 0.1
+const SKIP_S := 300.0
+
 var sim: DiveSimulation
+## The F3 debug overlay (DiveView), which numpad / toggles as F3 does.
+var overlay: Control
 
 var _status: Label
 ## Each key's cell backing (key code -> StyleBoxFlat) and seconds left lit.
@@ -208,3 +214,70 @@ static func _words(text: String, font_size: int, colour: Color) -> Label:
 	label.add_theme_color_override(&"font_color", colour)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Debug: Navigation's scan display goes to the next of its candidate views.
+## Its own key, outside the debug menu, so the developer can flip between
+## them seated at Navigation with the menu shut.
+func _key_scan_view(_index: int) -> void:
+	report(sim.debug_next_scan_view())
+
+
+# The debug menu's keys: each a simulation debug command (DiveSimulation's
+# debug_*), not a crew control; or, for the overlay, a view toggle. What a
+# command refuses, and why, goes to the menu's status line.
+
+func _key_debug_overlay(_index: int) -> void:
+	overlay.visible = not overlay.visible
+
+
+func _key_debug_surface(_index: int) -> void:
+	report(sim.debug_surface())
+
+
+func _key_debug_skip(_index: int) -> void:
+	report(sim.debug_skip(SKIP_S))
+
+
+func _key_debug_hull_wear_up(_index: int) -> void:
+	report(sim.debug_wear_hull(WEAR_STEP))
+
+
+func _key_debug_hull_wear_down(_index: int) -> void:
+	report(sim.debug_wear_hull(-WEAR_STEP))
+
+
+func _key_debug_hull_brink(_index: int) -> void:
+	report(sim.debug_hull_to_brink())
+
+
+func _key_debug_head_wear_up(_index: int) -> void:
+	report(sim.debug_wear_head(WEAR_STEP))
+
+
+func _key_debug_head_wear_down(_index: int) -> void:
+	report(sim.debug_wear_head(-WEAR_STEP))
+
+
+func _key_debug_detune(_index: int) -> void:
+	report(sim.debug_detune())
+
+
+func _key_debug_next_boundary(_index: int) -> void:
+	report(sim.debug_next_boundary())
+
+
+func _key_debug_strand(_index: int) -> void:
+	report(sim.debug_strand())
+
+
+func _key_debug_lose_plasma(_index: int) -> void:
+	report(sim.debug_lose_plasma())
+
+
+func _key_debug_refill_store(_index: int) -> void:
+	report(sim.debug_refill_store())
+
+
+func _key_debug_self_destruct(_index: int) -> void:
+	report(sim.debug_self_destruct())

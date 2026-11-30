@@ -98,6 +98,7 @@ const REPEATING: Array[StringName] = [&"tune_frequency", &"tune_amplitude"]
 const ROOM_KEY_HANDLERS: Array[Script] = [
 	preload("res://view/arm_riding.gd"),
 	preload("res://view/centre_dot.gd"),
+	preload("res://view/debug_panel.gd"),
 ]
 ## How far the Head's shudder shakes the crew's view, metres per m/s^2.
 const SHUDDER_SHAKE_M := 0.004
@@ -106,9 +107,6 @@ const SLIP_SHAKE_M := 0.006
 ## How far a Glide's jet shakes the crew's view at full thrust, metres: the
 ## hull carrying the jet's thrust, a steadier, harder shake than the slip's.
 const GLIDE_SHAKE_M := 0.009
-## The debug menu's steps: wear per press (hull or Head), and time skipped.
-const DEBUG_WEAR_STEP := 0.1
-const DEBUG_SKIP_S := 300.0
 
 ## The start menu, which a dive's end returns to.
 const START_MENU := "res://view/start_menu.tscn"
@@ -210,6 +208,7 @@ func _ready() -> void:
 	_key_handlers.append(self)
 	_key_handlers.append(_riding)
 	_key_handlers.append(_dot)
+	_key_handlers.append(_debug_menu)
 	_key_handlers.append_array(_views)
 	_place_ring()
 	# Under the notice, so a notice reads clear of it.
@@ -471,73 +470,6 @@ func _key_debug_menu(_index: int) -> void:
 		_controls.visible = false
 
 
-## Debug: Navigation's scan display goes to the next of its candidate views.
-## Its own key, outside the debug menu, so the developer can flip between
-## them seated at Navigation with the menu shut.
-func _key_scan_view(_index: int) -> void:
-	_debug_menu.report(_sim.debug_next_scan_view())
-
-
-# The debug menu's keys: each a simulation debug command (DiveSimulation's
-# debug_*), not a crew control; or, for the overlay, a view toggle. What a
-# command refuses, and why, goes to the menu's status line.
-
-func _key_debug_overlay(index: int) -> void:
-	_key_toggle_debug(index)
-
-
-func _key_debug_surface(_index: int) -> void:
-	_debug_menu.report(_sim.debug_surface())
-
-
-func _key_debug_skip(_index: int) -> void:
-	_debug_menu.report(_sim.debug_skip(DEBUG_SKIP_S))
-
-
-func _key_debug_hull_wear_up(_index: int) -> void:
-	_debug_menu.report(_sim.debug_wear_hull(DEBUG_WEAR_STEP))
-
-
-func _key_debug_hull_wear_down(_index: int) -> void:
-	_debug_menu.report(_sim.debug_wear_hull(-DEBUG_WEAR_STEP))
-
-
-func _key_debug_hull_brink(_index: int) -> void:
-	_debug_menu.report(_sim.debug_hull_to_brink())
-
-
-func _key_debug_head_wear_up(_index: int) -> void:
-	_debug_menu.report(_sim.debug_wear_head(DEBUG_WEAR_STEP))
-
-
-func _key_debug_head_wear_down(_index: int) -> void:
-	_debug_menu.report(_sim.debug_wear_head(-DEBUG_WEAR_STEP))
-
-
-func _key_debug_detune(_index: int) -> void:
-	_debug_menu.report(_sim.debug_detune())
-
-
-func _key_debug_next_boundary(_index: int) -> void:
-	_debug_menu.report(_sim.debug_next_boundary())
-
-
-func _key_debug_strand(_index: int) -> void:
-	_debug_menu.report(_sim.debug_strand())
-
-
-func _key_debug_lose_plasma(_index: int) -> void:
-	_debug_menu.report(_sim.debug_lose_plasma())
-
-
-func _key_debug_refill_store(_index: int) -> void:
-	_debug_menu.report(_sim.debug_refill_store())
-
-
-func _key_debug_self_destruct(_index: int) -> void:
-	_debug_menu.report(_sim.debug_self_destruct())
-
-
 ## A Station's autopilot let go: its disconnect warning and flashing caption.
 func _on_autopilot_off(event: Dictionary) -> void:
 	for station in _in_use:
@@ -727,6 +659,7 @@ func _build_checklist() -> void:
 ## until asked for.
 func _build_debug_menu() -> void:
 	_debug_menu.sim = _sim
+	_debug_menu.overlay = _dive_view
 	_debug_menu.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_debug_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_debug_menu.offset_left = 16.0
