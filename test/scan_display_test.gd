@@ -7,7 +7,6 @@ extends GdUnitTestSuite
 
 const BEARINGS: Array[float] = [0.0, 60.0, 90.0, 200.0, 315.0]
 const PITCHES: Array[float] = [90.0, 60.0, 30.0, 0.0, -45.0]
-const _Habitat := preload("res://view/habitat.gd")
 
 
 ## The way the Head points at this compass heading and pitch (+90 straight
@@ -317,7 +316,7 @@ func test_the_display_reads_the_scan_and_never_the_layout_or_a_clock() -> void:
 
 ## The size of Navigation's scan display in the game.
 static func _game_display_px() -> Vector2i:
-	return _Habitat._navigation_display_px()
+	return NavigationStation._navigation_display_px()
 
 
 ## A quiet vessel straight down with a Boundary this many metres below the
@@ -386,24 +385,24 @@ func test_navigation_s_beam_line_counts_down_to_the_next_pulse_as_the_strip_does
 	# #201, the developer's ruling: the status line shows the strip's countdown.
 	var sim := DiveSimulation.new(_banded())
 	sim.set_power(1.0)
-	assert_str(_Habitat._beam_line(sim)).not_contains("next pulse")
+	assert_str(NavigationStation._beam_line(sim)).not_contains("next pulse")
 
 	sim.set_beam_pulsing(true)
-	var first := _Habitat._beam_line(sim)
+	var first := NavigationStation._beam_line(sim)
 	assert_str(first).contains("next pulse in %d m" % ceili(sim.beam_next_pulse_in()))
 	var before := sim.pulses_sent()
 	var half := sim.beam_next_pulse_in() / 2.0
 	while sim.pulses_sent() == before and sim.beam_next_pulse_in() > half:
 		sim.advance(0.1)
-	assert_str(_Habitat._beam_line(sim)).contains("next pulse in %d m" % ceili(sim.beam_next_pulse_in()))
-	assert_str(_Habitat._beam_line(sim)).is_not_equal(first)
+	assert_str(NavigationStation._beam_line(sim)).contains("next pulse in %d m" % ceili(sim.beam_next_pulse_in()))
+	assert_str(NavigationStation._beam_line(sim)).is_not_equal(first)
 
 
 func test_navigation_s_listening_line_shows_the_transducer_heating_and_cooling() -> void:
 	# #192: Navigation's screen shows the transducer heat.
 	var sim := DiveSimulation.new(_banded())
 	sim.set_quiet_ship(true)
-	var cool := _Habitat._listening_line(sim)
+	var cool := NavigationStation._listening_line(sim)
 	assert_str(cool[0]).contains("transducer 0%")
 	assert_that(cool[1]).is_equal(StationTheme.NOW)
 
@@ -412,7 +411,7 @@ func test_navigation_s_listening_line_shows_the_transducer_heating_and_cooling()
 		sim.pulse()
 		sim.advance(0.05)
 		tries += 1
-	var hot := _Habitat._listening_line(sim)
+	var hot := NavigationStation._listening_line(sim)
 	assert_str(hot[0]).contains("transducer %d%%" % roundi(sim.transducer_heat() * 100.0))
 	assert_that(hot[1]).is_equal(StationTheme.CAUTION)
 
@@ -422,7 +421,7 @@ func test_navigation_s_listening_line_shows_the_transducer_heating_and_cooling()
 		sim.advance(0.05)
 		tries += 1
 	assert_bool(sim.transducer_locked()).is_true()
-	assert_str(_Habitat._listening_line(sim)[0]).contains("TRANSDUCER HOT: COOLING")
+	assert_str(NavigationStation._listening_line(sim)[0]).contains("TRANSDUCER HOT: COOLING")
 
 
 func test_the_display_names_the_sweep_s_range_and_how_far_a_running_one_has_got() -> void:

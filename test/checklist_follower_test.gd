@@ -6,7 +6,6 @@
 # relationships, never tuned constants (ADR 0001).
 extends GdUnitTestSuite
 
-const _Habitat := preload("res://view/habitat.gd")
 
 ## Seconds of advance() between looks at the Checklist: how soon the follower
 ## acts on what it sees. A test value.
@@ -178,12 +177,12 @@ static func _observe_target(sim: DiveSimulation) -> void:
 ## the heat allows), pressed only with none plotted: a second press clears it.
 static func _plot_glide_all(sim: DiveSimulation) -> void:
 	if sim.glide_plotted() <= 0.0:
-		sim.plot_glide(_Habitat.glide_plot_all(sim))
+		sim.plot_glide(NavigationStation.glide_plot_all(sim))
 
 
 ## = at Navigation, a press each look: the Glide's plot one step longer.
 static func _lengthen_glide(sim: DiveSimulation) -> void:
-	sim.plot_glide(sim.glide_plotted() + _Habitat.GLIDE_STEP_M)
+	sim.plot_glide(sim.glide_plotted() + NavigationStation.GLIDE_STEP_M)
 
 
 ## V at the Drive: the plotted Glide started, if none runs.
@@ -245,7 +244,7 @@ static func _first_dive_table() -> Dictionary:
 		&"read_orders": {action = &"toggle_checklist", follow = _read_orders},
 		&"reactor_autopilot": {action = &"autopilot_reactor", follow = _engage.bind(DiveSimulation.STATION_REACTOR)},
 		&"thermal_autopilot": {action = &"autopilot_thermal", follow = _engage.bind(DiveSimulation.STATION_THERMAL)},
-		&"plot_course": {action = &"plot_pitch", follow = _plot_pitch.bind(_Habitat.PITCHES[0])},
+		&"plot_course": {action = &"plot_pitch", follow = _plot_pitch.bind(NavigationStation.PITCHES[0])},
 		&"drive_autopilot": {action = &"autopilot_drive", follow = _engage.bind(DiveSimulation.STATION_DRIVE)},
 		&"beam_pulsing": {action = &"beam_pulsing", follow = _beam_pulsing_on},
 		&"quiet_scan": {action = &"quiet_ship", follow = _quiet_scan},
@@ -268,7 +267,7 @@ static func _first_dive_table() -> Dictionary:
 		&"in_column": {action = &"", follow = _wait},
 		&"observe_target": {action = &"click", follow = _observe_target},
 		&"identified": {action = &"", follow = _wait},
-		&"plot_climb": {action = &"plot_pitch", follow = _plot_pitch.bind(_Habitat.PITCHES[2])},
+		&"plot_climb": {action = &"plot_pitch", follow = _plot_pitch.bind(NavigationStation.PITCHES[2])},
 		&"climbing": {action = &"", follow = _wait},
 		&"narrow_beam": {action = &"beam_width", follow = _narrow_the_beam},
 		&"straight_on": {action = &"", follow = _wait},
@@ -462,20 +461,20 @@ static func _report_glides(named: String, dive: Dictionary) -> void:
 ## Z or X at Navigation: the Course's pitch one step up (`direction` -1) or
 ## down (+1).
 static func _step_pitch(sim: DiveSimulation, direction: float) -> void:
-	sim.set_course(sim.course_heading(), sim.course_pitch() + direction * _Habitat.PITCH_STEP)
+	sim.set_course(sim.course_heading(), sim.course_pitch() + direction * NavigationStation.PITCH_STEP)
 
 
 ## J or L at Navigation: the Course's heading one step left (`direction` -1)
 ## or right (+1).
 static func _step_heading(sim: DiveSimulation, direction: float) -> void:
-	sim.set_course(sim.course_heading() + direction * _Habitat.HEADING_STEP, sim.course_pitch())
+	sim.set_course(sim.course_heading() + direction * NavigationStation.HEADING_STEP, sim.course_pitch())
 
 
 ## Every Course key the Checklist does not ask for at the surface, by name.
 static func _unasked_course_keys() -> Dictionary:
 	return {
-		"level": _plot_pitch.bind(_Habitat.PITCHES[1]),
-		"climb": _plot_pitch.bind(_Habitat.PITCHES[2]),
+		"level": _plot_pitch.bind(NavigationStation.PITCHES[1]),
+		"climb": _plot_pitch.bind(NavigationStation.PITCHES[2]),
 		"pitch up a step": _step_pitch.bind(-1.0),
 		"pitch down a step": _step_pitch.bind(1.0),
 		"heading left a step": _step_heading.bind(-1.0),
