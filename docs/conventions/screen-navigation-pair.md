@@ -23,4 +23,7 @@
 - **The calmer plan** (#226): on the pair's plan (`ScanDisplay.pair_plan()`) the survey's crosses show only from 2 km across (`SURVEY_PLAN_FROM_M`), one to a `SURVEY_PLAN_GAP_PX` square and fainter (`plan_crosses()`, `calm_crosses()`).
   There a level patch (`PLAN_EDGELESS_UP`) keeps its fill but loses its edge: seen from above the survey's level patches tiled the plan in a lattice. The framed views and the section are unchanged.
 - **The Orders' depth** (`target_depth()`, #226) is a dashed cyan line across the section with "ORDERS' DEPTH n m" at its right, or at the pane's top or foot with "above" or "below" while off it (`orders_depth_y()`, must show).
-- Left after #226: no dune contours or camp on the plan zoomed out; the wheel takes one step a notch, so a trackpad's many small events turn a dial fast.
+- **The ground above** (#233): `PlanSurface` (`view/plan_surface.gd`, a plain class) holds the dune crests and the surface camp, scenery in the view that no rule reads, in `head_position()`'s world frame at surface level.
+  `ScanDisplay` draws them under the slice band while `PlanSurface.shown(span_m)` (from `SHOWN_FROM_M`, 2 km across): crests as faint grey contours worked out around the vessel so they cover any span, the camp as a square labelled CAMP, ENTRY beside the track's start at 10 km only, and "SURFACE  DUNES ABOVE" at the plan's foot.
+  The words are grey, never amber (amber means caution), and move aside or drop when there is no room.
+- Left after #226: the wheel takes one step a notch, so a trackpad's many small events turn a dial fast.
