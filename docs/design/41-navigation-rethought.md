@@ -64,3 +64,7 @@ The fact behind the slits: the prototype drew each panel wide, but in the Habita
 - **Listening** is the term; avoid passive sonar, ambient sensors, auto-scan.
 - **The Beam's pulsing by itself stays for now**; the developer expects it relegated to prospecting, and the pulse hammered on the approach for a tighter look at the Boundary.
 - **Listening is a ticket now**, simulation first and drawn on today's scope, so it is felt before the new Navigation; the prototype draws it too.
+
+## Tickets
+
+- Spec #238, Navigation rethought: #239 right click framing, #240 a Glide plot never pending, #241 the shift lights at 5 s, #242 the equal-area Sweep, #243 Listening, #244 the wording cull, #245 Navigation's prototype (the developer's pick), #246 Navigation as one scope, blocked by #245.
