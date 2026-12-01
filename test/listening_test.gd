@@ -167,3 +167,34 @@ func test_it_hears_whether_the_next_rock_is_harder_or_softer() -> void:
 
 	assert_int(into_hard.listening().harder).is_equal(1)
 	assert_int(into_soft.listening().harder).is_equal(-1)
+
+
+func test_it_hears_the_boundarys_shape_square_to_its_line_while_far_and_its_true_lie_as_it_nears() -> void:
+	# A Boundary leaning off square to the Head's line, heard from far and near.
+	var lie := Vector3(0.5, 1.0, 0.0).normalized()
+	var far := Listening.new()
+	var near := Listening.new()
+	far.hear(1.0, CARRIES_WELL, Vector3.ZERO, Vector3.DOWN, 120.0, lie, 0.5, 3)
+	near.hear(1.0, CARRIES_WELL, Vector3.ZERO, Vector3.DOWN, 10.0, lie, 0.5, 3)
+	var far_shape := far.heard()
+	var near_shape := near.heard()
+
+	assert_bool(far_shape.hears()).is_true()
+	assert_bool(near_shape.hears()).is_true()
+	for shape in [far_shape, near_shape]:
+		assert_float(shape.normal.length()).is_equal_approx(1.0, 1e-5)
+		assert_float(shape.normal.dot(Vector3.DOWN)).is_less(0.0)  # It faces the Head.
+	assert_float(near_shape.normal.angle_to(lie)).is_less(far_shape.normal.angle_to(lie))
+	assert_float(far_shape.normal.angle_to(Vector3.UP)).is_less(near_shape.normal.angle_to(Vector3.UP))
+	# The echo comes back off a wider patch the further it is.
+	assert_float(far_shape.extent).is_greater(near_shape.extent)
+
+
+func test_the_shape_it_hears_faces_the_head_whichever_way_the_boundary_is_given() -> void:
+	var lie := Vector3(0.5, 1.0, 0.0).normalized()
+	var up := Listening.new()
+	var down := Listening.new()
+	up.hear(1.0, CARRIES_WELL, Vector3.ZERO, Vector3.DOWN, 10.0, lie, 0.5, 3)
+	down.hear(1.0, CARRIES_WELL, Vector3.ZERO, Vector3.DOWN, 10.0, -lie, 0.5, 3)
+
+	assert_bool(up.heard().normal.is_equal_approx(down.heard().normal)).is_true()

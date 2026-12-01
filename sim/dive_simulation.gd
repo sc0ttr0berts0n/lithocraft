@@ -86,9 +86,6 @@ const _HEAD_SPIN_RATE := 0.25
 ## line is announced, so the Reactor Station can prepare for the Shift. Tuned
 ## for play (ADR 0001).
 const _BOUNDARY_APPROACH_M := 30.0
-## How far apart, metres, the places a Boundary's lie is worked out from
-## (_surface_normal()): finer than its waves. Not tuned.
-const _NORMAL_STEP_M := 1.0
 
 ## A Checklist step's state, as checklist() gives it: still to do, done, or
 ## missed (its phase was left behind first).
@@ -4183,17 +4180,8 @@ func _listen(boundary: Array) -> void:
 	var index: int = boundary[1]
 	var at: Vector3 = _position + _direction * float(boundary[0])
 	_listening.hear(_cutting, _medium_here().sound_carrying, _position, _direction, boundary[0],
-			_surface_normal(index, at), MediumLayout.contrast_between(boundary[2], boundary[3]),
+			_layout.boundary_normal_at(index, at.x, at.z), MediumLayout.contrast_between(boundary[2], boundary[3]),
 			_layout.boundary_seed(index))
-
-
-## The normal of Boundary `index`'s surface under `place`, unit length, up.
-func _surface_normal(index: int, place: Vector3) -> Vector3:
-	var depth := _layout.boundary_depth_at(index, place.x, place.z)
-	var east := _layout.boundary_depth_at(index, place.x + _NORMAL_STEP_M, place.z) - depth
-	var south := _layout.boundary_depth_at(index, place.x, place.z + _NORMAL_STEP_M) - depth
-	# Depth is down, so the surface's height falls as depth rises.
-	return Vector3(east, _NORMAL_STEP_M, south).normalized()
 
 
 ## The projected path, or, with the vessel not moving, the line the Head

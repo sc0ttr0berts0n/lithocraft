@@ -321,3 +321,22 @@ func test_a_pulse_hears_exactly_what_the_plain_casting_heard() -> void:
 		var far := level + Vector3(600.0, 0.0, 150.0)
 		assert_array(layout.meets(level, far)).is_equal(_plain_meets(layout, level, far))
 	assert_int(echoed).is_greater(compared / 4)
+
+
+func test_a_boundarys_normal_is_up_where_flat_and_leans_away_from_where_it_deepens() -> void:
+	var flat := _flat()
+	var wavy := _wavy(_seed_folded_at_start(true))
+	assert_bool(flat.boundary_normal_at(0, 37.0, -12.0).is_equal_approx(Vector3.UP)).is_true()
+
+	var leaned := 0
+	for x in range(-60, 61, 15):
+		var normal := wavy.boundary_normal_at(0, float(x), 5.0)
+		assert_float(normal.length()).is_equal_approx(1.0, 1e-5)
+		assert_float(normal.y).is_greater(0.0)
+		# Depth is down: where the surface deepens eastward, its height falls
+		# that way, so the normal leans east, and the other way west.
+		var deepens_east := wavy.boundary_depth_at(0, x + 0.5, 5.0) - wavy.boundary_depth_at(0, x - 0.5, 5.0)
+		if absf(deepens_east) > 0.05:
+			assert_float(signf(normal.x)).is_equal(signf(deepens_east))
+			leaned += 1
+	assert_int(leaned).is_greater(0)

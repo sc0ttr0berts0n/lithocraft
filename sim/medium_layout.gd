@@ -18,6 +18,9 @@ const _LEVEL_REACH_M := 5000.0
 const _SAMPLES_PER_WAVELENGTH := 8.0
 ## How closely a crossing of a wavy surface is narrowed down, metres.
 const _MEET_PRECISION_M := 0.001
+## How far apart, metres, the places a Boundary's lie is worked out from
+## (boundary_normal_at()): finer than its waves. Not tuned.
+const _NORMAL_STEP_M := 1.0
 ## How many plane waves are summed into each wavy Boundary.
 const _WAVES_PER_BOUNDARY := 3
 
@@ -210,6 +213,17 @@ func boundary_depth_at(index: int, x: float, z: float) -> float:
 	for wave: Vector4 in _waves[index]:
 		depth += wave.w * sin(wave.x * x + wave.y * z + wave.z)
 	return depth
+
+
+## The normal of Boundary `index`'s surface under the world place (x, z),
+## unit length, pointing up: straight up where it is flat, leaning toward
+## where it deepens. Worked out from its depth at places _NORMAL_STEP_M apart.
+func boundary_normal_at(index: int, x: float, z: float) -> Vector3:
+	var depth := boundary_depth_at(index, x, z)
+	var east := boundary_depth_at(index, x + _NORMAL_STEP_M, z) - depth
+	var south := boundary_depth_at(index, x, z + _NORMAL_STEP_M) - depth
+	# Depth is down, so the surface's height falls as depth rises.
+	return Vector3(east, _NORMAL_STEP_M, south).normalized()
 
 
 ## The most Boundary `index` departs from its mean depth anywhere, metres: 0
