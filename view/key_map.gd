@@ -266,7 +266,9 @@ static func held(action: StringName) -> Array[bool]:
 static func name_of(code: int) -> String:
 	if code >= KEY_KP_0 and code <= KEY_KP_9:
 		return "Num %d" % (code - KEY_KP_0)
-	return _NAMES.get(code, OS.get_keycode_string(code))
+	# The fallback is built only for a code with no name of its own: a mouse
+	# code (negative) handed to OS.get_keycode_string() logs a Unicode error.
+	return _NAMES[code] if _NAMES.has(code) else OS.get_keycode_string(code)
 
 
 ## An action's keys for a reading or notice: "[N/M]"; with `index`, only

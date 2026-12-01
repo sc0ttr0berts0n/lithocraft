@@ -89,5 +89,14 @@ static func rect(code: int, size: Vector2, font_size: int, tall := false) -> Tex
 
 
 static func _own_path(code: int) -> String:
-	var name: String = _FILE_NAMES.get(code, OS.get_keycode_string(code).replace(" ", "_"))
+	# A file name of its own, else Godot's name for the key; a mouse code
+	# (negative) by KeyMap.name_of(), as OS.get_keycode_string() logs a
+	# Unicode error for one. Each built only when it is the one needed.
+	var name := ""
+	if _FILE_NAMES.has(code):
+		name = _FILE_NAMES[code]
+	elif code < 0:
+		name = KeyMap.name_of(code).replace(" ", "_")
+	else:
+		name = OS.get_keycode_string(code).replace(" ", "_")
 	return "%s%s_Key_Light.png" % [_DIR, name]

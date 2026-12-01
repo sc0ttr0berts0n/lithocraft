@@ -594,3 +594,19 @@ func test_the_section_draws_the_orders_depth_and_names_it() -> void:
 	assert_float(display.orders_depth_y(frame.vessel, frame.vertical)).is_greater(frame.vessel.y)
 	var texts := (display.label_boxes().labels as Array).map(func(word: Array) -> String: return word[0])
 	assert_bool(texts.any(func(word: String) -> bool: return word.begins_with("ORDERS' DEPTH"))).is_true()
+
+
+func test_refreshed_before_its_first_layout_it_hands_the_scope_no_panes_of_negative_size() -> void:
+	var sim := DiveSimulation.new(MediumLayout.first_dive())
+	var screen: NavigationScreen = auto_free(NavigationScreen.new())
+	var scan: ScanDisplay = auto_free(ScanDisplay.new())
+	scan.sim = sim
+	screen.sim = sim
+	screen.scan = scan
+	add_child(scan)
+	add_child(screen)
+	screen.refresh()  # No size yet.
+
+	for pane: Rect2 in scan.panes_at:
+		assert_bool(pane.size.x >= 0.0 and pane.size.y >= 0.0).override_failure_message(
+				"a pane of %s" % pane.size).is_true()

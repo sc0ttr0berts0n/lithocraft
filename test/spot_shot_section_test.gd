@@ -140,3 +140,19 @@ func test_with_nothing_on_the_scan_the_cone_goes_dead_ahead_and_no_boundary_is_d
 	var cone := section.shot_cone()
 	var middle := ((cone[1] + cone[2]) / 2.0 - cone[0]).normalized()
 	assert_float(middle.angle_to(section.way_px(sim.heading()))).is_less(1e-3)
+
+
+func test_refreshed_before_its_first_layout_it_draws_the_boundary_once_laid_out() -> void:
+	var sim := _curving()
+	var section: SpotShotSection = auto_free(SpotShotSection.new())
+	section.sim = sim
+	add_child(section)
+	section.refresh()  # No size yet: nothing to fit, nothing fetched.
+
+	section.size = Vector2(GimballedStation.PAIR_RIGHT_PX.x, 200.0)
+	section.refresh()
+
+	var line := section.boundary_px()
+	assert_int(line.size()).is_greater(1)
+	for at in line:
+		assert_bool(is_finite(at.x) and is_finite(at.y)).override_failure_message("drawn at %s" % at).is_true()

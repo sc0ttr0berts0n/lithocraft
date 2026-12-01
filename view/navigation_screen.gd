@@ -389,7 +389,9 @@ func _place() -> void:
 	var plan := Rect2(plan_x, top, side, scope_bottom - top)
 	var section_x := plan.end.x + _GAP_PX
 	var section := Rect2(section_x, top, size.x - section_x, scope_bottom - top - _DIALS_PX)
-	if scan:
+	# Before its first layout the scope has no area: the cloud is handed no
+	# panes until it has (a pane of negative size errors where it is drawn).
+	if scan and plan.size.x > 0.0 and plan.size.y > 0.0 and section.size.x > 0.0 and section.size.y > 0.0:
 		var laid := Vector2i(roundi(plan.size.x + _GAP_PX + section.size.x), roundi(plan.size.y))
 		scan.set_pixels(laid)
 		var panes: Array[Rect2] = [Rect2(Vector2.ZERO, plan.size), Rect2(Vector2(plan.size.x + _GAP_PX, 0.0), section.size)]
