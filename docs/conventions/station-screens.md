@@ -46,7 +46,8 @@
 
 Since wave 7 every Station is a pair: Thermal (`screen-thermal.md`), the Reactor (`screen-reactor.md`), the Drive (`screen-drive.md`), Comms (`screen-comms.md`) and the Bore Station (`screen-bore.md`); Navigation's is wide since #246.
 
-**A panel's words (#244)** are labels and figures, never a sentence, none explaining a control: `panel_wording_test.gd` fails a visible Label ending in a full stop in any of its `STATES` (add a new state worth guarding there); surface control's messages are exempt, and overlays keep their sentences.
+**A panel's words (#244)** are labels and figures, never a sentence, none explaining a control: `panel_wording_test.gd` fails a visible Label ending in a full stop, a key cap followed by a clause of two words or more ("[R] SWAPS STANDBY IN"), or "press", "click", "drag", "use" or "tap" followed by what to do it to, in any of its `STATES` (add a new state worth guarding there); a key cap beside the one word or figure it names is a label ("SHIFT [R]", "HOLD 3 s [K]"); surface control's messages are exempt, and overlays keep their sentences.
+It reads Labels only: text a display draws itself (`draw_string`) is a reviewer's to read.
 Pair close-ups have no subtitle, but the Drive's COURSE (NAV COMPASS).
 Caution lamps besides LOW POWER: the Reactor's three steadiness causes, the Drive's SLIPPING and EXEC (#195), Thermal's HULL HOT, Comms' TUNNEL SEALING, the Bore Station's ARM LOCKED and NEAR THE TAIL (wave 7, the prototype's; CORING and REFILLING wait for coring).
 
