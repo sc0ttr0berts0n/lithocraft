@@ -80,3 +80,24 @@ These are the developer's ideas as raised; most are not yet designed and none is
   The developer's tricky point: thrust must reverse when slow, the Head facing down and thrusting lightly, unlike the way it thrusts shoving through the Column.
 - **A co-op prototype (decided)** comes before the Career's save and time-rate decisions, since those are hardest to retrofit for two crew.
 - **Agents bring at most three options with a pick (decided as a framework),** to be applied with more discretion when the time comes; a Blender trial is an early task.
+
+## Round 3 (1 December 2026)
+
+- **Decided: one impossible thing covers warp and the wormhole,** the Head's negative-energy field; ADR 0001 is amended to say so.
+- **Decided: the milestones, in order:** the First dive finished (outside the map); a co-op prototype; the Earth Career (save, money, dive sites and Orders, hull grades, deeper rock, hazards, oceans); the ascent and the Moon; the comet, as the first deep-space trip; Jupiter's moons; into Jupiter; the Sun and the jump, where the Horizon ends.
+- **Decided: every milestone ends on a build friends could play,** so a release is always one decision away.
+- **Decided: hull grades, fuel and deep materials arrive with the Earth Career;** the Fabricator and repairs by hand arrive when distance from home makes them matter, from Jupiter's moons, and above all after the jump, where there is no one to buy from.
+- **Decided: the player is a silent first-person crew member;** the story is told through the Orders, surface control and the agency that selects the crew.
+- **Decided: how the Lithocraft arrives at a body is the Moon milestone's question,** with its options recorded: reversed flow through the Bore, a flip, a light Head-forward thrust, braking in the rock (real basis: lunar penetrator probes designed to strike at about 300 m/s), a Glide started just before the surface, or a turn and burn; the developer likes that it echoes the Glide.
+- **Decided: art, audio and procedural generation are early investigations** that block no milestone's design.
+- **Decided: the map starts where the First dive ends** and leaves the in-flight Navigation work alone.
+
+## Seeing through what is opaque
+
+- **The developer's question:** can the Head's fields tune light so the crew can see through what is opaque, like magma or the Sun's plasma?
+- **Mostly real, without warp.**
+  A plasma reflects waves below a cutoff frequency that rises with density, so sweeping the frequency sounds it layer by layer (real basis: microwave reflectometry on tokamaks).
+  In a strong magnetic field, whistler and helicon waves cross plasma far denser than light can, so a stronger field sees through denser plasma.
+  Silicate melt is partly transparent in the infrared, and shear waves die in liquid, so a silent shear echo says magma ahead (real basis: the S-wave shadow that showed the Earth's outer core is molten).
+- **The honest limit:** deep in the Sun's core light scatters at every wavelength (Thomson scattering), so the core stays dark; only neutrinos come straight out.
+- **A tuned window (developer's idea):** with the glass of the Head's window, the crew tune what they see so they can see out through plasma or melt, and it is something they must keep up with, drifting out of tune as the medium changes, like the Counter-wave.
