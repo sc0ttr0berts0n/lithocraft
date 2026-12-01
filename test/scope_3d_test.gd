@@ -216,6 +216,37 @@ func test_the_boundary_drawn_is_the_one_the_path_crosses_and_the_ring_lies_on_it
 		assert_float(absf(surface[0].height_at(world.x, world.z) - world.y)).is_less(Scope3D.SAME_SURFACE_M)
 
 
+func test_the_3d_view_finds_the_next_boundary_where_next_boundary_puts_it() -> void:
+	# On listening alone: never pulsed, the Boundary heard ahead.
+	var heard := DiveSimulation.new(_banded())
+	heard.set_autopilot(DiveSimulation.STATION_THERMAL, true)
+	heard.set_autopilot(DiveSimulation.STATION_REACTOR, true)
+	heard.set_power(1.0)
+	for i in 6000:
+		if heard.listening().hears() and is_finite(heard.boundary_ahead_m()):
+			break
+		heard.advance(0.1)
+	assert_int(heard.pulses_sent()).is_equal(0)
+	assert_float(heard.boundary_ahead_m()).is_less(INF)
+	var on_listening := _scope(heard).surface_at()
+	var said := heard.head_position() + heard.heading() * heard.boundary_ahead_m()
+	assert_float(on_listening.distance_to(said)).is_less(0.01)
+
+	# In a Glide, where no crossing is drawn.
+	var sim := _found_ahead()
+	sim.plot_glide(100.0)
+	sim.start_glide()
+	for i in 600:
+		sim.advance(0.1)
+		if sim.gliding() and is_finite(sim.boundary_ahead_m()):
+			break
+	assert_bool(sim.gliding()).is_true()
+	assert_bool(sim.expected_crossing().is_finite()).is_false()
+	var in_glide := _scope(sim).surface_at()
+	said = sim.head_position() + sim.heading() * sim.boundary_ahead_m()
+	assert_float(in_glide.distance_to(said)).is_less(0.01)
+
+
 func test_the_3d_view_names_north_and_itself() -> void:
 	var display := _scope(_found_ahead())
 	var texts: Array = (display.label_boxes().labels as Array).map(func(word: Array) -> String: return word[0])

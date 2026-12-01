@@ -2656,17 +2656,15 @@ static func pitch_label(degrees: float, stretch: float) -> String:
 
 
 ## Where the 3D view finds the next Boundary from, the world frame: the
-## expected crossing, else where listening hears it, else where the Head's
-## line meets the Inferred Boundary ahead (as in a Glide, when no crossing is
-## drawn); NAN in every part for none.
-func _surface_at() -> Vector3:
+## expected crossing, else NEXT BOUNDARY's (boundary_ahead_m()) along the
+## Head's line, as in a Glide, when no crossing is drawn; NAN in every part
+## for none. Never its own look at the scan or listening, so the sheet and
+## NEXT BOUNDARY never disagree.
+func surface_at() -> Vector3:
 	var crossing := sim.expected_crossing()
 	if crossing.is_finite():
 		return crossing
-	var heard := sim.listening()
-	if heard.hears():
-		return heard.place
-	var ahead := BoundaryFit.ahead(_patches, sim.head_position(), sim.heading()).x
+	var ahead := sim.boundary_ahead_m()
 	if is_finite(ahead):
 		return sim.head_position() + sim.heading() * ahead
 	return Vector3(NAN, NAN, NAN)
@@ -2675,11 +2673,11 @@ func _surface_at() -> Vector3:
 ## The patches of the next Inferred Boundary the 3D view draws as its
 ## contoured surface (Scope3D.next_surface()), within
 ## Scope3D.SURFACE_REACH_SHARE of the span round where it is found
-## (_surface_at()); the first is the one there. Found again only when the
+## (surface_at()); the first is the one there. Found again only when the
 ## scan, the zoom, or the cell of ground and the height it is found at change.
 ## Empty while nothing has found it.
 func scope_surface() -> Array[BoundaryPatch]:
-	var at := _surface_at()
+	var at := surface_at()
 	if not at.is_finite():
 		_surface_for = []
 		_surface = []
@@ -2739,7 +2737,7 @@ func _draw_3d_under(canvas: Control, frame: Dictionary) -> void:
 	var head := sim.head_position()
 	Scope3D.draw_sky(canvas, place, -head.y, span_m)
 	if not scope_surface().is_empty():
-		Scope3D.draw_surface(canvas, place, _shade(frame), _sheet, head, _surface_at() - head,
+		Scope3D.draw_surface(canvas, place, _shade(frame), _sheet, head, surface_at() - head,
 				span_m * Scope3D.SURFACE_REACH_SHARE, Scope3D.contour_interval(span_m))
 	Scope3D.draw_listening(canvas, place, sim.listening(), head, _clock)
 	Scope3D.draw_disc(canvas, place, span_m)
