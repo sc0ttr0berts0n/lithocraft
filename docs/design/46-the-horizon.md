@@ -12,8 +12,7 @@ These are the developer's ideas as raised; most are not yet designed and none is
 
 ## The campaign the developer has drawn up
 
-- **The Lithocraft is the first of its kind.**
-  The developer prefers this to a world where everyone has one, because it leaves room for a surprise discovery.
+- **The Lithocraft is the first of its kind** (first idea), refined in round 2 below: other Lithocraft exist, and the crew are the first to go into Jupiter and the Sun.
 - **Earth first, then the Moon.**
   A vessel that survives pressure inside the Earth easily survives the vacuum of space.
   Real basis: a few kilometres into granite the rock presses at about 1,000 atmospheres; vacuum is a difference of one atmosphere, the other way.
@@ -54,3 +53,30 @@ These are the developer's ideas as raised; most are not yet designed and none is
 - **Sound and music from audio packs**, sourced by agents.
   The developer dislikes sourcing and is "not very good with juggling a lot of options", so agents bring a short list rather than a catalogue.
 - **Co-op** is an open question: the developer asked how long it can wait before it becomes too late to add.
+
+## Round 2 (1 December 2026)
+
+- **Decided: the map's destination is the Horizon,** an ordered run of milestones from the First dive to the campaign's end, each with its make-or-break questions surfaced and the next one clear enough to spec.
+- **Warp is an Alcubierre drive** (developer's idea).
+  The magnetism the Head generates is the hand-wave for warping space-time in front of and behind the vessel.
+  Like Elite's mass lock, it cannot be used near mass, which is why it never works underground: "I wish we could use the Alcubierre drive under the Earth, but I know that it just is too hand-wavy."
+  Real basis: the Alcubierre metric (1994) is a valid solution of general relativity that contracts space ahead and expands it behind, but it needs negative energy density, which no known matter has.
+- **Travel between bodies is warp, not time acceleration:** "same mechanic, just presented differently."
+- **The wormhole is only for the one tremendous, possibly intergalactic leap** at the Sun.
+- **The story's spine (decided).**
+  Other Lithocraft have reached the moons of Jupiter, but none has gone into Jupiter.
+  The crew are selected to be the first; succeeding makes them notable, and they are selected for the Sun mission, again the first.
+  Through the Sun's black hole they arrive at another black hole in another system, out of touch, working on their own knowledge to find a way home, and by the time they do it is too late: time has run on enormously.
+- **The changed solar system** the developer pictures: Mars terraformed, the Earth a dry desert, the Moon in pieces.
+  To be discovered while making the game; not yet.
+- **Where the Horizon ends (decided):** at the return, and possibly at the jump into the Sun's wormhole, held there as a cliffhanger like the end of Half-Life 2: Episode Two.
+- **A comet to visit** (developer's idea), with properties distinct from every other body.
+  Real basis: a comet nucleus is a porous rubble of ice and dust at about half the density of water, with gravity around a hundred-thousandth of Earth's, jets of gas where sunlight warms it, and a slow tumble (Rosetta at 67P).
+- **Water is a Medium (decided),** first met in Earth's oceans in the Earth Career, as practice for Europa.
+- **Procedural generation in Godot** is to be explored; the developer has seen convincing procedural oceans made from very little data.
+- **Scenarios are the unit of play (decided):** the Career is the frame, and whether it is open world, story or sandbox waits until enough Scenarios exist.
+- **The ascent and landing.**
+  Direct ascent, possibly as a Glide; then a retro burn to slow and land, and begin descending.
+  The developer's tricky point: thrust must reverse when slow, the Head facing down and thrusting lightly, unlike the way it thrusts shoving through the Column.
+- **A co-op prototype (decided)** comes before the Career's save and time-rate decisions, since those are hardest to retrofit for two crew.
+- **Agents bring at most three options with a pick (decided as a framework),** to be applied with more discretion when the time comes; a Blender trial is an early task.
