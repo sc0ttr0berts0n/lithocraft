@@ -420,3 +420,13 @@ func test_more_columns_make_a_wider_and_shorter_sheet() -> void:
 	assert_int(sizes[3].y).is_less(sizes[1].y)
 	# More columns than shots leave no empty ones.
 	assert_bool(sizes[5] == sizes[3]).is_true()
+
+
+func test_a_sheet_too_big_for_a_gpu_texture_says_so_and_a_small_one_does_not() -> void:
+	var many := ShotSheet.of("\n".join(range(100).map(func(n: int) -> String: return "shot %d: --look Drive --time 1" % n)))
+	many.lay_out(SHOT_SIZE)
+	var few := ShotSheet.of(LIST)
+	few.lay_out(SHOT_SIZE)
+
+	assert_str(many.too_big()).contains("split")
+	assert_str(few.too_big()).is_empty()

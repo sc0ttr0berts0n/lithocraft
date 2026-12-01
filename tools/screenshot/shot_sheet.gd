@@ -25,6 +25,10 @@ const COLUMNS := 2
 ## tile and label, in pixels.
 const LABEL_HEIGHT := 30
 const GAP := 8
+## The longest side a sheet may have, in pixels: the largest texture a
+## desktop GPU takes (16384 on the developer's Mac). Navigation's list grew
+## past it at 85 shots (wave 15); a list that would is split.
+const MOST_PX := 16384
 
 ## Why the arguments or the list make no sheet; empty when they do. A fault
 ## in one shot names it.
@@ -121,6 +125,15 @@ func size() -> Vector2i:
 	var last := tile_rect(shots.size() - 1)
 	var widest := tile_rect(mini(columns, shots.size()) - 1)
 	return Vector2i(widest.end.x + GAP, last.end.y + GAP)
+
+
+## Why the sheet laid out (lay_out()) is too big to be drawn, or "".
+func too_big() -> String:
+	var whole := size()
+	if maxi(whole.x, whole.y) <= MOST_PX:
+		return ""
+	return "the sheet of %d shots would be %d x %d pixels, past the %d a GPU takes: split the list" % [
+			shots.size(), whole.x, whole.y, MOST_PX]
 
 
 ## Files one line's shot; returns why it makes none, or "".

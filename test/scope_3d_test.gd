@@ -233,3 +233,19 @@ func test_idle_the_3d_view_sways_and_dragged_it_turns() -> void:
 	var plan := display.pane_place(0, ahead)
 	display._process(3.5)
 	assert_float(display.pane_place(0, ahead).distance_to(plan)).is_less(0.001)
+
+
+# A sheet's square is not flat, so seen near edge-on its four corners can
+# cross on the screen; the engine cannot fill such a face and says so each
+# redraw (found in integration, wave 15). Every piece drawn must fill.
+func test_a_square_seen_crossed_is_drawn_in_pieces_that_fill() -> void:
+	var crossed := PackedVector2Array([Vector2(0, 0), Vector2(40, 30), Vector2(40, 0), Vector2(0, 30)])
+	var plain := PackedVector2Array([Vector2(0, 0), Vector2(40, 0), Vector2(40, 30), Vector2(0, 30)])
+
+	assert_bool(Geometry2D.triangulate_polygon(crossed).is_empty()).is_true()
+	for face in [crossed, plain]:
+		var pieces := Scope3D.fillable(face)
+		assert_bool(pieces.is_empty()).is_false()
+		for piece in pieces:
+			assert_bool(Geometry2D.triangulate_polygon(piece).is_empty()).is_false()
+	assert_int(Scope3D.fillable(plain).size()).is_equal(1)

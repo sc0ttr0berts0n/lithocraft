@@ -51,7 +51,7 @@
 # at that path and exits 1; a sheet with a shot that fails is no sheet, and the reason names the
 # shot. The window opens centred on the developer's second
 # monitor (SHOT_MONITOR="<x>,<y>,<width>,<height>" names another); the run is
-# given up after SHOT_TIMEOUT seconds (default 300).
+# given up after SHOT_TIMEOUT seconds (default 300, and 15 more for each shot of a sheet past twenty).
 # How it works and what it cannot show: docs/conventions/running-and-testing.md.
 
 set -u
@@ -100,6 +100,9 @@ if [ -n "$sheet" ]; then
   [ -f "$sheet" ] || fail "no list of shots at $sheet"
   [ -n "$out" ] || out="$root/tools/screenshot/out/$(slug "$(basename "${sheet%.*}")")-sheet.png"
   pass+=(--sheet "$(native "$(cd "$(dirname "$sheet")" && pwd)/$(basename "$sheet")")")
+  # About 5 s a shot, so a long list gets longer than one shot does.
+  shots="$(grep -v '^[[:space:]]*#' "$sheet" | grep -c ':')"
+  [ "$shots" -le 20 ] || : "${SHOT_TIMEOUT:=$((300 + 15 * (shots - 20)))}"
 fi
 if [ -z "$out" ]; then
   out="$root/tools/screenshot/out/$(slug "$scenario")-$(slug "$look")-$(slug "$time").png"

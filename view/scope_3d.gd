@@ -355,7 +355,8 @@ static func draw_surface(canvas: CanvasItem, place: Callable, shade: Callable, s
 		for corner in corners:
 			face.append(place.call(corner - head))
 		if absf(_area(face)) > 1.0:
-			canvas.draw_colored_polygon(face, StationTheme.faded(colour, SURFACE_ALPHA * strength))
+			for piece in fillable(face):
+				canvas.draw_colored_polygon(piece, StationTheme.faded(colour, SURFACE_ALPHA * strength))
 		for segment: Array in square.contours:
 			var strong := bold(segment[2], interval)
 			canvas.draw_line(place.call((segment[0] as Vector3) - head), place.call((segment[1] as Vector3) - head),
@@ -511,6 +512,21 @@ static func circle(middle: Vector3, normal: Vector3, radius: float, pieces: int)
 		var angle := TAU * i / pieces
 		ring.append(middle + (u * cos(angle) + v * sin(angle)) * radius)
 	return ring
+
+
+## A face as pieces Godot can fill: the face itself, or, where its
+## corners cross on the screen (a square of the sheet, not flat, seen near
+## edge-on), the two triangles either side of a diagonal that fill.
+static func fillable(face: PackedVector2Array) -> Array[PackedVector2Array]:
+	var pieces: Array[PackedVector2Array] = []
+	if not Geometry2D.triangulate_polygon(face).is_empty():
+		pieces.append(face)
+		return pieces
+	for k in face.size() - 2:
+		var piece := PackedVector2Array([face[0], face[k + 1], face[k + 2]])
+		if absf(_area(piece)) > 0.5 and not Geometry2D.triangulate_polygon(piece).is_empty():
+			pieces.append(piece)
+	return pieces
 
 
 static func _on_pane(places: PackedVector3Array, place: Callable) -> PackedVector2Array:
