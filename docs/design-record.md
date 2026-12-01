@@ -51,7 +51,7 @@ This file is the index: read it, then only the files for the question in hand; t
 
 ## Open
 
-- [design/not-yet-designed.md](design/not-yet-designed.md): Not yet designed. Read before designing anything new, and add to it whatever a decision parks.
+- [design/not-yet-designed.md](design/not-yet-designed.md): Not yet designed. Read before designing anything new, and add to it whatever a decision parks. The horizon beyond the First dive, the developer's campaign from Earth to the Sun and the black hole in it, is in [design/46-the-horizon.md](design/46-the-horizon.md): read it for the route to a launched game.
 
 ## Writing these files
 
