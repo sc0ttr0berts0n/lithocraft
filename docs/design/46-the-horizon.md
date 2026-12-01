@@ -101,3 +101,12 @@ These are the developer's ideas as raised; most are not yet designed and none is
   Silicate melt is partly transparent in the infrared, and shear waves die in liquid, so a silent shear echo says magma ahead (real basis: the S-wave shadow that showed the Earth's outer core is molten).
 - **The honest limit:** deep in the Sun's core light scatters at every wavelength (Thomson scattering), so the core stays dark; only neutrinos come straight out.
 - **A tuned window (developer's idea):** with the glass of the Head's window, the crew tune what they see so they can see out through plasma or melt, and it is something they must keep up with, drifting out of tune as the medium changes, like the Counter-wave.
+
+## Corrections from research (1 December 2026)
+
+- **Io is not all magma.**
+  Juno's measurement of how much Io flexes rules out a shallow global magma ocean (Park and others, Nature 2025); its mantle is a mostly solid sponge of rock and melt, with magma where it erupts.
+  See `docs/research/other-bodies-as-media.md`.
+- **The Hawking-star paper rates its own idea unlikely.**
+  Bellinger and others (2023) find that a black hole of up to about a millionth of a solar mass, a third of the Earth's mass and a few millimetres across, fits what is seen of the Sun, but a companion paper judges a black hole in the Sun improbable.
+  It stays permitted as a published possibility, which suits a twist: the crew find what was thought unlikely.
