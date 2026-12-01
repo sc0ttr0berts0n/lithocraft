@@ -49,6 +49,21 @@ const PAIR_GAP := 0.03
 ## end cap while diving with the ring by the Tail end. Laid out in the
 ## prototype's own pixels.
 const WIDE_PX := Vector2i(1600, 900)
+## Reaching lower, the wide panel's foot is below the gimbal: so it hangs
+## this far in front of the pivot, toward the crew, clear of the yoke
+## (YOKE_RADIUS) and hiding it, and centred on the pivot so the whole of it
+## is still in view from the Arm's hold (wave 15). Its desk hangs under its
+## foot (desk_box()).
+const WIDE_AHEAD := 0.16
+## The gimbal's yoke, a ring round the pivot, this far out; the bob inside it.
+const YOKE_RADIUS := 0.13
+## The desk under a Station's screen: its size and, for a screen or a pair,
+## its middle in the cradle's frame. Under a wide panel it is lowered below
+## the panel's foot and brought forward with it, so it hides none of it.
+const DESK_SIZE := Vector3(SCREEN_SIZE.x + 0.1, 0.04, 0.5)
+const DESK_CENTRE := Vector3(0, -0.08, 0)
+## How far a wide panel's casing stands clear of the desk under it.
+const DESK_CLEARANCE := 0.02
 ## They fold out from where the Station hangs off the Habitat ring, hinged
 ## along their top edge: open (upright) while the crew is at the Station,
 ## folded back by FOLD_REST radians while not (their feet swung toward the
@@ -198,10 +213,11 @@ func _ready() -> void:
 		return
 	var desk := MeshInstance3D.new()
 	var desk_mesh := BoxMesh.new()
-	desk_mesh.size = Vector3(SCREEN_SIZE.x + 0.1, 0.04, 0.5)
+	var desk_box := desk_box(wide)
+	desk_mesh.size = desk_box.size
 	desk.mesh = desk_mesh
 	desk.material_override = _material(Color(0.29, 0.34, 0.37))
-	desk.position = Vector3(0, -0.08, 0)
+	desk.position = desk_box.get_center()
 	_cradle.add_child(desk)
 
 	# The screen faces the cradle's -z, out from the Bore; the crew work it
@@ -468,9 +484,32 @@ func _build_pair() -> void:
 
 
 ## The hinge along a pair's (or a wide panel's) top edge, in the cradle's
-## frame: where a screen's top is.
+## frame: where a screen's top is, a wide panel's WIDE_AHEAD in front of it.
 func _hinge() -> Vector3:
-	return SCREEN_CENTRE + Vector3(0.0, _top(), 0.0)
+	return hinge_for(wide)
+
+
+static func hinge_for(is_wide: bool) -> Vector3:
+	return SCREEN_CENTRE + Vector3(0.0, SCREEN_SIZE.y / 2.0, -WIDE_AHEAD if is_wide else 0.0)
+
+
+## Where a pair's (or a wide panel's) face lies in the cradle's frame, folded
+## back `fold` radians: from face coordinates (x the crew's right, y up, z
+## toward the crew) to the cradle's.
+static func panel_face(fold: float, is_wide: bool) -> Transform3D:
+	var lying := Basis(Vector3.RIGHT, -fold)
+	var front := hinge_for(is_wide) + lying * Vector3(0.0, -SCREEN_SIZE.y / 2.0, -0.01)
+	return Transform3D(lying * Basis(Vector3.UP, PI), front)
+
+
+## The desk under a Station's screen, in the cradle's frame: a wide panel's
+## lowered below its foot and brought forward under it.
+static func desk_box(is_wide: bool) -> AABB:
+	var centre := DESK_CENTRE
+	if is_wide:
+		var foot := SCREEN_CENTRE.y + wide_bounds().position.y - CASING - DESK_CLEARANCE
+		centre = Vector3(0.0, foot - DESK_SIZE.y / 2.0, -WIDE_AHEAD)
+	return AABB(centre - DESK_SIZE / 2.0, DESK_SIZE)
 
 
 ## The panels' top edge in face coordinates (y up from where a screen's
@@ -492,7 +531,12 @@ func _panel_px(side: int) -> Vector2i:
 
 
 func _panel_x(side: int) -> float:
-	return -(_panel_left_edge(side) + _panel_size(side).x / 2.0)
+	return -(_left_edge(side) + _panel_size(side).x / 2.0)
+
+
+## Where panel `side` starts along face() x, as this Station is a pair or wide.
+func _left_edge(side: int) -> float:
+	return wide_bounds().position.x if wide else _panel_left_edge(side)
 
 
 ## A wide Station's one panel in metres (#246): as wide as a pair's whole
@@ -503,10 +547,10 @@ static func wide_panel_size() -> Vector2:
 
 
 ## A wide Station's whole face in face coordinates, as pair_bounds() is a
-## pair's: its top where a screen's is.
+## pair's: its top where a screen's is, centred on the pivot.
 static func wide_bounds() -> Rect2:
 	var size := wide_panel_size()
-	return Rect2(Vector2(-SCREEN_SIZE.x / 2.0, SCREEN_SIZE.y / 2.0 - size.y), size)
+	return Rect2(Vector2(-size.x / 2.0, SCREEN_SIZE.y / 2.0 - size.y), size)
 
 
 ## A pair's panel `side` (0 the left, 1 the right) in metres.
@@ -529,9 +573,10 @@ static func pair_bounds() -> Rect2:
 
 
 ## The corners of a pair's casings in the cradle's frame, folded back `fold`
-## radians: what must stay inside the room.
-static func pair_corners(fold: float, bounds := pair_bounds()) -> Array[Vector3]:
-	var hinge := SCREEN_CENTRE + Vector3(0.0, bounds.end.y, 0.0)
+## radians, or a wide Station's one panel's: what must stay inside the room.
+static func pair_corners(fold: float, is_wide := false) -> Array[Vector3]:
+	var bounds := wide_bounds() if is_wide else pair_bounds()
+	var hinge := hinge_for(is_wide)
 	var corners: Array[Vector3] = []
 	for x: float in [-bounds.position.x + CASING, -bounds.end.x - CASING]:
 		for down: float in [-CASING, bounds.size.y + CASING]:
@@ -559,7 +604,7 @@ func _turn_folds() -> void:
 ## A point of face() (face coordinates) in a pair's panel `side`'s own pixels.
 func _on_panel(point: Vector2, side: int) -> Vector2:
 	var metres := _panel_size(side) / Vector2(_panel_px(side))
-	return Vector2((point.x - _panel_left_edge(side)) / metres.x, (_top() - point.y) / metres.y)
+	return Vector2((point.x - _left_edge(side)) / metres.x, (_top() - point.y) / metres.y)
 
 
 ## Where a pair's panel `side` starts along face() x (the crew's right).
@@ -694,9 +739,7 @@ func face() -> Pointing.Face:
 func face_transform() -> Transform3D:
 	if not paired or _screen == null:
 		return face_for(_pivot(), _cradle.basis).transform
-	var lying := Basis(Vector3.RIGHT, -_folded.x)
-	var front := _hinge() + lying * Vector3(0.0, -_top(), -0.01)
-	return Transform3D(_cradle.basis * lying * Basis(Vector3.UP, PI), _pivot() + _cradle.basis * front)
+	return Transform3D(_cradle.basis, _pivot()) * panel_face(_folded.x, wide)
 
 
 ## The Station's panels in face coordinates, from the crew's left: a pair's
@@ -710,7 +753,7 @@ func panels() -> Array[Rect2]:
 		found.append(Rect2(-SCREEN_SIZE / 2.0, SCREEN_SIZE))
 		return found
 	for side in _sides():
-		found.append(Rect2(Vector2(_panel_left_edge(side), _top() - _panel_size(side).y), _panel_size(side)))
+		found.append(Rect2(Vector2(_left_edge(side), _top() - _panel_size(side).y), _panel_size(side)))
 	return found
 
 
@@ -725,7 +768,7 @@ func _to_face(pixels: Rect2, side := 0) -> Rect2:
 	if not paired:
 		return _on_face(pixels)
 	var metres := _panel_size(side) / Vector2(_panel_px(side))
-	return Rect2(_panel_left_edge(side) + pixels.position.x * metres.x,
+	return Rect2(_left_edge(side) + pixels.position.x * metres.x,
 			_top() - pixels.end.y * metres.y, pixels.size.x * metres.x, pixels.size.y * metres.y)
 
 
@@ -904,8 +947,8 @@ func _add_yoke() -> void:
 	# A ring at the pivot so the gimbal itself is visible.
 	var yoke := MeshInstance3D.new()
 	var ring := TorusMesh.new()
-	ring.inner_radius = 0.1
-	ring.outer_radius = 0.13
+	ring.inner_radius = YOKE_RADIUS - 0.03
+	ring.outer_radius = YOKE_RADIUS
 	yoke.mesh = ring
 	yoke.material_override = _material(Color(0.54, 0.6, 0.64))
 	yoke.rotation = Vector3(PI / 2, 0, 0)
