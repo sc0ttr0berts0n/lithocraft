@@ -357,6 +357,29 @@ func test_a_figure_with_nothing_to_say_reads_a_dash_and_one_found_reads_metres_a
 	assert_str(screen.readout("GLIDE ENDS")).is_equal(NavigationScreen.NONE)
 
 
+func test_in_a_glide_glide_ends_reads_the_metres_and_time_to_its_end() -> void:
+	var habitat := await _seated()
+	var sim: DiveSimulation = habitat.simulation()
+	sim.set_power(1.0)
+	for i in 600:
+		habitat._physics_process(1.0 / 60.0)
+	sim.plot_glide(300.0)
+	sim.start_glide()
+	for i in 1200:
+		if sim.gliding() and sim.speed() > 1.0:
+			break
+		habitat._physics_process(1.0 / 60.0)
+	_step(habitat)
+	assert_bool(sim.gliding()).is_true()
+
+	var shown := _view(habitat).screen().readout("GLIDE ENDS")
+	assert_str(shown).is_not_equal(NavigationScreen.NONE)
+	assert_str(shown).is_equal(NavigationScreen.distance_words(sim.glide_range_left(), sim.speed()))
+	assert_str(shown).contains(" m")
+	assert_float(sim.glide_range_left()).is_greater(0.0)
+	assert_float(sim.glide_range_left()).is_less_equal(300.0)
+
+
 func test_the_boundary_s_time_is_a_caution_under_half_a_minute_and_a_warning_under_five_seconds() -> void:
 	assert_str(ScanDisplay.boundary_meaning(60.0)).is_equal(StationTheme.NOW)
 	assert_str(ScanDisplay.boundary_meaning(20.0)).is_equal(StationTheme.CAUTION)
