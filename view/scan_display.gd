@@ -41,7 +41,9 @@
 ##   world-up 3D       the cloud seen from above the vessel's right side and
 ##                     a little behind, deeper always lower, turning only
 ##                     with the compass heading, span_m across; `orbit`
-##                     turns its eye from there (dragged, #197)
+##                     turns its eye from there (dragged, #197); on
+##                     Navigation's one scope its place is the reworked 3D
+##                     view (Scope3D, #246: scope_3d())
 ##
 ## Navigation's pair of panels (#197) shows it unframed (`framed` false: no
 ## caption, no tools' strip, the pair's font through `font_size`), the view
@@ -424,6 +426,13 @@ var _drawn: Array[Dictionary] = [{}, {}]
 var _hover := Vector2.INF
 var _hovered := {}
 var _hovered_for := []
+## The screen's own seconds, for the 3D view's idle sway and listening's
+## ripples (Scope3D); and the next Boundary's patches it draws, with what
+## they were found for.
+var _clock := 0.0
+var _surface: Array[BoundaryPatch] = []
+var _surface_for := []
+var _sheet := []
 
 
 func _ready() -> void:
@@ -449,6 +458,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	_clock += delta
 	spring_back(delta)
 	_frames_to_projection -= 1
 	if _frames_to_projection <= 0:
@@ -950,6 +960,9 @@ func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 		return
 	var frame := _frame(index, area)
 	var place: Callable = frame.place
+	if layer == LAYER_UNDER and scope_3d(index):
+		_draw_3d_under(canvas, frame)
+		return
 	if layer == LAYER_UNDER:
 		match pane_view(index):
 			DiveSimulation.SCAN_VIEW_FORWARD_SCOPE:
@@ -970,12 +983,16 @@ func _draw_pane(canvas: Control, index: int, layer: int) -> void:
 		return
 	var key := _marks_key(place, area)
 	if layer == LAYER_MARKS:
-		var drawn := _draw_scan(canvas, place, frame.get(&"slice", {}), pair_plan(index))
+		var depth := {eye = frame.eye, centre = frame.centre} if scope_3d(index) else {}
+		var drawn := _draw_scan(canvas, place, frame.get(&"slice", {}), pair_plan(index), depth)
 		drawn.merge({sim = sim, revision = _revision_shown, view = pane_view(index), key = key,
 				time = sim.dive_time(), slice = _slice_half()})
 		_drawn[index] = drawn
 		return
-	_draw_over_scan(canvas, place, frame.heading_m)
+	if scope_3d(index):
+		_draw_3d_over(canvas, frame)
+	else:
+		_draw_over_scan(canvas, place, frame.heading_m)
 	if not panes_at.is_empty():
 		_draw_scope_marks_over(canvas, index, frame)
 	var key_rect := plan_key(index, area)
@@ -1086,6 +1103,17 @@ func _frame(index: int, area: Vector2) -> Dictionary:
 					return vessel + section_place(offset, slice, stretch) * scale
 				frame = {vertical = scale * stretch, slice = {across = _right(slice), half = _slice_half(),
 						head = sim.head_position()}}
+	if scope_3d(index):
+		var swayed := orbit + Vector2(Scope3D.sway_degrees(_clock), 0.0)
+		var axes := Scope3D.axes(bearing, swayed)
+		scale = area.x / (span_m * Scope3D.ACROSS_SHARE)
+		var centre := heading * span_m * Scope3D.CENTRE_AHEAD_SHARE
+		vessel = area * 0.5 - Scope3D.place(centre, bearing, swayed) * scale
+		var origin := vessel
+		var across := scale
+		place = func(offset: Vector3) -> Vector2:
+			return origin + Vector2(offset.dot(axes[0]), -offset.dot(axes[1])) * across
+		frame = {eye = Scope3D.eye(bearing, swayed), centre = centre}
 	frame.merge({place = place, vessel = vessel, scale = scale, heading_m = heading_m})
 	return frame
 
@@ -1110,7 +1138,9 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVe
 	var vessel: Vector2 = frame.vessel
 	if grid.is_empty():
 		labels.avoid(points, POINT_PX.y * 0.5 + 1.0)
-		labels.avoid(_boundary_marks(place, area, outlines), POINT_PX.y * 0.5 + 1.0)
+		# The 3D view draws no Boundary's outline: only the next one's surface.
+		if not scope_3d(index):
+			labels.avoid(_boundary_marks(place, area, outlines), POINT_PX.y * 0.5 + 1.0)
 	else:
 		labels.use_grid(grid)
 	var around := Vector2.ONE * (VESSEL_PX + MARKER_CLEAR_PX)
@@ -1150,7 +1180,10 @@ func _pane_labels(index: int, area: Vector2, frame: Dictionary, points: PackedVe
 			if index == 1:
 				_section_scale_labels(labels, vessel, frame.vertical, area)
 		DiveSimulation.SCAN_VIEW_WORLD_UP:
-			_world_scale_labels(labels, place)
+			if scope_3d(index):
+				_scope_3d_labels(labels, place, area)
+			else:
+				_world_scale_labels(labels, place)
 	_target_labels(labels, place)
 	return labels
 
@@ -1297,9 +1330,11 @@ func _draw_under_scan(canvas: Control, place: Callable) -> void:
 ## off the slice it lies (#197): what lies within the Beam's width faintly,
 ## nothing beyond. On the pair's `plan` the survey's crosses are calmer
 ## (calm_crosses(), #226).
-func _draw_scan(canvas: Control, place: Callable, slice := {}, plan := false) -> Dictionary:
+func _draw_scan(canvas: Control, place: Callable, slice := {}, plan := false, depth := {}) -> Dictionary:
 	var survey := PackedVector2Array()
 	var to_pane := _world_to_pane(place, sim.head_position())
+	if not depth.is_empty():
+		return _draw_echo_dust(canvas, to_pane, depth)
 	var on_pane := to_pane * _patch_corners
 	var outlines: Array[PackedVector2Array] = []
 	var sure: Array[float] = []
@@ -2482,6 +2517,22 @@ func _draw_scope_marks_over(canvas: Control, index: int, frame: Dictionary) -> v
 	if pane_view(index) != DiveSimulation.SCAN_VIEW_PLAN_AND_SECTION:
 		return
 	var place: Callable = frame.place
+	_draw_pulse_tick(canvas, place)
+	_draw_crossing(canvas, place)
+	var handles := beam_handles(index)
+	if not handles.is_empty():
+		canvas.draw_circle(handles.tip, HANDLE_PX, StationTheme.NOW_COLOUR)
+		canvas.draw_arc(handles.ring, HANDLE_PX, 0.0, TAU, 16, StationTheme.NOW_COLOUR, 1.5)
+	var head := sim.head_position()
+	_draw_diamonds(canvas, place, func(region: TargetRegion) -> float:
+		if index == 0:
+			return 1.0
+		var across := absf((region.centre - head).dot(_right(section_heading())))
+		return clampf(1.0 - across / (span_m * 0.5), 0.25, 1.0))
+
+
+## The next automatic pulse's tick across the path (#246).
+func _draw_pulse_tick(canvas: Control, place: Callable) -> void:
 	var next := sim.beam_next_pulse_in()
 	if is_finite(next):
 		var at := _along_path(next)
@@ -2489,18 +2540,17 @@ func _draw_scope_marks_over(canvas: Control, index: int, frame: Dictionary) -> v
 		var way: Vector2 = ((place.call(at + sim.heading()) as Vector2) - p).normalized()
 		var across := way.orthogonal() * PULSE_TICK_PX
 		canvas.draw_line(p - across, p + across, StationTheme.NOW_COLOUR, 2.0)
-	_draw_crossing(canvas, place)
-	var handles := beam_handles(index)
-	if not handles.is_empty():
-		canvas.draw_circle(handles.tip, HANDLE_PX, StationTheme.NOW_COLOUR)
-		canvas.draw_arc(handles.ring, HANDLE_PX, 0.0, TAU, 16, StationTheme.NOW_COLOUR, 1.5)
+
+
+## Each Target's diamond (#246), filled for the one picked, as strong as
+## `alpha_of` gives for its region.
+func _draw_diamonds(canvas: Control, place: Callable, alpha_of: Callable) -> void:
 	var head := sim.head_position()
 	for region in _regions:
 		var p: Vector2 = place.call(region.centre - head)
-		var alpha := 1.0
-		if index == 1:
-			var across := absf((region.centre - head).dot(_right(section_heading())))
-			alpha = clampf(1.0 - across / (span_m * 0.5), 0.25, 1.0)
+		var alpha: float = alpha_of.call(region)
+		if alpha <= 0.0:
+			continue
 		var colour := StationTheme.faded(TARGET_COLOUR, alpha)
 		var r := DIAMOND_PX
 		var diamond := PackedVector2Array([p + Vector2(0.0, -r), p + Vector2(r, 0.0), p + Vector2(0.0, r),
@@ -2577,7 +2627,7 @@ func _scope_labels(labels: ScanLabels, index: int, area: Vector2, frame: Diction
 		return
 	var stretch := exaggeration()
 	var along: Vector2 = frame.place.call(section_direction() * span_m * 0.25)
-	_place_near(labels, "%s true" % signed_degrees(sim.steered_pitch()), along, StationTheme.NOW_COLOUR, area)
+	_place_near(labels, pitch_label(sim.steered_pitch(), stretch), along, COURSE_COLOUR, area)
 	var slice := "SECTION %03d°" % (roundi(section_heading()) % 360)
 	labels.place(slice, [Vector2(8.0, foot)], StationTheme.CAUTION_COLOUR if sim.has_pending_course() else legend,
 			0, true)
@@ -2585,3 +2635,238 @@ func _scope_labels(labels: ScanLabels, index: int, area: Vector2, frame: Diction
 		var words := "V.E. x%d" % roundi(stretch)
 		labels.place(words, [Vector2(area.x - labels.width(words) - 6.0, foot - font_size - 4.0),
 				Vector2(area.x - labels.width(words) - 6.0, font_size + 4.0)], StationTheme.CAUTION_COLOUR, 0, true)
+
+
+# --- Navigation's 3D view (#246) ---------------------------------------------
+
+## Whether pane `index` is the one scope's 3D view (Scope3D), in the
+## section's place; the framed display's world-up view is the older
+## candidate.
+func scope_3d(index: int) -> bool:
+	return not panes_at.is_empty() and index == 1 and pane_view(index) == DiveSimulation.SCAN_VIEW_WORLD_UP
+
+
+## The path's true pitch as the scope's section writes it beside the path,
+## an instrument's label: "+20°", and "+20° TRUE" while the section is
+## stretched (`stretch`, its vertical exaggeration), where the path's slope
+## on the screen is not its pitch. + is diving, as the PITCH dial reads.
+static func pitch_label(degrees: float, stretch: float) -> String:
+	var whole := roundi(degrees)
+	return "%s%d°%s" % ["+" if whole > 0 else "", whole, " TRUE" if stretch > 1.0 else ""]
+
+
+## Where the 3D view finds the next Boundary from, the world frame: the
+## expected crossing, else where listening hears it, else where the Head's
+## line meets the Inferred Boundary ahead (as in a Glide, when no crossing is
+## drawn); NAN in every part for none.
+func _surface_at() -> Vector3:
+	var crossing := sim.expected_crossing()
+	if crossing.is_finite():
+		return crossing
+	var heard := sim.listening()
+	if heard.hears():
+		return heard.place
+	var ahead := BoundaryFit.ahead(_patches, sim.head_position(), sim.heading()).x
+	if is_finite(ahead):
+		return sim.head_position() + sim.heading() * ahead
+	return Vector3(NAN, NAN, NAN)
+
+
+## The patches of the next Inferred Boundary the 3D view draws as its
+## contoured surface (Scope3D.next_surface()), within
+## Scope3D.SURFACE_REACH_SHARE of the span round where it is found
+## (_surface_at()); the first is the one there. Found again only when the
+## scan, the zoom, or the cell of ground and the height it is found at change.
+## Empty while nothing has found it.
+func scope_surface() -> Array[BoundaryPatch]:
+	var at := _surface_at()
+	if not at.is_finite():
+		_surface_for = []
+		_surface = []
+		_sheet = []
+		return _surface
+	var key := [_revision_shown, BoundaryFit.cell_of(at), roundi(at.y / Scope3D.SAME_SURFACE_M), span_m]
+	if key != _surface_for:
+		_surface_for = key
+		var reach := span_m * Scope3D.SURFACE_REACH_SHARE
+		_surface = Scope3D.next_surface(_patches, at, reach)
+		_sheet = Scope3D.contoured(Scope3D.surface_sheet(_surface, at, reach, Scope3D.SHEET_PIECES,
+				sim.head_position()), Scope3D.contour_interval(span_m))
+	return _surface
+
+
+## The expected crossing's ring on the 3D view (#246): round the crossing
+## (expected_crossing()), as wide across the ground as the crossing's doubt
+## along the path makes it (and never less than a little of the span), lying
+## on the Boundary's surface there (scope_surface()), else on the surface
+## listening hears, else level. Places from the Head, closed; empty while
+## there is no crossing.
+func crossing_ring() -> PackedVector3Array:
+	var crossing := sim.expected_crossing()
+	if not crossing.is_finite():
+		return PackedVector3Array()
+	var head := sim.head_position()
+	var heading := sim.heading()
+	var doubt := sim.expected_crossing_doubt_m()
+	var radius := span_m * Scope3D.CROSSING_LEAST_SHARE
+	if is_finite(doubt):
+		radius = maxf(radius, doubt * Vector2(heading.x, heading.z).length())
+	var surface := scope_surface()
+	if surface.is_empty():
+		var heard := sim.listening()
+		return Scope3D.circle(crossing - head, heard.normal if heard.hears() else Vector3.UP, radius,
+				Scope3D.CROSSING_PIECES)
+	var ring := Scope3D.circle(crossing - head, Vector3.UP, radius, Scope3D.CROSSING_PIECES)
+	for i in ring.size():
+		var world := ring[i] + head
+		ring[i].y = surface[0].height_at(world.x, world.z) - head.y
+	return ring
+
+
+## A place from the Head to how bright the 3D view draws it (Scope3D.fade()).
+func _shade(frame: Dictionary) -> Callable:
+	var eye: Vector3 = frame.eye
+	var centre: Vector3 = frame.centre
+	var span := span_m
+	return func(offset: Vector3) -> float: return Scope3D.fade(offset, centre, eye, span)
+
+
+## Under the 3D view's echo dust: the surface overhead, the next Boundary's
+## contoured surface, listening's glow, the level disc, the dive's track,
+## the Beam's cone and a running Sweep.
+func _draw_3d_under(canvas: Control, frame: Dictionary) -> void:
+	var place: Callable = frame.place
+	var head := sim.head_position()
+	Scope3D.draw_sky(canvas, place, -head.y, span_m)
+	if not scope_surface().is_empty():
+		Scope3D.draw_surface(canvas, place, _shade(frame), _sheet, head, _surface_at() - head,
+				span_m * Scope3D.SURFACE_REACH_SHARE, Scope3D.contour_interval(span_m))
+	Scope3D.draw_listening(canvas, place, sim.listening(), head, _clock)
+	Scope3D.draw_disc(canvas, place, span_m)
+	_draw_track(canvas, place)
+	Scope3D.draw_cone(canvas, place, sim.beam_axis(), deg_to_rad(sim.beam_half_angle()),
+			minf(sim.beam_reach(), span_m * Scope3D.CONE_REACH_SHARE), BEAM_COLOUR)
+	_draw_sweep(canvas, place)
+
+
+## Over the 3D view's echo dust: a Sweep's leading edge, the Course (and a
+## pending one), the Glide, the stalks to the path and the Targets, the path
+## as a rod, the next pulse's tick, the expected crossing's ring, the
+## Targets' diamonds and the vessel's dart.
+func _draw_3d_over(canvas: Control, frame: Dictionary) -> void:
+	var place: Callable = frame.place
+	var shade := _shade(frame)
+	var head := sim.head_position()
+	_draw_sweep_edge(canvas, place)
+	var vessel: Vector2 = place.call(Vector3.ZERO)
+	_dashes(canvas, vessel, place.call(sim.course_direction() * _course_m()), COURSE_COLOUR)
+	if sim.has_pending_course():
+		_dashes(canvas, vessel, place.call(DriveSteering.direction_of(sim.pending_course_heading(),
+				sim.pending_course_pitch()) * _course_m()), StationTheme.CAUTION_COLOUR)
+	_draw_glide(canvas, place)
+	for share in Scope3D.STALK_SHARES:
+		var at := _along_path(span_m * share)
+		Scope3D.draw_stalk(canvas, place, at, StationTheme.NOW_COLOUR, shade.call(at) * Scope3D.STALK_PATH_ALPHA)
+	var reach := span_m * Scope3D.STALK_REACH_SPANS
+	for region in _regions:
+		var at := region.centre - head
+		if Vector2(at.x, at.z).length() < reach:
+			Scope3D.draw_stalk(canvas, place, at, TARGET_COLOUR if region.label == picked_target
+					else StationTheme.NOW_COLOUR, shade.call(at))
+	Scope3D.draw_rod(canvas, place, shade, _path_samples(span_m * Scope3D.ROD_SHARE, Scope3D.ROD_PIECES),
+			StationTheme.PROJECTED_PATH_COLOUR)
+	_draw_pulse_tick(canvas, place)
+	var crossing := sim.expected_crossing()
+	if crossing.is_finite():
+		Scope3D.draw_crossing(canvas, place, crossing_ring(), crossing - head,
+				StationTheme.colour(boundary_meaning(sim.boundary_countdown())))
+	_draw_diamonds(canvas, place, func(region: TargetRegion) -> float:
+		var at := region.centre - head
+		return shade.call(at) if Vector2(at.x, at.z).length() < reach else 0.0)
+	Scope3D.draw_dart(canvas, place, sim.heading(), frame.eye, span_m)
+
+
+## The 3D view's scan layer: the points alone, as echo dust (the next
+## Boundary is its surface under them, not every patch's outline), each the
+## dimmer the farther from the eye (`depth`: {eye, centre}, as
+## Scope3D.fade()), the survey's as faint crosses. Gives where it drew them,
+## as _draw_scan() does, and no outlines.
+func _draw_echo_dust(canvas: Control, to_pane: Transform3D, depth: Dictionary) -> Dictionary:
+	var within := Rect2(Vector2.ZERO, canvas.size).grow(POINT_PX.y)
+	var places := to_pane * _point_positions
+	var eye: Vector3 = depth.eye
+	var middle := (sim.head_position() + (depth.centre as Vector3)).dot(eye)
+	var per_metre := Scope3D.FADE_PER_SPAN / span_m
+	var now := sim.dive_time()
+	var drawn := PackedVector2Array()
+	var survey := PackedVector2Array()
+	var crosses := PackedVector2Array()
+	var arm := SURVEY_PX * 0.5
+	for i in places.size():
+		var at := Vector2(places[i].x, places[i].y)
+		if not within.has_point(at):
+			continue
+		drawn.append(at)
+		var side := _point_sides[i]
+		if side <= 0.0:
+			survey.append(at)
+			continue
+		var bright := clampf(Scope3D.FADE_AT_CENTRE + (_point_positions[i].dot(eye) - middle) * per_metre,
+				Scope3D.FADE_LEAST, 1.0)
+		var colour := _point_colours[i]
+		colour.a = maxf(colour.a * exp((_point_returned[i] - now) / FADE_S), POINT_LEAST_ALPHA) * bright
+		canvas.draw_rect(Rect2(at.x - side * 0.5, at.y - side * 0.5, side, side), colour)
+	# The survey's crosses as calm as the plan's (#226): none nearer than
+	# SURVEY_PLAN_FROM_M, where they were a lattice over the dust.
+	for at in plan_crosses(survey, span_m):
+		crosses.append_array([at - Vector2(arm, arm), at + Vector2(arm, arm),
+				at + Vector2(-arm, arm), at + Vector2(arm, -arm)])
+	if not crosses.is_empty():
+		canvas.draw_multiline(crosses, StationTheme.faded(DOUBTFUL, SURVEY_PLAN_ALPHA), 1.0)
+	return {points = drawn, outlines = []}
+
+
+## The 3D view's words: "3D" at its foot, N beyond the disc's north tick,
+## the disc's radius, and the surface's depth over the Head at the top of the
+## dashed line up to it ("SURFACE 420 m ↑").
+func _scope_3d_labels(labels: ScanLabels, place: Callable, area: Vector2) -> void:
+	var legend := StationTheme.LEGEND_COLOUR
+	labels.place("3D", [Vector2(8.0, area.y - 6.0)], legend, 0, true)
+	var north: Vector2 = place.call(Vector3.FORWARD * span_m * Scope3D.NORTH_SHARE)
+	var places := [north + Vector2(-labels.width("N") * 0.5, font_size * 0.35)]
+	for off: Vector2 in _north_offsets():
+		places.append(north + off)
+	labels.place("N", places, StationTheme.NOW_COLOUR, 0, true)
+	var rim := span_m * Scope3D.DISC_SHARE
+	var at: Vector2 = place.call(Vector3(rim, 0.0, rim) * 0.7)
+	var metres := span_words(rim)
+	labels.place(metres, [at + Vector2(4.0, 12.0), at - Vector2(labels.width(metres) + 4.0, -12.0)], legend)
+	var above := -sim.head_position().y
+	_place_near(labels, "SURFACE %d m ↑" % roundi(above), place.call(Scope3D.sky_top(above, span_m)), legend, area)
+
+
+## Places from the Head along the projected path, `pieces` + 1 of them
+## evenly spaced from the Head out to `metres` (on along the Head's line past
+## the path's end), in one pass over it.
+func _path_samples(metres: float, pieces: int) -> PackedVector3Array:
+	var head := sim.head_position()
+	var step := metres / pieces
+	var places := PackedVector3Array([Vector3.ZERO])
+	var along := 0.0
+	var next := step
+	var last := Vector3.ZERO
+	for i in range(1, _projected.size()):
+		var from := _projected[i - 1] - head
+		var to := _projected[i] - head
+		var piece := from.distance_to(to)
+		while piece > 0.0 and next <= along + piece and places.size() <= pieces:
+			places.append(from.lerp(to, (next - along) / piece))
+			next += step
+		along += piece
+		last = to
+		if places.size() > pieces:
+			return places
+	while places.size() <= pieces:
+		places.append(last + sim.heading() * (next - along))
+		next += step
+	return places

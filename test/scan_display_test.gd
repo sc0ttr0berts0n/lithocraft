@@ -884,3 +884,18 @@ func test_on_world_up_mid_turn_north_keeps_off_the_point_cloud() -> void:
 	var texts: Array = laid.labels.map(func(word: Array) -> String: return word[0])
 	assert_array(texts).contains(["N"])
 	assert_array(Array(laid.over_scan)).not_contains(["N"])
+
+
+func test_the_scope_s_section_writes_the_true_pitch_as_an_instrument_label() -> void:
+	# The integrator's flat render: "+20 deg true" read close to words.
+	for degrees: float in [20.0, -45.0, 0.0]:
+		for stretch: float in [1.0, 5.0]:
+			var label := ScanDisplay.pitch_label(degrees, stretch)
+			assert_str(label).contains("°")
+			assert_str(label).contains(str(absi(roundi(degrees))))
+			assert_str(label).not_contains("deg")
+			assert_str(label).is_equal(label.to_upper())
+			# TRUE only where the section is stretched, so its slope is not the pitch.
+			assert_bool(label.contains("TRUE")).is_equal(stretch > 1.0)
+	assert_str(ScanDisplay.pitch_label(20.0, 1.0)).starts_with("+")
+	assert_str(ScanDisplay.pitch_label(-20.0, 1.0)).starts_with("-")
