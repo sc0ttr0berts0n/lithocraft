@@ -11,12 +11,18 @@ const SCOPE := ["--time", "85", "--do", "0 set_power 1", "--do", "0 set_steering
 ## Under way at 300 m, steadied, so the tunnel seals behind for a strand.
 const UNDER_WAY := ["--do", "0 start_below 300", "--do", "0 set_power 1", "--do", "0 set_autopilot thermal true",
 		"--do", "0 set_autopilot reactor true"]
+## Just past the First dive's first Boundary, the Residual still outside
+## the Band: the Reactor shows the Boundary crossed and the key that swaps
+## STANDBY in.
+const JUST_CROSSED := ["--time", "40", "--do", "0 start_below 85", "--do", "0 set_power 1",
+		"--do", "0 set_autopilot thermal true"]
 ## Each state: [Station, the shot's arguments after --look and the Station,
 ## and, for a stranded one, the strip's command to press once stranded
 ## (DiveTestKit.strand(): no test of the game calls a debug command)].
 const STATES := [
 	["Reactor", ["--time", "20", "--do", "0 set_power 0.5"], []],
 	["Reactor", ["--time", "1"] + UNDER_WAY, [&"reactor_tab", 0]],
+	["Reactor", JUST_CROSSED, []],
 	["Drive", ["--time", "30", "--do", "0 set_power 0.6", "--do", "1 set_autopilot drive true",
 			"--do", "20 set_course 100 30"], []],
 	["Drive", ["--time", "3", "--do", "1 plot_glide 400", "--key", "2 drive_strip 4"], []],
@@ -56,10 +62,17 @@ static func _words(station: GimballedStation) -> PackedStringArray:
 
 
 ## Whether these words read as a sentence: one ended with a full stop or
-## another mark that ends one, or two run together.
+## another mark that ends one, or two run together; or a how-to with no
+## mark at all: a key cap followed by a clause (two words or more, "[R]
+## SWAPS STANDBY IN"), or a word that tells the crew what to do with a
+## control followed by what to do it to ("press R", "click to mark"). A key
+## cap beside the one word or figure it names ("[.] faster", "HOLD 3 s [K]")
+## is a label, as is a group's one-word name ("CLICK" over the marks).
 static func _sentence(words: String) -> bool:
 	var ends := RegEx.create_from_string("[A-Za-z)][.!?](\\s|$)")
-	return ends.search(words) != null
+	var key_clause := RegEx.create_from_string("\\[[^\\]]+\\](\\s+[A-Za-z']+){2,}")
+	var how_to := RegEx.create_from_string("(?i)\\b(press|click|drag|use|tap)\\s+\\S")
+	return ends.search(words) != null or key_clause.search(words) != null or how_to.search(words) != null
 
 
 ## Whether these words are surface control's, or the start of one of its
@@ -77,6 +90,12 @@ func test_the_sentence_test_knows_a_sentence_from_a_label() -> void:
 	assert_bool(_sentence("No Column. Melted")).is_true()
 	assert_bool(_sentence("3.5 OF 10.0 m")).is_false()
 	assert_bool(_sentence("RISING 128 °C/min")).is_false()
+	assert_bool(_sentence("[R] SWAPS STANDBY IN")).is_true()
+	assert_bool(_sentence("Press R to swap standby")).is_true()
+	assert_bool(_sentence("Time x1  [.] faster  [/] acknowledge")).is_false()
+	assert_bool(_sentence("HOLD 3 s  [K]")).is_false()
+	assert_bool(_sentence("SHIFT [R]")).is_false()
+	assert_bool(_sentence("CLICK")).is_false()
 
 
 func test_no_station_panel_carries_a_sentence() -> void:

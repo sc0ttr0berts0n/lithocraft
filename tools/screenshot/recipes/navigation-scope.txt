@@ -27,6 +27,9 @@ SCOPE, 3D view: --scenario "Prospecting drill" --look Navigation --time 30 --do 
 SCOPE, Beam narrow aimed right 15: --scenario "Prospecting drill" --look Navigation --time 9 --do "5 pulse" --do "6 set_beam_width narrow" --do "6 set_beam_aim 15 0" --do "7 pulse"
 # The Glide plot under the autopilot: the Drive's autopilot on, a 150 m Glide plotted at 12 s: live at once (#240), no PEND.
 SCOPE, Glide plot under the autopilot: --look Navigation --time 40 --do "0 set_power 0.6" --do "0 set_course 0 60" --do "10 set_autopilot drive true" --do "12 plot_glide 150"
+# In a Glide: the First dive, a 400 m Glide started at 1 s: GLIDE lit top left, SPEED about 51 m/s, GLIDE ENDS reading
+# the metres and time to the Glide's end (about 212 m 0:05 at 5 s), the path a straight line to its end.
+SCOPE, gliding, GLIDE ENDS: --look Navigation --time 5 --do "1 plot_glide 400" --do "1 start_glide"
 # A 100 m Sweep running: SWEEP lit in the left column, its band on the scope; the transducer warming.
 SCOPE, Sweep running: --scenario "Prospecting drill" --look Navigation --time 30 --do "0 set_sweep_range 100" --do "6 start_sweep"
 # Target A from the Orders: its diamond on the plan, TARGET A with its RANGE and OFF HEADING in the bottom row.

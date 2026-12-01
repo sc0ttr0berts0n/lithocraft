@@ -86,9 +86,6 @@ const _HEAD_SPIN_RATE := 0.25
 ## line is announced, so the Reactor Station can prepare for the Shift. Tuned
 ## for play (ADR 0001).
 const _BOUNDARY_APPROACH_M := 30.0
-## How far apart, metres, the places a Boundary's lie is worked out from
-## (_surface_normal()): finer than its waves. Not tuned.
-const _NORMAL_STEP_M := 1.0
 
 ## A Checklist step's state, as checklist() gives it: still to do, done, or
 ## missed (its phase was left behind first).
@@ -325,10 +322,11 @@ var _listening := Listening.new()
 ## share of the Drive's power, while the Head spins (_crawl()); 0 in a Glide
 ## and stranded. Listening's source.
 var _cutting := 0.0
-## Where the projected path crosses the Inferred Boundary ahead
-## (LookAhead.crossing_on()), [] for none, and what it was found for
-## (_look_ahead()): the guess is as sure as the scan is of the Boundary there.
-var _crossing := []
+## Where the projected path crosses the Inferred Boundary ahead and the
+## stretch of it where that crossing may truly lie (LookAhead.shot_at()), and
+## what it was found for (_find_crossing()): the guess is as sure as the scan
+## is of the Boundary there, and the spot shot is aimed at it.
+var _found := LookAhead.Shot.new()
 var _crossing_for := []
 ## Navigation's transducer (sim/transducer.gd): every pulse heats it, the
 ## Reactor's spot shot too; hot, it hears less clearly, and at the top it
@@ -336,8 +334,8 @@ var _crossing_for := []
 var _transducer := Transducer.new()
 ## The Reactor's spot shot is to go out on the next step (spot_shot()).
 var _spot_shot_pending := false
-## Where the spot shot would go now (LookAhead.shot_at()), and what it was
-## worked out for (_shot()): once a step at most, so a view may ask each frame.
+## Where the spot shot would go now (_found aimed from where the Head is),
+## and what it was aimed for (_shot()).
 var _shot_now: LookAhead.Shot = null
 var _shot_for := []
 ## Stranding, rescue and death: what losing the plasma or the hull comes to
@@ -696,6 +694,8 @@ func spot_shot() -> void:
 ## of BEAM_WIDTHS: the narrowest whose cone takes in the stretch of the
 ## projected path where its crossing of the Inferred Boundary ahead may truly
 ## lie; BEAM_NARROW with no crossing. What it is sent at and drawn at alike.
+## Constant work, as every spot_shot_* query but the section: the crossing
+## the last step found (_find_crossing()), aimed from where the Head is.
 func spot_shot_width() -> StringName:
 	return _shot().width
 
@@ -714,7 +714,8 @@ func spot_shot_axis() -> Vector3:
 
 ## Where the projected path crosses the Inferred Boundary ahead, the place
 ## the spot shot is aimed at, in the world frame (as head_position()); NAN in
-## every part with no crossing the scan shows.
+## every part with no crossing the scan shows. Constant work: as the last
+## step found it.
 func spot_shot_crossing() -> Vector3:
 	return _shot().crossing
 
@@ -1480,14 +1481,18 @@ func advance(dt: float) -> void:
 	if _calls.time_rate() <= 1.0:
 		_step(dt)
 		_tend_checklist(dt)
-		return
-	var total := dt * _calls.time_rate()
-	var steps := ceili(total / maxf(dt, StationCalls.fast_step()))
-	for i in steps:
-		_step(total / steps)
-		_tend_checklist(total / steps)
-		if _calls.time_rate() <= 1.0:
-			return
+	else:
+		var total := dt * _calls.time_rate()
+		var steps := ceili(total / maxf(dt, StationCalls.fast_step()))
+		for i in steps:
+			_step(total / steps)
+			_tend_checklist(total / steps)
+			if _calls.time_rate() <= 1.0:
+				break
+	# Stopped, nothing else looks ahead: a command since the last step (the
+	# Drive's setting, which way the Head points) is taken in here.
+	if not (_surfaced or dead()):
+		_find_crossing()
 
 
 ## Shows the Checklist what happened since it last looked; its own events
@@ -2678,7 +2683,7 @@ func beam_pulsing() -> bool:
 
 
 ## Ground the Beam covers between the pulses it sends by itself, metres
-## (#246: Navigation names its switch by it).
+## (#246: Navigation names its switch by it). Constant work: a tuned figure.
 func beam_pulse_every() -> float:
 	return Beam.pulse_every()
 
@@ -3687,6 +3692,7 @@ func boundary_countdown_doubt() -> float:
 ## Metres to the next Boundary along the Head's direction, as listening or
 ## an echo has found it (#246, Navigation's NEXT BOUNDARY): INF while neither
 ## has. Like the countdown it knows only what was heard, never the layout.
+## Constant work: the sighting the last look kept.
 func boundary_ahead_m() -> float:
 	return _look.sighting_metres()
 
@@ -3702,7 +3708,9 @@ func boundary_ahead_doubt_m() -> float:
 ## world frame (as head_position()): where the projected path meets the
 ## Inferred Boundary ahead (spot_shot_crossing()), or, on listening alone,
 ## boundary_ahead_m() along the Head's direction. NAN in every part while
-## nothing has found the Boundary, and during a Glide.
+## nothing has found the Boundary, and during a Glide. Constant work: the
+## crossing the last step found (_find_crossing()), never a walk of the path,
+## however long the projected path is.
 func expected_crossing() -> Vector3:
 	if gliding() or is_inf(boundary_ahead_m()):
 		return Vector3(NAN, NAN, NAN)
@@ -3711,7 +3719,7 @@ func expected_crossing() -> Vector3:
 
 
 ## How far either way along the path the expected crossing may truly lie,
-## metres; INF while there is none.
+## metres; INF while there is none. Constant work, as expected_crossing().
 func expected_crossing_doubt_m() -> float:
 	if not expected_crossing().is_finite():
 		return INF
@@ -4132,6 +4140,7 @@ func _look_ahead() -> void:
 	var inferred := _scan.inferred()
 	var boundary := _boundary_ahead()
 	_listen(boundary)
+	_find_crossing()  # Held or not: the spot shot is aimed at it.
 	if _look.holding():
 		if out_of_band() or _glide.idle():
 			return  # At a Glide's idle the guess of the rock round it holds.
@@ -4139,16 +4148,26 @@ func _look_ahead() -> void:
 	# The guess's errors are fixed by which Boundary it is (its mean depth),
 	# never by where the line meets it, so a guess never jitters as it moves.
 	var seed: int = hash(NAN) if boundary.is_empty() else _layout.boundary_seed(boundary[1])
-	# Where the path crosses is looked for afresh only when the scan, the
-	# Drive's setting or a stretch of ground covered could have moved it.
-	var looking_for := [_scan.revision(), floori(_distance / _CROSSING_EVERY_M), _speed > 0.0,
-			_drive.wanted_direction(), _effective_steering_effort()]
-	if looking_for != _crossing_for:
-		_crossing_for = looking_for
-		_crossing = LookAhead.crossing_on(inferred, _path_ahead(), _look.spent_ahead(_distance))
-	var crossing: Vector3 = Vector3(NAN, NAN, NAN) if _crossing.is_empty() else _crossing[0]
-	_look.look(inferred, _position, _direction, _distance, _wobble_beyond(boundary), seed, crossing,
+	_look.look(inferred, _position, _direction, _distance, _wobble_beyond(boundary), seed, _found.crossing,
 			_listening.heard())
+
+
+## Looks for where the projected path crosses the Inferred Boundary ahead
+## (LookAhead.shot_at() into _found), afresh only when the scan, the Drive's
+## setting, the stretch of path just crossed or a stretch of ground covered
+## could have moved it; stopped, the way the Head points too. A walk of the
+## whole projected path over the patches, dearer the longer the path (about
+## 11 ms on the slowest turn's 589 points): only ever in a step, never in a
+## query, so no screen's frame pays for it.
+func _find_crossing() -> void:
+	var looking_for := [_scan.revision(), floori(_distance / _CROSSING_EVERY_M), _speed > 0.0,
+			_drive.wanted_direction(), _effective_steering_effort(),
+			ceili(_look.spent_ahead(_distance) / _CROSSING_EVERY_M),
+			_direction if _speed <= 0.0 else Vector3.ZERO]
+	if looking_for == _crossing_for:
+		return
+	_crossing_for = looking_for
+	_found = LookAhead.shot_at(_scan.inferred(), _path_ahead(), _direction, _look.spent_ahead(_distance))
 
 
 ## Listening hears the next Boundary the Head's line meets (`boundary`, as
@@ -4161,17 +4180,8 @@ func _listen(boundary: Array) -> void:
 	var index: int = boundary[1]
 	var at: Vector3 = _position + _direction * float(boundary[0])
 	_listening.hear(_cutting, _medium_here().sound_carrying, _position, _direction, boundary[0],
-			_surface_normal(index, at), MediumLayout.contrast_between(boundary[2], boundary[3]),
+			_layout.boundary_normal_at(index, at.x, at.z), MediumLayout.contrast_between(boundary[2], boundary[3]),
 			_layout.boundary_seed(index))
-
-
-## The normal of Boundary `index`'s surface under `place`, unit length, up.
-func _surface_normal(index: int, place: Vector3) -> Vector3:
-	var depth := _layout.boundary_depth_at(index, place.x, place.z)
-	var east := _layout.boundary_depth_at(index, place.x + _NORMAL_STEP_M, place.z) - depth
-	var south := _layout.boundary_depth_at(index, place.x, place.z + _NORMAL_STEP_M) - depth
-	# Depth is down, so the surface's height falls as depth rises.
-	return Vector3(east, _NORMAL_STEP_M, south).normalized()
 
 
 ## The projected path, or, with the vessel not moving, the line the Head
@@ -4636,15 +4646,15 @@ func _send_spot_shot() -> void:
 	_events.append({type = &"spot_shot_sent", width = width, aimed = shot.aimed(), drowned = drowned})
 
 
-## Where the spot shot would go now (LookAhead.shot_at() along _path_ahead()),
-## worked out afresh only when the time, the scan or the Drive's setting has
-## changed since.
+## Where the spot shot would go now: the crossing as the last step found it
+## (_find_crossing()), aimed from where the Head is (LookAhead.aimed_from()).
+## Constant time, never a walk of the path: a crew's command between steps
+## reaches it at the next step.
 func _shot() -> LookAhead.Shot:
-	var looking_for := [_dive_time, _position, _direction, _scan.revision(), _speed,
-			_drive.wanted_direction(), _effective_steering_effort(), _look.spent_ahead(_distance)]
+	var looking_for := [_found, _position, _direction]
 	if _shot_now == null or looking_for != _shot_for:
 		_shot_for = looking_for
-		_shot_now = LookAhead.shot_at(_scan.inferred(), _path_ahead(), _direction, _look.spent_ahead(_distance))
+		_shot_now = LookAhead.aimed_from(_found, _position, _direction)
 	return _shot_now
 
 

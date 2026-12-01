@@ -403,9 +403,10 @@ func boundary_text() -> String:
 			sim.boundary_countdown_cap())
 
 
-## Beside that, once crossed: the key that swaps STANDBY in. "" before.
+## Beside that, once crossed: the Shift's label and its key cap, a label as
+## on any control, never a how-to. "" before.
 func swap_text() -> String:
-	return "%s SWAPS STANDBY IN" % KeyMap.label(&"shift") if sim.settling_in() else ""
+	return "SHIFT %s" % KeyMap.label(&"shift") if sim.settling_in() else ""
 
 
 func boundary_meaning() -> StringName:

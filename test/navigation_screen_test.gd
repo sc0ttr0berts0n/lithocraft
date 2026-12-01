@@ -357,6 +357,29 @@ func test_a_figure_with_nothing_to_say_reads_a_dash_and_one_found_reads_metres_a
 	assert_str(screen.readout("GLIDE ENDS")).is_equal(NavigationScreen.NONE)
 
 
+func test_in_a_glide_glide_ends_reads_the_metres_and_time_to_its_end() -> void:
+	var habitat := await _seated()
+	var sim: DiveSimulation = habitat.simulation()
+	sim.set_power(1.0)
+	for i in 600:
+		habitat._physics_process(1.0 / 60.0)
+	sim.plot_glide(300.0)
+	sim.start_glide()
+	for i in 1200:
+		if sim.gliding() and sim.speed() > 1.0:
+			break
+		habitat._physics_process(1.0 / 60.0)
+	_step(habitat)
+	assert_bool(sim.gliding()).is_true()
+
+	var shown := _view(habitat).screen().readout("GLIDE ENDS")
+	assert_str(shown).is_not_equal(NavigationScreen.NONE)
+	assert_str(shown).is_equal(NavigationScreen.distance_words(sim.glide_range_left(), sim.speed()))
+	assert_str(shown).contains(" m")
+	assert_float(sim.glide_range_left()).is_greater(0.0)
+	assert_float(sim.glide_range_left()).is_less_equal(300.0)
+
+
 func test_the_boundary_s_time_is_a_caution_under_half_a_minute_and_a_warning_under_five_seconds() -> void:
 	assert_str(ScanDisplay.boundary_meaning(60.0)).is_equal(StationTheme.NOW)
 	assert_str(ScanDisplay.boundary_meaning(20.0)).is_equal(StationTheme.CAUTION)
@@ -571,3 +594,19 @@ func test_the_section_draws_the_orders_depth_and_names_it() -> void:
 	assert_float(display.orders_depth_y(frame.vessel, frame.vertical)).is_greater(frame.vessel.y)
 	var texts := (display.label_boxes().labels as Array).map(func(word: Array) -> String: return word[0])
 	assert_bool(texts.any(func(word: String) -> bool: return word.begins_with("ORDERS' DEPTH"))).is_true()
+
+
+func test_refreshed_before_its_first_layout_it_hands_the_scope_no_panes_of_negative_size() -> void:
+	var sim := DiveSimulation.new(MediumLayout.first_dive())
+	var screen: NavigationScreen = auto_free(NavigationScreen.new())
+	var scan: ScanDisplay = auto_free(ScanDisplay.new())
+	scan.sim = sim
+	screen.sim = sim
+	screen.scan = scan
+	add_child(scan)
+	add_child(screen)
+	screen.refresh()  # No size yet.
+
+	for pane: Rect2 in scan.panes_at:
+		assert_bool(pane.size.x >= 0.0 and pane.size.y >= 0.0).override_failure_message(
+				"a pane of %s" % pane.size).is_true()

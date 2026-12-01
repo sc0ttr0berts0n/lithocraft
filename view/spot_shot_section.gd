@@ -99,9 +99,10 @@ func boundary_px() -> PackedVector2Array:
 
 
 ## Fetches what it draws from the simulation and redraws: as the panel
-## refreshes.
+## refreshes. Nothing before its first layout: with no area there is no
+## scale to fit, and a section fetched then would be of nowhere (NAN).
 func refresh() -> void:
-	if sim == null:
+	if sim == null or size.x <= 0.0 or size.y <= 0.0:
 		return
 	_fit()
 	var crossing := sim.spot_shot_crossing()
