@@ -30,4 +30,5 @@ It is an upright side view: across runs level toward the crossing (the compass h
 It shows the Head, the projected path, the Boundary with its doubt (a faint band of `doubt_metres()` each side, the stretch where the crossing may lie brighter), the shot's cone at its width and Navigation's Beam dashed; under it a title, the heat bar and "n% · firms ×n.nn", and the left lane's heat figure carries the firms figure too.
 "firms ×n" is how clearly the shot's echo off the crossing would be heard now over how clearly a cool transducer would hear it over the same noise (1.00 cool).
 It fetches `spot_shot_section()` (a few milliseconds) only when stale (`_stale()`: the scan changed, the crossing moved half a metre, the stretch shown ran past what was fetched, or a dive-second passed), which brought the Reactor's frames back under the cost budget in wave 8, and fills with `draw_primitive` trapezoids, never `draw_colored_polygon` (its triangulation failed on slivers).
+It fetches nothing before its first layout: with no area a section fetched is NAN, and `_stale()` never sees it go stale.
 No last-shot line: the simulation keeps no last shot.
