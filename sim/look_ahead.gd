@@ -248,9 +248,29 @@ static func shot_at(patches: Array[BoundaryPatch], path: PackedVector3Array, for
 	if not shot.crossing.is_equal_approx(origin):
 		shot.axis = (shot.crossing - origin).normalized()
 	shot.doubt = doubt_metres(shot.along, shot.confidence)
-	var may_lie: Array[Vector3] = [place_along(path, shot.along - shot.doubt),
-			place_along(path, shot.along + shot.doubt)]
-	shot.width = Beam.narrowest_taking_in(origin, shot.axis, may_lie)
+	shot.may_lie = [place_along(path, shot.along - shot.doubt), place_along(path, shot.along + shot.doubt)]
+	shot.width = Beam.narrowest_taking_in(origin, shot.axis, shot.may_lie)
+	return shot
+
+
+## The same shot (shot_at()) aimed afresh from where the Head is now,
+## `origin`, pointing along `forward`: at the same crossing, at the narrowest
+## width whose cone takes in the same stretch of path. No walk of the path or
+## the patches: as cheap as one call can be, so it may follow the Head every
+## step while shot_at() is worked out only as often as the crossing can move.
+static func aimed_from(found: Shot, origin: Vector3, forward: Vector3) -> Shot:
+	var shot := Shot.new()
+	shot.axis = forward
+	if not found.aimed():
+		return shot
+	shot.crossing = found.crossing
+	shot.along = found.along
+	shot.doubt = found.doubt
+	shot.confidence = found.confidence
+	shot.may_lie = found.may_lie
+	if not shot.crossing.is_equal_approx(origin):
+		shot.axis = (shot.crossing - origin).normalized()
+	shot.width = Beam.narrowest_taking_in(origin, shot.axis, shot.may_lie)
 	return shot
 
 
@@ -271,6 +291,9 @@ class Shot:
 	var doubt := 0.0
 	## How sure the scan is of the Boundary at the crossing, 0 to 1.
 	var confidence := 0.0
+	## The two places on the path, `doubt` either way of the crossing, its
+	## cone must take in: empty with no crossing.
+	var may_lie: Array[Vector3] = []
 
 	## Whether it is aimed at a crossing (else dead ahead).
 	func aimed() -> bool:
