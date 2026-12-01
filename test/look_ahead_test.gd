@@ -176,6 +176,57 @@ func test_the_guess_is_of_the_wobble_handed_in_and_never_of_nothing() -> void:
 	assert_float(absf(guess.wobble.x - BEYOND.x)).is_less(absf(BEYOND.x) * 0.5)
 
 
+## What listening hears `metres` straight down, `doubt` either way, this sure.
+func _heard(metres: float, doubt: float, confidence: float) -> Listening.Heard:
+	var heard := Listening.Heard.new()
+	heard.metres = metres
+	heard.doubt = doubt
+	heard.confidence = confidence
+	heard.along = Vector3.DOWN
+	heard.normal = Vector3.UP
+	return heard
+
+
+func test_listening_agreeing_with_the_scan_makes_the_boundary_surer_than_the_scan_alone() -> void:
+	var patches: Array[BoundaryPatch] = [_level_patch(60.0, 0.4)]
+	var origin := Vector3(0.0, -10.0, 0.0)
+	var crossing := Vector3(0.0, -60.0, 0.0)
+	var scanned := LookAhead.new()
+	var heard_too := LookAhead.new()
+	var crossed_scanned := LookAhead.new()
+	var crossed_heard_too := LookAhead.new()
+
+	scanned.look(patches, origin, Vector3.DOWN, 10.0, BEYOND, 1)
+	heard_too.look(patches, origin, Vector3.DOWN, 10.0, BEYOND, 1, Vector3(NAN, NAN, NAN),
+			_heard(52.0, 8.0, 0.1))
+	# The same, with the projected path crossing the Boundary straight ahead.
+	crossed_scanned.look(patches, origin, Vector3.DOWN, 10.0, BEYOND, 1, crossing)
+	crossed_heard_too.look(patches, origin, Vector3.DOWN, 10.0, BEYOND, 1, crossing,
+			_heard(52.0, 8.0, 0.1))
+
+	# Still where the scan put it: listening agrees, it does not move it.
+	assert_float(heard_too.sighting_metres()).is_equal(scanned.sighting_metres())
+	assert_float(heard_too.sighting_confidence()).is_greater(scanned.sighting_confidence())
+	assert_float(heard_too.sighting_confidence()).is_less(1.0)
+	assert_float(heard_too.countdown_doubt(SPEED)).is_less(scanned.countdown_doubt(SPEED))
+	assert_float(heard_too.guess().confidence).is_greater(scanned.guess().confidence)
+	assert_float(crossed_heard_too.guess().confidence).is_greater(crossed_scanned.guess().confidence)
+
+
+func test_listening_that_disagrees_with_the_scan_adds_nothing_to_it() -> void:
+	var patches: Array[BoundaryPatch] = [_level_patch(60.0, 0.4)]
+	var origin := Vector3(0.0, -10.0, 0.0)
+	var scanned := LookAhead.new()
+	var heard_beyond := LookAhead.new()
+
+	scanned.look(patches, origin, Vector3.DOWN, 10.0, BEYOND, 1)
+	heard_beyond.look(patches, origin, Vector3.DOWN, 10.0, BEYOND, 1, Vector3(NAN, NAN, NAN),
+			_heard(140.0, 8.0, 0.1))
+
+	assert_float(heard_beyond.sighting_confidence()).is_equal(scanned.sighting_confidence())
+	assert_float(heard_beyond.guess().confidence).is_equal(scanned.guess().confidence)
+
+
 func test_the_look_ahead_never_reads_the_layout() -> void:
 	# The countdown and the guess's confidence come from the patches and the
 	# Head's own movement: no Medium, no layout and no simulation is named
