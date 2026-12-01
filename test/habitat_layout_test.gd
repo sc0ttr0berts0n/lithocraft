@@ -172,16 +172,74 @@ func test_every_screen_and_key_panel_stays_inside_the_room_in_every_down() -> vo
 
 func test_navigation_s_one_wide_panel_stays_inside_the_room_in_every_down() -> void:
 	# Navigation's one scope (#246) is a single panel as wide as a pair and
-	# taller, its foot where the pair's is: its top reaches further.
+	# taller, hung from the pair's hinge and in front of the pivot.
 	var place := DiveTestKit.station_place("Navigation")
 	for slid in [0.0, 0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98, 1.0]:
 		for up in _ups():
 			var pivot := Habitat.pivot(place, slid)
 			var cradle := GimballedStation.settled_cradle(pivot, up, Basis())
 			for fold: float in [0.0, GimballedStation.FOLD_REST / 2.0, GimballedStation.FOLD_REST]:
-				for at in GimballedStation.pair_corners(fold, GimballedStation.wide_bounds()):
+				for at in GimballedStation.pair_corners(fold, true):
 					_assert_inside_the_room(pivot + cradle * at, "Navigation's wide panel folded %s, up %s, ring slid %s" % [
 							fold, up, slid])
+
+
+## Points over Navigation's wide panel open, in the cradle's frame: a grid
+## across its face, edges included.
+func _wide_face_points() -> Array[Vector3]:
+	var face := GimballedStation.panel_face(0.0, true)
+	var bounds := GimballedStation.wide_bounds()
+	var points: Array[Vector3] = []
+	for i in 13:
+		for j in 9:
+			var at := bounds.position + bounds.size * Vector2(i / 12.0, j / 8.0)
+			points.append(face * Vector3(at.x, at.y, 0.0))
+	return points
+
+
+## The eyes Navigation's wide panel is read from, in the cradle's frame: held
+## by the Arm at the Station, and framed at every window shape a player may
+## have (the crew's camera is 80 degrees high).
+func _eyes_on_the_wide_panel() -> Dictionary:
+	var eyes := {"the Arm's hold": GimballedStation.POSE_EYE}
+	var face := GimballedStation.panel_face(0.0, true)
+	for aspect: float in [21.0 / 9.0, 16.0 / 9.0, 4.0 / 3.0, 1.0, 9.0 / 16.0]:
+		eyes["framed at %.2f" % aspect] = PanelFraming.framed_eye(face, GimballedStation.wide_bounds(),
+				80.0, aspect).origin
+	return eyes
+
+
+func test_nothing_of_the_desk_or_the_gimbal_lies_between_the_eye_and_navigation_s_wide_panel() -> void:
+	var desk := GimballedStation.desk_box(true)
+	var eyes := _eyes_on_the_wide_panel()
+	for eye_name: String in eyes:
+		var eye: Vector3 = eyes[eye_name]
+		for point in _wide_face_points():
+			assert_bool(desk.intersects_segment(eye, point) == null) \
+				.override_failure_message("the desk hides %s of the wide panel from %s" % [point, eye_name]) \
+				.is_true()
+			assert_bool(Geometry3D.segment_intersects_sphere(eye, point, Vector3.ZERO,
+					GimballedStation.YOKE_RADIUS).is_empty()) \
+				.override_failure_message("the gimbal hides %s of the wide panel from %s" % [point, eye_name]) \
+				.is_true()
+
+
+func test_navigation_s_whole_wide_panel_is_in_view_from_the_arm_s_hold() -> void:
+	# The crew's camera, 80 degrees high, at the usual window, looking down
+	# onto the screen as the Arm holds them (pose_look()).
+	var half_height := tan(deg_to_rad(80.0) / 2.0)
+	var eye := Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, GimballedStation.pose_look()),
+			GimballedStation.POSE_EYE)
+	for point in _wide_face_points():
+		var local := eye.affine_inverse() * point
+		var ahead := -local.z
+		assert_float(ahead).is_greater(0.0)
+		assert_float(absf(local.y) / (ahead * half_height)) \
+			.override_failure_message("%s of the wide panel is off the top or foot of the view" % point) \
+			.is_less(1.0)
+		assert_float(absf(local.x) / (ahead * half_height * 16.0 / 9.0)) \
+			.override_failure_message("%s of the wide panel is off the side of the view" % point) \
+			.is_less(1.0)
 
 
 ## Fails unless this point (Habitat frame) is inside the room: within the

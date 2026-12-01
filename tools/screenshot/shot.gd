@@ -52,6 +52,10 @@ func _sheet(arguments: PackedStringArray) -> void:
 	if not sheet.error.is_empty():
 		_fail(sheet.error)
 		return
+	sheet.lay_out(root.size)
+	if not sheet.too_big().is_empty():
+		_fail(sheet.too_big())
+		return
 	var tiles: Array[Image] = []
 	for shot in sheet.shots:
 		var image := await _take(shot.plan)

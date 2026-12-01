@@ -19,6 +19,10 @@ extends SceneTree
 ## Shift and the Crawl waited for, so the next condition crawls.
 ## The Course is turned well off the way the drill dives, so the projected
 ## path is a turn under every one after the first.
+## Navigation's scope shows its 3D view (#246) throughout, the dearer of its
+## two right-hand pictures: the Boundary's contoured sheet, the rod, the
+## cone; the run fails if a condition ends with it not shown, or with
+## Navigation's screen not drawing it.
 const CONDITIONS := [
 	{name = "under way, a Boundary ahead", send = []},
 	{name = "a Glide plotted and waiting", send = [[&"plot_glide", [100000.0]]]},
@@ -67,6 +71,10 @@ const COOL_HEAT := 0.1
 
 var _probe: CostProbe
 var _sim: DiveSimulation
+## Navigation's scope, and how often its 3D view was drawn (#246).
+var _scope: ScanDisplay
+var _drawn_3d := 0
+var _drawn_sheet := 0
 
 
 func _initialize() -> void:
@@ -100,6 +108,12 @@ func _initialize() -> void:
 	_probe.send(&"set_autopilot", [DiveSimulation.STATION_REACTOR, true])
 	for frame in WARM_UP_FRAMES:
 		await _frame()
+	_scope = _navigation_scope(habitat)
+	if _scope == null:
+		_fail("Navigation's scope was not found, so its 3D view could not be shown")
+		return
+	habitat.run_key(&"scope_3d", 0)
+	await _frame()
 
 	var budget := CostBudget.new()
 	if not again.is_empty():
@@ -139,6 +153,8 @@ func _initialize() -> void:
 			var wear := _sim.hull_integrity() - _sim.hull_creep_rate() * HULL_WORST_S
 			if wear > 0.0:
 				_probe.send(&"debug_wear_hull", [wear])
+		_drawn_3d = 0
+		_drawn_sheet = 0
 		for frame in frames:
 			if condition.has("pulse_every") and frame % int(condition.pulse_every) == 0:
 				_probe.send(&"pulse")
@@ -149,9 +165,10 @@ func _initialize() -> void:
 				var cost := _probe.time_queries()
 				for query: String in cost:
 					budget.add_query(condition.name, query, cost[query])
-		states.append("  %-34s speed %.2f m/s, depth %.0f m, %d of %d points, %d projected path points" % [
+		states.append(("  %-34s speed %.2f m/s, depth %.0f m, %d of %d points, %d projected path points, "
+				+ "3D view drawn %d times (%d with the Boundary's sheet)") % [
 				condition.name, _sim.speed(), _sim.depth(), _sim.point_count(), _sim.point_capacity(),
-				_sim.projected_path().size()])
+				_sim.projected_path().size(), _drawn_3d, _drawn_sheet])
 		var failure: String = await _condition_failure(condition)
 		if not failure.is_empty():
 			_fail(failure)
@@ -191,6 +208,8 @@ func _initialize() -> void:
 ## did not: the dive stopped, the hull short of its worst, the cloud never
 ## filled, or (a Glide) the Crawl never came back after it.
 func _condition_failure(condition: Dictionary) -> String:
+	if not _scope.scope_3d(1) or _drawn_3d == 0:
+		return "Navigation's 3D view was not drawn in \"%s\"" % condition.name
 	if _sim.plasma_lost() or _sim.dead() or _sim.surfaced() or _sim.speed() <= 0.0:
 		return "the dive stopped in \"%s\": nothing left to measure" % condition.name
 	if condition.get("hull_worst", false) and HullFeel.how_severe(_sim.hull_creep_rate(), _sim.hull_integrity()) < 1.0:
@@ -224,6 +243,41 @@ func _frame() -> Dictionary:
 	var cost: Dictionary = await _probe.frame()
 	await process_frame
 	return cost
+
+
+## Navigation's scope: the ScanDisplay laid out as one scope (panes_at), its
+## 3D view's under-layer watched so the run can say it was drawn.
+func _navigation_scope(node: Node) -> ScanDisplay:
+	var display := node as ScanDisplay
+	if display != null and not display.panes_at.is_empty():
+		_watch_3d(display)
+		return display
+	for child in node.get_children(true):
+		var found := _navigation_scope(child)
+		if found != null:
+			return found
+	return null
+
+
+## Counts each redraw of the scope's right-hand pane while it is the 3D view,
+## and those that drew the Boundary's sheet.
+func _watch_3d(display: ScanDisplay) -> void:
+	for canvas in _canvases(display):
+		canvas.draw.connect(func() -> void:
+			if display.scope_3d(1):
+				_drawn_3d += 1
+				if not display.scope_surface().is_empty():
+					_drawn_sheet += 1)
+
+
+## The right-hand pane's under-layer canvases (see ScanDisplay's layers).
+static func _canvases(display: ScanDisplay) -> Array[Control]:
+	var found: Array[Control] = []
+	var panes: Array = display.get_children(true).filter(func(c: Node) -> bool:
+		return c is Control and (c as Control).clip_contents)
+	if panes.size() > 1:
+		found.append((panes[1] as Node).get_child(ScanDisplay.LAYER_UNDER) as Control)
+	return found
 
 
 ## The conditions named by their places in CONDITIONS, "0,6", or null for
