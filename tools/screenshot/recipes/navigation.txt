@@ -169,7 +169,8 @@ transducer at the top, cooling: --look Navigation --time 8 --do "0 set_quiet_shi
 rolled 30 deg right, level: --look Navigation --do "0 set_power 1" --do "0 set_autopilot thermal true" --do "0 set_course 0 0" --do "1 debug_skip 600" --do "620 set_attended drive true" --do "620 nudge_roll 1" --do "620 nudge_roll 1" --time 630
 
 # Navigation's one scope (#246): no strips or tabs. Keys: ARC / ROSE --key "<s> scope_arc", the zoom out
-# "scope_zoom" (index 1 in), the 3D view "scope_3d", the Beam's width "beam_width" (WID, MID, NAR in turn).
+# "scope_zoom" (index 1 in; it opens at 250 m and stops at 100 m and 10 km), the 3D view "scope_3d", the Beam's
+# width "beam_width" (WID, MID, NAR in turn).
 # Flat beside the prototype: tools/screenshot/flat.sh --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300"
 # The scope under way: a Course turning, three pulses, the Beam pulsing by itself, a 300 m Glide plotted: ARC, the
 # compass arc with bearings in tens and the Course bug, the next-pulse tick, the expected crossing's bow-tie with its
@@ -179,8 +180,8 @@ SCOPE, under way: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_s
 SCOPE, ROSE: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300" --key "84 scope_arc"
 # The same with today's world-up 3D view in the section's place (the reworked 3D view is a later ticket).
 SCOPE, 3D view in the section's place: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300" --key "84 scope_3d"
-# The same zoomed in to 250 m across (Shift+C): the section at V.E. x1.
-SCOPE, zoomed in to 250 m: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300" --key "84 scope_zoom 1"
+# The same zoomed in one step from the 250 m it opens at, to 100 m across (Shift+C): the section at V.E. x1.
+SCOPE, zoomed in to 100 m: --look Navigation --time 85 --do "0 set_power 1" --do "0 set_steering_effort 1" --do "0 set_autopilot thermal true" --do "0 set_beam_pulsing true" --do "60 set_course 40 20" --do "75 pulse" --do "80 pulse" --do "84 pulse" --do "84 plot_glide 300" --key "84 scope_zoom 1"
 # SCOPE with a pending Course: the Drive's autopilot on, a Course dialled at 6 s: EXEC amber, the pending Course dashed
 # amber on the plan and the section, "PENDING ... EXEC"; the density key top right of the plan.
 SCOPE, pending Course: --scenario "Prospecting drill" --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60"
@@ -205,15 +206,15 @@ SCOPE, dials turned hand-flying: --scenario "Prospecting drill" --look Navigatio
 # The calmer plan: the First dive from the surface with surface control's survey all round. At 500 m across no survey
 # crosses and level patches without edges, only their faint fills and the rock's colours; at 2 km a sparse scatter of
 # crosses, one to each spot where the survey looked.
-SCOPE, plan calm at 500 m: --look Navigation --time 6 --do "0 set_power 0.5" --do "3 pulse"
-SCOPE, plan at 2 km, survey crosses thinned: --look Navigation --time 6 --do "0 set_power 0.5" --do "3 pulse" --key "4 scope_zoom"
+SCOPE, plan calm at 500 m: --look Navigation --time 6 --do "0 set_power 0.5" --do "3 pulse" --key "4 scope_zoom"
+SCOPE, plan at 2 km, survey crosses thinned: --look Navigation --time 6 --do "0 set_power 0.5" --do "3 pulse" --key "4 scope_zoom" --key "4 scope_zoom"
 # The ground above (#233): zoomed out to 10 km across, the dune crests as faint grey contours running east to west, the
 # surface camp a square labelled CAMP to the south-west, ENTRY beside the track's ringed start, "SURFACE  DUNES ABOVE"
 # at the plan's foot. At 2 km the same without ENTRY; at 500 m and 100 m none of it.
-SCOPE, plan at 10 km, dunes and the camp: --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60" --key "20 scope_zoom" --key "21 scope_zoom"
+SCOPE, plan at 10 km, dunes and the camp: --look Navigation --time 30 --do "1 pulse" --do "5 set_autopilot drive true" --do "6 set_course 40 60" --key "20 scope_zoom" --key "21 scope_zoom" --key "22 scope_zoom"
 # The Orders' depth on the section: the First dive 300 m down, zoomed to 2 km: a dashed cyan line across the section
 # with "ORDERS' DEPTH n m" at its right (or at the pane's foot, "below", when off it).
-SCOPE, the Orders' depth on the section: --look Navigation --time 6 --do "0 start_below 300" --key "1 scope_zoom"
+SCOPE, the Orders' depth on the section: --look Navigation --time 6 --do "0 start_below 300" --key "1 scope_zoom" --key "1 scope_zoom"
 # The Beam's cone in the section beside its aim: the Shift drill diving, narrow, aimed up 45: the cone swung off
 # straight down toward the vessel's top, its handles, and the expected crossing's bow-tie; then dead ahead.
 SCOPE, Beam cone in section aimed up 45: --scenario "Shift drill" --look Navigation --time 10 --do "0 set_beam_width narrow" --do "0 set_beam_aim 0 45" --do "4 pulse" --do "8 pulse"
@@ -224,9 +225,9 @@ SCOPE, Beam cone in section dead ahead: --scenario "Shift drill" --look Navigati
 SCOPE, equal-area Sweep half-way: --scenario "Prospecting drill" --look Navigation --time 36 --do "0 set_quiet_ship true" --do "0 set_sweep_range 100" --do "6 start_sweep"
 SCOPE, equal-area Sweep near its end: --scenario "Prospecting drill" --look Navigation --time 63 --do "0 set_quiet_ship true" --do "0 set_sweep_range 100" --do "6 start_sweep"
 
-# Listening (#243): full power at 575 m, the Head cutting, zoomed to 10 km and back round to 100 m: a soft white band
+# Listening (#243): full power at 575 m, the Head cutting, zoomed in to 100 m: a soft white band
 # where the next Boundary may lie, narrow this near; ~60 m off (540 m) a wider band (it may lie below the section pane
 # at 100 m); Quiet Ship at 30 s: nothing heard, no band.
-SCOPE, listening near a Boundary: --look Navigation --time 10 --do "0 start_below 575" --do "0 set_power 1" --do "1 set_course 90 30" --key "2 scope_zoom" --key "2 scope_zoom" --key "2 scope_zoom"
-SCOPE, listening about 60 m off: --look Navigation --time 15 --do "0 start_below 540" --do "0 set_power 1" --do "1 set_course 90 30" --key "2 scope_zoom" --key "2 scope_zoom" --key "2 scope_zoom"
-SCOPE, Quiet Ship hears nothing: --look Navigation --time 30 --do "0 start_below 575" --do "0 set_power 1" --do "1 set_course 90 30" --do "5 set_quiet_ship true" --key "2 scope_zoom" --key "2 scope_zoom" --key "2 scope_zoom"
+SCOPE, listening near a Boundary: --look Navigation --time 10 --do "0 start_below 575" --do "0 set_power 1" --do "1 set_course 90 30" --key "2 scope_zoom 1"
+SCOPE, listening about 60 m off: --look Navigation --time 15 --do "0 start_below 540" --do "0 set_power 1" --do "1 set_course 90 30" --key "2 scope_zoom 1"
+SCOPE, Quiet Ship hears nothing: --look Navigation --time 30 --do "0 start_below 575" --do "0 set_power 1" --do "1 set_course 90 30" --do "5 set_quiet_ship true" --key "2 scope_zoom 1"
